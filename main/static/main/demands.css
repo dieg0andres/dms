@@ -46,6 +46,7 @@
 .demand-row:last-child { padding-bottom: 0; }
 .demand-row + .demand-row { border-top: 1px solid var(--line); }
 .demand-row .button { font-size: .88rem; padding: .55rem .8rem; }
+#pre-suit-demand .notice { margin-bottom: 1rem; }
 #pre-suit-demand { scroll-margin-top: 1rem; }
 .generate-letter { margin-top: 1.25rem; border-top: 1px solid var(--line); padding-top: 1.25rem; }
 .generate-letter .demand-actions { margin-top: 1rem; }

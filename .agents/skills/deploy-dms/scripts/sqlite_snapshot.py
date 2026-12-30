@@ -78,11 +78,16 @@ def verify(path, *, standalone=False):
         for table in ("main_casedocument", "main_demandtemplate", "main_demandletter"):
             if table not in tables:  # Backups before introduction of this document type.
                 continue
-            for name, size in db.execute(f"SELECT file, size FROM {table}"):
+            digest = "NULL" if table == "main_casedocument" else "sha256"
+            for name, size, expected in db.execute(f"SELECT file, size, {digest} FROM {table}"):
                 # Only look up known relative paths. Never open a path supplied by a DB row.
                 item = files.get(name)
                 if item is None or item[0] != size:
                     raise RuntimeError("Missing case document or incorrect file size")
+                if table != "main_casedocument":
+                    with (path.parent / DOCUMENTS / name).open("rb") as stream:
+                        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+                            raise RuntimeError("Demand document checksum mismatch")
 
 
 def copy_documents(root, target):

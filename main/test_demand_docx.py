@@ -96,6 +96,11 @@ class DemandDocxTests(TestCase):
         with self.assertRaisesRegex(TemplateError, "Missing value"):
             fill_template(sample_docx(), {})
 
+    def test_mismatched_and_nested_brackets(self):
+        for extra in ("[AGENT", "[]", "[[DATE]]", "DATE]"):
+            with self.subTest(extra=extra), self.assertRaisesRegex(TemplateError, "brackets"):
+                validate_template(sample_docx(ALL + extra))
+
     def test_corrupt_unsafe_and_oversized_files(self):
         for data in (
             b"not a zip",

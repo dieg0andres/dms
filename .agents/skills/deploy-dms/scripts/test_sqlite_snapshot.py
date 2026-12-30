@@ -1,5 +1,6 @@
 """Exercise the DMS backup helper using temporary databases only."""
 
+import hashlib
 import os
 import sqlite3
 import subprocess
@@ -89,13 +90,17 @@ class SnapshotTests(unittest.TestCase):
             with self.subTest(table=table):
                 name = f"{table}.docx"
                 with self.db:
-                    self.db.execute(f"CREATE TABLE {table}(file TEXT, size INTEGER)")
-                    self.db.execute(f"INSERT INTO {table} VALUES (?, 3)", (name,))
+                    self.db.execute(f"CREATE TABLE {table}(file TEXT, size INTEGER, sha256 TEXT)")
+                    self.db.execute(f"INSERT INTO {table} VALUES (?, 3, ?)", (name, hashlib.sha256(b"doc").hexdigest()))
                 with self.assertRaisesRegex(RuntimeError, "Missing case document"):
                     helper.snapshot(self.source)
                 (self.documents / name).write_bytes(b"doc")
                 path = helper.snapshot(self.source)
-                self.assertEqual((path.parent / "case-documents" / name).read_bytes(), b"doc")
+                copy = path.parent / "case-documents" / name
+                self.assertEqual(copy.read_bytes(), b"doc")
+                copy.write_bytes(b"bad")
+                with self.assertRaisesRegex(RuntimeError, "checksum"):
+                    helper.verify(path, standalone=True)
 
     def test_missing_size_mismatched_and_unsafe_references_do_not_publish(self):
         document = self.add_document()

@@ -125,9 +125,12 @@ def _merge(doc, fields, values):
     for nodes in paragraphs.values():
         texts = [_text(node) for node in nodes]
         ends = list(accumulate(map(len, texts)))
-        matches = list(islice(FIELD.finditer("".join(texts)), 513))
+        paragraph = "".join(texts)
+        matches = list(islice(FIELD.finditer(paragraph), 513))
         if len(fields) + len(matches) > 512:
             raise TemplateError("There are too many fields in this template.")
+        if paragraph.count("[") != len(matches) or paragraph.count("]") != len(matches):
+            raise TemplateError("Check for missing, empty or nested brackets around the template fields.")
         # Work backwards so each offset still refers to the original text.
         for match in reversed(matches):
             if len(match[1]) > 128:

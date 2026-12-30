@@ -1,5 +1,5 @@
 {% extends "main/case_base.html" %}
-{% load static tz %}
+{% load static %}
 {% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/demands.css' %}">{% endblock %}
 {% block title %}{{ case.case_number }}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
@@ -48,6 +48,9 @@
         </section>
         <section id="pre-suit-demand">
             <h2>Pre-suit demand</h2>
+            {% for message in messages %}
+                {% if message.extra_tags == "demand" %}<p role="status" class="notice {{ message.tags }}">{{ message }}</p>{% endif %}
+            {% endfor %}
             <dl class="case-grid two">
                 <div class="full"><dt>Certified mail tracking number</dt><dd>{{ case.tracking_number|default:"—" }}</dd></div>
                 <div><dt>Pre-suit demand generated date</dt><dd>{{ case.psd_generated_date|date:"M j, Y"|default:"—" }}</dd></div>

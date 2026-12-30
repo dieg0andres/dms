@@ -14,7 +14,9 @@
 <body>
     {% include "main/site_header.html" %}
     <main class="wrap {% block layout %}{% endblock %}">
-        {% for message in messages %}<p class="notice {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+        {% for message in messages %}
+            {% if message.extra_tags != "demand" %}<p class="notice {{ message.tags }}" role="status">{{ message }}</p>{% endif %}
+        {% endfor %}
         {% block content %}{% endblock %}
     </main>
 </body>

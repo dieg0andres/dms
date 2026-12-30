@@ -6,7 +6,7 @@ SQLite database per environment.
 ## Directories
 
 The dashboard at `/` links to cases, medical service providers, insurance
-companies and Django admin at `/admin/`. The provider and insurance company
+companies, document templates and Django admin at `/admin/`. The provider and insurance company
 directories allow anyone who can reach them to add, edit and delete entries
 without signing in. Use test data while access is open.
 
@@ -27,8 +27,39 @@ less the amount paid, with a minimum of $0.
 
 Migration 0005 adds the Case table. SQLite generates a unique case number
 such as `DMS-000001` from the internal ID. The certified mail number and
-sent date can be entered independently. The generated date is reserved
-for future pre-suit demand letter generation.
+sent date can be entered independently. Case details show the date of the
+latest saved pre-suit demand letter.
+
+### Pre-suit demand master template
+
+On the dashboard open **Document templates** at `/document-templates/`.
+Everyone in the local preview can manage the master and generate letters
+without signing in. Template actions have no account or role requirements.
+Existing case access checks still apply outside local development.
+
+1. Download the active master, edit a copy in Word and save as `.docx`.
+   For an empty installation, start with a master from the business.
+2. Upload a draft up to 10 MB. DMS checks the Word package and all 15
+   required bracketed fields listed on the page. Fields can repeat, span
+   formatting runs and contain extra spaces. Use trusted files. This check
+   does not scan for malware or verify the letter's legal language.
+3. Download the sample Word letter with fictional data. Activate the draft
+   when ready. Restore a previous version from history to use it again.
+4. In **Cases**, open the case, choose the insurer names if there are
+   several, then use **Generate demand letter**. The tracking number is
+   optional. A missing number leaves a line to fill in. Dates on letters
+   use Eastern time. Download any saved copy under **Saved letters**.
+   Generating a letter never changes the sent date or sends mail.
+
+Migration 0008 adds `DemandTemplate` and `DemandLetter`. SQLite stores
+versions, paths, file sizes, checksums, timestamps and case references.
+Master versions are global files in `case-documents/document-templates/pre-suit-demand/`.
+Each generated letter has its own file in `case-documents/<case number>/letters/`
+and records its source version. A saved letter prevents deletion of its case
+and source master. Django admin has read-only indexes for both models.
+These are private runtime files. A code checkout or migration alone does
+not install the master. Preserve the database and files together when
+moving the local preview.
 
 ### Case documents
 
@@ -87,8 +118,8 @@ Each `InsuranceCompanyName` has its own ID, which stays the same when its
 spelling changes. Use `company.names.get(pk=selected_id).name` for one
 name and `company.names.values_list("name", flat=True)` for all names.
 Migration 0004 makes each existing company's first name its initial primary.
-The choice of which names appear on a demand letter belongs to the future
-case workflow.
+The primary name is preselected for letters. Pick additional or alternative
+names belonging to the linked insurer as needed.
 
 ### Django admin
 

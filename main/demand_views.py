@@ -26,7 +26,7 @@ def document_templates(request):
     error = None
     if request.method == "POST":
         try:
-            if "template" not in request.FILES:
+            if len(request.FILES.getlist("template")) != 1:
                 raise TemplateError("Choose a Word document to upload.")
             version = upload_template(request.FILES["template"])
         except TemplateError as exc:
@@ -81,15 +81,18 @@ def activate(request, pk):
 def generate(request, pk):
     if denied := require_access(request, "change"):
         return denied
-    get_object_or_404(Case, pk=pk)
     try:
         letter = generate_letter(pk, request.POST.get("version"), request.POST.getlist("names"))
+    except Case.DoesNotExist:
+        raise Http404("This case is unavailable.") from None
     except TemplateError as exc:
-        messages.error(request, str(exc))
+        messages.error(request, str(exc), extra_tags="demand")
     except OSError:
-        messages.error(request, "Could not read the master or save the letter. No letter was created.")
+        messages.error(request, "Could not read the master or save the letter. No letter was created.",
+                       extra_tags="demand")
     else:
-        messages.success(request, f"Letter #{letter.pk} saved using version {letter.template_id}. Nothing was sent.")
+        messages.success(request, f"Letter #{letter.pk} saved using version {letter.template_id}. Nothing was sent.",
+                         extra_tags="demand")
     return redirect(reverse("case_detail", args=[pk]) + "#pre-suit-demand")
 
 
