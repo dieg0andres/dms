@@ -1,0 +1,138 @@
+---
+name: deploy-dms
+description: Review, publish or deploy DMS from Mac master through GitHub to the Hostinger VPS. Use for DMS release readiness, production pushes, migration approval, SQLite backups during release and post-deploy checks.
+---
+
+# Deploy DMS to Hostinger
+
+Follow [AGENTS.md](../../../AGENTS.md) and the [release instructions](../../../README.md#release).
+For an existing-code start or restart use [restart-dms](../restart-dms/SKILL.md).
+
+## Decide what the request authorizes
+
+- A review, plan or skill edit authorizes no release. Keep a local review local.
+- A GitHub-only push ends after verifying the remote commit. Skip the VPS.
+- A request to push to production covers the normal GitHub publication of
+  the approved DMS changes and the application restart within the deployment.
+  Respect narrower instructions, including deployment of an already published SHA.
+- Migrations and one-time data changes need specific approval. Installed unit,
+  Nginx, OS, access and private configuration changes are separate work.
+  A tool permission prompt grants no extra release scope.
+
+Coordinate one integration or deployment at a time. Check each command's
+result. Stop on an unexpected target, dirty checkout, divergence, unapproved
+changes or failed check. Never auto-stash, force-push, reset, change remotes
+or edit code on the VPS.
+
+## 1. Identify and test the candidate on the Mac
+
+From the main DMS checkout on `master`, verify the machine, clean status
+(including untracked files) and `github` fetch and push URLs for
+`dieg0andres/dms`. Keep credentials out of output.
+
+```sh
+./tools/task
+git fetch github master
+git rev-list --left-right --count master...github/master
+git log --oneline github/master..master
+```
+
+Review **all** outgoing commits for scope. If only behind, fast-forward
+for an authorized integration and reassess. If both sides have commits,
+report the divergence. For a requested merge check the selected worktree,
+diff and `git merge-tree --write-tree master codex/TASK` first. Resolve
+conflicts with the user on the Mac. Leave other tasks alone.
+
+Activate `.venv`, unset `SQLITE_PATH` and run [./tools/check](../../../tools/check)
+on the clean integrated commit. Reuse a passing result for the exact same
+commit. Fix failures locally and retest. Record the full 40-character
+`git rev-parse HEAD` as `sha`. Check any intended home page changes also
+update the tests and [verification markers](../../../ops/verify-webapp).
+
+For GitHub-only publication, review the outgoing diff for migration and
+operational changes, report them as pending production review and go to
+the Mac portion of step 3. Never claim a local check proved VPS readiness.
+
+## 2. Assess the whole production release before publishing
+
+Use the [Hostinger preflight](references/hostinger.md) to verify the target,
+permissions and baseline. Record the VPS starting commit as `before`.
+On the Mac require `git merge-base --is-ancestor "$before" "$sha"` to
+succeed. Review `git diff "$before" "$sha"`, including already published
+changes absent from production. Inspect deployment scripts, dependencies,
+units and access changes. A fast-forward does not install service files.
+If installation, imports or checks can write production data, stop before
+those steps. Remove the side effects on the Mac or arrange a separately
+approved plan with a verified backup before any such write.
+
+On the verified VPS checkout use the current code to inspect actual history.
+
+```sh
+./ops/manage showmigrations --list
+./ops/manage migrate --plan
+```
+
+Compare that history with the candidate's models, migration dependencies,
+replacements, SQL, data conversions, imports and backfills. Consider dependency
+migrations and new writes at startup. The current plan cannot see unreleased
+files. Determine the impact yourself. Never ask the user to classify it.
+
+- **No database work.** Continue without a database question, manual
+  backup or migration command that applies changes.
+- **Migration or one-time data work.** Before publishing for deployment,
+  explain the operations, affected data, risks, downtime, writers to pause,
+  verification and recovery. Obtain explicit approval for that scope.
+  Honor approval already given for the same release and work.
+- **Unclear or unexpected results.** Investigate before publishing or
+  deploying. Stop if unresolved, including unrelated pending migrations.
+  Approval cannot replace a reliable assessment.
+
+## 3. Publish the tested commit
+
+Reconfirm the clean Mac branch, remote, exact approved range and passing SHA.
+Run `git push github master` only for requested publication of unpublished
+commits. In every case verify GitHub's full SHA independently.
+
+```sh
+git ls-remote github refs/heads/master
+```
+
+Require the remote hash to equal `sha`. For a GitHub-only request, report
+the result and stop. For a deployment recheck the VPS identity, branch,
+remote, clean tree, starting hash and live services. Stop if anything drifted.
+Set `sha` in the VPS shell to the exact tested full hash.
+
+## 4. Deploy once and verify
+
+**For approved database work**, first complete the
+[database procedure](references/database.md). It stages the code without a
+restart so even data-only work can finish before the new app starts.
+For a routine release go directly to this command in the real VPS checkout.
+
+```sh
+./ops/deploy "$sha"
+```
+
+[ops/deploy](../../../ops/deploy) checks GitHub, fast-forwards to that SHA,
+installs requirements, checks Django and pending migrations, collects static
+files, restarts only `dms` and runs [ops/verify-webapp](../../../ops/verify-webapp).
+Do not add a second restart. A migration check failure can leave code and
+dependencies updated. Inspect the actual plan and use the database approval
+process before any write. Never infer a pending migration from exit status alone.
+
+Require a clean VPS `master` at the tested SHA. Confirm the
+[service, page and asset checks](references/hostinger.md#verify-the-result),
+plus changed behavior and permissions with read-only requests. Resume any
+other paused writers only as agreed. Report Mac, GitHub and VPS hashes,
+database decision, backup path and applied work if any, dependencies,
+static collection, restart, checks and remaining work.
+
+## If interrupted or unsuccessful
+
+Stop and inspect actual state before any retry. Reconnect through the same
+verified route. Compare HEAD, dependencies, migration history, data work,
+static files, service PIDs and page results. Report partial changes and
+paused writers. A running old process can coexist with updated files.
+Never repeat a data operation blindly. For code recovery propose a tested
+forward fix or revert commit through the same workflow. Database recovery
+requires its own approval and a verified, compatible snapshot.

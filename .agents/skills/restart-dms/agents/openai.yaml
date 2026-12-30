@@ -1,0 +1,3 @@
+interface:
+  display_name: "Restart DMS"
+  short_description: "Restart and verify the existing DMS app on Hostinger"

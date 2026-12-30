@@ -37,18 +37,31 @@ creates a worktree with its own database. Run `./tools/dev 8011` there.
 
 ## Release
 
-The main checkout uses `master` and the remote `github`. With a clean, tested
-commit on the Mac, run
+Use [deploy-dms](.agents/skills/deploy-dms/SKILL.md) for the full release
+procedure. For a production release, compare the entire change since the VPS
+commit with its migration history before publishing. Migrations and one-time
+data changes need separate approval. For a GitHub-only push, stop after
+verifying the remote hash.
+
+From the clean Mac checkout on `master`, verify the remote `github` and run
 
 ```sh
-./tools/check && git push github master && git rev-parse HEAD
+./tools/check && git rev-parse HEAD && git push github master && git ls-remote github refs/heads/master
 ```
 
+Require both hashes to match. For approved database work, first follow the
+[staging, backup and migration procedure](.agents/skills/deploy-dms/references/database.md).
 From the configured server checkout, run `./ops/deploy FULL_COMMIT_SHA`
-with the printed hash. This fetches and fast-forwards to that exact commit,
+with the tested hash. This fetches and fast-forwards to that exact commit,
 checks migrations, collects static assets, restarts Gunicorn and checks the
-page and CSS through Nginx. It stops for pending migrations. Review changes
-to systemd and Nginx separately. Keep private settings and databases off Git.
+page and CSS through Nginx. It checks pending migrations **after** updating
+code and dependencies. It cannot detect a separate data import. Review
+changes to systemd and Nginx separately. Keep private settings and databases
+off Git.
+
+For a restart of the installed app, use
+[restart-dms](.agents/skills/restart-dms/SKILL.md). This leaves the checkout,
+database, static files and private Nginx in place.
 
 ## Server maintenance
 

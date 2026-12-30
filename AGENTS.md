@@ -7,11 +7,24 @@
 - Register new application models with appropriate permissions in Django admin.
   Run `./tools/check` locally and on the merged commit. Check for conflicts
   and divergence from `github/master` before merging. Never force-push.
-- Only publish, deploy or restart on request. Follow the README. Verify the
-  target host and checkout first. Never edit app code directly on the VPS.
+- Only publish, deploy or restart on request. Follow the [README](README.md).
+  Verify the target host and checkout first. Never edit app code on the VPS.
   Keep the database, credentials, machine names and private addresses out of Git.
-- Check for database impact. For changes to an existing production database,
-  review the plan, obtain approval and take a verified SQLite backup first.
 - systemd owns Gunicorn and the private Nginx instance. Keep other sites and
   ports unchanged. Verify the page and CSS after every release. Update the
   verification markers alongside intentional changes to the home page.
+
+## Production
+
+- Use [deploy-dms](.agents/skills/deploy-dms/SKILL.md) for a release review,
+  GitHub publication or deployment to Hostinger. A GitHub-only request ends
+  with verification of the published commit.
+- Assess database impact from the entire VPS-to-release diff and production
+  migration history. If no work is needed, proceed without a database question.
+  Investigate unresolved checks before continuing.
+- A deployment request alone does not authorize migrations or one-time data
+  changes. Review the plan, obtain explicit approval for that scope and take a
+  [verified SQLite backup](.agents/skills/deploy-dms/references/database.md)
+  immediately before the change. Honor existing approval for the same work.
+- Use [restart-dms](.agents/skills/restart-dms/SKILL.md) for a requested
+  start or restart of the existing application. Leave code and data alone.

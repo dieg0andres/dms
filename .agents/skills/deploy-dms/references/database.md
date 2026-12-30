@@ -1,0 +1,90 @@
+# Approved DMS database changes
+
+Use only after the [release assessment](../SKILL.md#2-assess-the-whole-production-release-before-publishing)
+and approval for this release's exact operations, including downtime when needed.
+The normal [deploy script](../../../../ops/deploy) proceeds to static collection
+and restart when Django sees no pending migrations. It cannot detect one-time
+data work. This staging procedure requires a side-effect-free install and
+Django startup.
+
+## Stage the approved code without starting it
+
+Record the original SHA, affected writers and which services were running.
+Follow the agreed maintenance plan. Pause incompatible writers before updating
+the checkout. For an approved app pause use `systemctl stop dms.service` and
+verify it stopped. Leave the private proxy and unrelated services running.
+
+Use the preparation steps from `ops/deploy` in the verified VPS checkout,
+stopping before static collection and restart. Set `before` and `sha` to the
+recorded full VPS and tested Mac hashes. Reconfirm the remote and inspect
+any changes to the deployment script first. Require each step to succeed.
+
+```bash
+(
+  set -eu
+  test -f /etc/dms.env
+  test "$(git branch --show-current)" = master
+  changes=$(git status --porcelain --untracked-files=all)
+  test -z "$changes"
+  test "$(git rev-parse HEAD)" = "$before"
+  git fetch github master
+  test "$(git rev-parse github/master)" = "$sha"
+  git merge --ff-only "$sha"
+  test "$(git rev-parse HEAD)" = "$sha"
+  .venv/bin/python -m pip install --disable-pip-version-check -q -r requirements.txt
+)
+```
+
+Recheck the [effective settings](hostinger.md#check-the-production-settings-and-baseline)
+with the staged code. Run `./ops/manage check` and `./ops/manage migrate --plan`.
+Read the whole output. Success alone can mean pending work. Compare dependencies,
+order and effects with approval. Stop on unexpected or unrelated operations,
+reassess and obtain approval for any changed scope. Never generate migrations
+on the VPS, fake history or infer that an empty plan covers a backfill.
+
+## Back up immediately before the first write
+
+Confirm the release SHA, writer state, available space and approved plan.
+Use the [snapshot helper](../scripts/sqlite_snapshot.py) through the service
+environment, from the staged checkout.
+
+```sh
+./ops/manage shell -v 0 -c '
+from runpy import run_path
+run_path(".agents/skills/deploy-dms/scripts/sqlite_snapshot.py")["backup"]()'
+```
+
+Require exit zero and record the printed verified path. The helper reads the
+existing SQLite database through the online backup API, including committed
+WAL data. It checks the closed standalone copy for Django history, integrity
+and foreign keys before naming it `db.sqlite3` in a new private
+`/var/lib/dms/prechange-*` directory. A failed or unverified copy is unusable.
+Stop on failure. Never copy just the live database file. Keep the snapshot
+private on the VPS. Losing the disk would also lose this local snapshot.
+
+## Apply, check and return to deployment
+
+- Only for a **nonempty, fully approved** plan run
+  `./ops/manage migrate --noinput`. Skip it for data-only changes.
+  Run only the agreed data commands in their approved order.
+- Verify intended schema and data effects with read-only checks and aggregate
+  counts. Require `./ops/manage migrate --check` to pass and
+  `./ops/manage migrate --plan` to show no pending operations. Then run
+
+```sh
+./ops/manage shell -v 0 -c '
+from runpy import run_path
+run_path(".agents/skills/deploy-dms/scripts/sqlite_snapshot.py")["check_live"]()'
+```
+
+On success reconfirm the same clean SHA and GitHub tip. Return to
+[step 4](../SKILL.md#4-deploy-once-and-verify) at `./ops/deploy "$sha"`
+to complete checks, static collection, app restart and verification.
+Do not repeat preparation or database writes.
+
+On any failure stop. Report the last successful step, current plan, paused
+writers, service health and snapshot path. Keep incompatible writers paused.
+Never automatically reverse a migration or overwrite the database. For
+separately approved recovery, verify a private isolated copy and matching
+code first, account for newer writes and preserve the current database with
+its WAL and sidecars before restoring.

@@ -1,0 +1,3 @@
+interface:
+  display_name: "Deploy DMS"
+  short_description: "Review or release DMS through GitHub to Hostinger"
