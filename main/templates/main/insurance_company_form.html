@@ -1,0 +1,52 @@
+{% extends "main/base.html" %}
+{% load static %}
+{% block title %}{% if company %}Edit insurance company{% else %}Add insurance company{% endif %}{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <a class="back" href="{% url 'insurance_company_list' %}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Insurance companies
+    </a>
+    <h1>{% if company %}Edit insurance company{% else %}Add insurance company{% endif %}</h1>
+    <form class="panel editor" method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <fieldset class="company-names">
+            <legend>Company names</legend>
+            <p class="hint">Enter each name separately. They all share the address and contact below.</p>
+            {{ names.management_form }}
+            {{ names.non_form_errors }}
+            <div id="name-rows">
+                {% for row in names %}
+                    {% include "main/company_name_row.html" with number=forloop.counter %}
+                {% endfor %}
+            </div>
+            <template id="empty-name">
+                {% include "main/company_name_row.html" with row=names.empty_form number="__number__" %}
+            </template>
+            <button type="button" id="add-name" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                Add another name
+            </button>
+        </fieldset>
+        {% for field in form %}
+            <div>
+                {{ field.label_tag }}{% if not field.field.required %} <span class="hint">(optional)</span>{% endif %}
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        {% if company %}
+            <div class="hint timestamps">
+                <span>Created {{ company.created_at|date:"M j, Y" }}</span>
+                <span>Last updated {{ company.updated_at|date:"M j, Y" }}</span>
+            </div>
+        {% endif %}
+        <div class="actions">
+            {% if company %}<a class="danger" href="{% url 'insurance_company_delete' company.pk %}">Delete company</a>{% endif %}
+            <a class="cancel" href="{% url 'insurance_company_list' %}">Cancel</a>
+            <button class="button" type="submit">{% if company %}Save changes{% else %}Save company{% endif %}</button>
+        </div>
+    </form>
+    <script src="{% static 'main/company_names.js' %}"></script>
+{% endblock %}

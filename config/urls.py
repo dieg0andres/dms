@@ -7,6 +7,9 @@ from main import views
 provider_redirect = RedirectView.as_view(
     pattern_name="provider_list", query_string=True, http_method_names=["get", "head"],
 )
+company_redirect = RedirectView.as_view(
+    pattern_name="insurance_company_list", query_string=True, http_method_names=["get", "head"],
+)
 
 urlpatterns = [
     path("", views.dashboard, name="home"),
@@ -15,5 +18,10 @@ urlpatterns = [
     path("providers/add/", views.provider_form, name="provider_add"),
     path("providers/<int:pk>/edit/", views.provider_form, name="provider_edit"),
     path("providers/<int:pk>/delete/", views.provider_delete, name="provider_delete"),
+    path("insurance-companies", views.insurance_company_list, name="insurance_company_list"),
+    path("insurance-companies/", company_redirect),
+    path("insurance-companies/add/", views.insurance_company_form, name="insurance_company_add"),
+    path("insurance-companies/<int:pk>/edit/", views.insurance_company_form, name="insurance_company_edit"),
+    path("insurance-companies/<int:pk>/delete/", views.insurance_company_delete, name="insurance_company_delete"),
     path("admin/", admin.site.urls),
 ]

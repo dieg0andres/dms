@@ -2,6 +2,7 @@ import re
 
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Lower, Trim
 
 
 def normalize_tax_id(value):
@@ -49,3 +50,35 @@ class MedicalServiceProvider(models.Model):
         # Direct ORM writes can bypass ModelForm validation.
         self.tax_id = normalize_tax_id(self.tax_id)
         return super().save(*args, **kwargs)
+
+
+class InsuranceCompany(models.Model):
+    address = models.TextField(max_length=500)
+    contact_name = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField("Date created", auto_now_add=True)
+    updated_at = models.DateTimeField("Last updated", auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "insurance companies"
+
+    def __str__(self):
+        # The first name labels the directory entry. Cases can choose any name.
+        first = self.names.first() if self.pk else None
+        return first.name if first else "Insurance company"
+
+
+class InsuranceCompanyName(models.Model):
+    company = models.ForeignKey(InsuranceCompany, related_name="names", on_delete=models.CASCADE)
+    name = models.CharField(max_length=200)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(
+                "company", Lower(Trim("name")),
+                name="unique_insurance_company_name",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name

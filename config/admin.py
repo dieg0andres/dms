@@ -29,5 +29,8 @@ class DMSAdminSite(AdminSite):
             return super().has_permission(request)
         view = request.resolver_match.url_name or ""
         return view in {"index", "app_list", "jsi18n"} or view.startswith(
-            ("main_medicalserviceprovider_", "auth_")
+            (
+                "main_medicalserviceprovider_", "main_insurancecompany_",
+                "main_insurancecompanyname_", "auth_",
+            )
         )

@@ -1,0 +1,82 @@
+{% extends "main/base.html" %}
+{% block title %}Insurance companies{% endblock %}
+{% block content %}
+    <div class="title-row">
+        <h1>Insurance companies</h1>
+        {% if page or query %}
+            <a class="button" href="{% url 'insurance_company_add' %}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                Add company
+            </a>
+        {% endif %}
+    </div>
+    <section class="panel" aria-label="Insurance company directory">
+        {% if page or query %}
+            <form class="search" role="search" action="{% url 'insurance_company_list' %}">
+                <input type="search" name="q" aria-label="Search by any company name, address or contact" placeholder="Find a company" value="{{ query }}">
+                <button class="button secondary" type="submit">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                    Search
+                </button>
+                {% if query %}<a href="{% url 'insurance_company_list' %}">Clear</a>{% endif %}
+                <span class="count">{{ page.paginator.count }} compan{{ page.paginator.count|pluralize:"y,ies" }}</span>
+            </form>
+        {% endif %}
+        {% if page %}
+            <table class="companies">
+                <thead>
+                    <tr>
+                        <th scope="col">Company names</th>
+                        <th scope="col">Address</th>
+                        <th scope="col">Contact name</th>
+                        <th scope="col">Date created</th>
+                        <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for company in page %}
+                        <tr>
+                            <th scope="row">
+                                {% for entry in company.names.all %}
+                                    {% if forloop.first %}
+                                        <a href="{% url 'insurance_company_edit' company.pk %}">{{ entry.name }}</a>
+                                    {% else %}
+                                        <div>{{ entry.name }}</div>
+                                    {% endif %}
+                                {% endfor %}
+                            </th>
+                            <td data-label="Address"><div>{{ company.address|linebreaksbr }}</div></td>
+                            <td data-label="Contact name"><div>{{ company.contact_name|default:"—" }}</div></td>
+                            <td data-label="Date created">{{ company.created_at|date:"M j, Y" }}</td>
+                            <td>
+                                <a class="edit-link" href="{% url 'insurance_company_edit' company.pk %}" aria-label="Edit {{ company }}">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+                                    Edit
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% include "main/pagination.html" %}
+        {% elif query %}
+            <div class="empty">
+                <h2>No matching companies</h2>
+                <p>Try a different search or <a href="{% url 'insurance_company_list' %}">show all companies</a>.</p>
+            </div>
+        {% else %}
+            <div class="empty">
+                <svg class="dashboard-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <path d="M16 2 28 7v8q0 9-12 15Q4 24 4 15V7Z"/>
+                    <path d="m10 15 4 4 8-8"/>
+                </svg>
+                <h2>No insurance companies yet</h2>
+                <p>Add a company with all the names that share its address and contact.</p>
+                <a class="button" href="{% url 'insurance_company_add' %}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                    Add company
+                </a>
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

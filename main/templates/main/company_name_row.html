@@ -1,0 +1,13 @@
+<div class="name-row">
+    {% for hidden in row.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+    <div>
+        <label class="sr-only" for="{{ row.name.id_for_label }}">Company name {{ number }}</label>
+        {{ row.name }}
+        {% if not row.DELETE.value %}{{ row.name.errors }}{{ row.non_field_errors }}{% endif %}
+    </div>
+    <label class="remove-name">
+        {{ row.DELETE }}
+        <span>Remove</span><span>Undo</span>
+        <span class="sr-only"> name {{ number }}</span>
+    </label>
+</div>

@@ -61,13 +61,7 @@
                 {% endfor %}
                 </tbody>
             </table>
-            {% if page.has_other_pages %}
-                <nav aria-label="Pages" class="pagination">
-                    {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
-                    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-                    {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
-                </nav>
-            {% endif %}
+            {% include "main/pagination.html" %}
         {% elif query %}
             <div class="empty">
                 <h2>No matching providers</h2>

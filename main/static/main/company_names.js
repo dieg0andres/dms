@@ -1,0 +1,22 @@
+const addName = document.getElementById("add-name");
+const rows = document.getElementById("name-rows");
+const total = document.getElementById("id_names-TOTAL_FORMS");
+const template = document.getElementById("empty-name");
+
+function updateRemoval(checkbox) {
+    checkbox.closest(".name-row").querySelector('input[type="text"]').readOnly = checkbox.checked;
+}
+
+rows.querySelectorAll('input[type="checkbox"]:checked').forEach(updateRemoval);
+rows.addEventListener("change", (event) => {
+    if (event.target.type === "checkbox") updateRemoval(event.target);
+});
+
+addName.hidden = false;
+addName.addEventListener("click", () => {
+    const index = Number(total.value);
+    const html = template.innerHTML.replaceAll("__prefix__", index).replaceAll("__number__", index + 1);
+    rows.insertAdjacentHTML("beforeend", html);
+    total.value = index + 1;
+    rows.lastElementChild.querySelector('input[type="text"]').focus();
+});

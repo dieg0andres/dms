@@ -6,8 +6,13 @@
             DMS<span>Demand Management System</span>
         </a>
         <span class="environment">{{ environment }}</span>
-        <a class="admin-link" href="{% if admin_page %}{% url 'provider_list' %}{% else %}{% url 'admin:index' %}{% endif %}">
-            {% if admin_page %}Provider directory{% else %}Django admin{% endif %}
+        {% if not admin_page %}
+            <a class="admin-link" href="{% url 'admin:index' %}">Django admin
+        {% elif opts.model_name == "insurancecompany" or opts.model_name == "insurancecompanyname" %}
+            <a class="admin-link" href="{% url 'insurance_company_list' %}">Insurance companies
+        {% else %}
+            <a class="admin-link" href="{% url 'provider_list' %}">Provider directory
+        {% endif %}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
         </a>
     </nav>

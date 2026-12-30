@@ -1,14 +1,15 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import OuterRef, Q, Subquery
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 
-from .forms import ProviderForm
-from .models import MedicalServiceProvider
+from .forms import CompanyNameFormSet, InsuranceCompanyForm, ProviderForm
+from .models import InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
 
 
 @require_safe
@@ -63,3 +64,52 @@ def provider_delete(request, pk):
         messages.success(request, f"{provider.name} was deleted.")
         return redirect("provider_list")
     return render(request, "main/provider_delete.html", {"provider": provider})
+
+
+@never_cache
+@require_safe
+def insurance_company_list(request):
+    query = request.GET.get("q", "").strip()
+    first_name = InsuranceCompanyName.objects.filter(company=OuterRef("pk")).values("name")[:1]
+    companies = InsuranceCompany.objects.prefetch_related("names").order_by(
+        Lower(Subquery(first_name)), "pk",
+    )
+    if query:
+        companies = companies.filter(
+            Q(names__name__icontains=query)
+            | Q(address__icontains=query)
+            | Q(contact_name__icontains=query)
+        ).distinct()
+    page = Paginator(companies, 25).get_page(request.GET.get("page"))
+    return render(request, "main/insurance_company_list.html", {"page": page, "query": query})
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def insurance_company_form(request, pk=None):
+    company = get_object_or_404(InsuranceCompany, pk=pk) if pk is not None else None
+    data = request.POST if request.method == "POST" else None
+    form = InsuranceCompanyForm(data, instance=company, label_suffix="")
+    names = CompanyNameFormSet(data, instance=form.instance)
+    if data is not None and form.is_valid() and names.is_valid():
+        with transaction.atomic():
+            saved = form.save()
+            names.save()
+        action = "updated" if company else "added"
+        messages.success(request, f"{saved} was {action}.")
+        return redirect("insurance_company_list")
+    return render(request, "main/insurance_company_form.html", {
+        "form": form, "names": names, "company": company,
+    })
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def insurance_company_delete(request, pk):
+    company = get_object_or_404(InsuranceCompany.objects.prefetch_related("names"), pk=pk)
+    if request.method == "POST":
+        label = str(company)
+        company.delete()
+        messages.success(request, f"{label} was deleted.")
+        return redirect("insurance_company_list")
+    return render(request, "main/insurance_company_delete.html", {"company": company})

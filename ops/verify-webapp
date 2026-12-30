@@ -9,9 +9,14 @@ for attempt in {1..15}; do
     pid=$(systemctl show dms -p MainPID --value)
     if [[ $pid -gt 0 ]] && systemctl is-active --quiet dms-nginx &&
         home=$(fetch /) && [[ $home == *'<h1>Dashboard</h1>'* && $home == *'>Production<'* ]] &&
-        page=$(fetch /medical-service-providers) && [[ $page == *'<h1>Medical service providers</h1>'* && $page == *'>Production<'* ]] &&
+        [[ $home == *'href="/medical-service-providers"'* && $home == *'href="/insurance-companies"'* ]] &&
+        providers=$(fetch /medical-service-providers) &&
+        [[ $providers == *'<h1>Medical service providers</h1>'* && $providers == *'>Production<'* ]] &&
+        companies=$(fetch /insurance-companies) &&
+        [[ $companies == *'<h1>Insurance companies</h1>'* && $companies == *'>Production<'* ]] &&
         fetch /static/main/site.css | cmp -s - main/static/main/site.css &&
         fetch /static/main/admin.css | cmp -s - main/static/main/admin.css &&
+        fetch /static/main/company_names.js | cmp -s - main/static/main/company_names.js &&
         fetch /static/main/home.css | cmp -s - main/static/main/home.css; then
         sleep 2
         if [[ $(systemctl show dms -p MainPID --value) == "$pid" ]] && pgrep -P "$pid" >/dev/null; then

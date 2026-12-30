@@ -3,25 +3,43 @@
 The Demand Management System uses Python 3.12, Django 5.2 and a separate
 SQLite database per environment.
 
-## Medical service providers
+## Directories
 
-The dashboard placeholder at `/` links to the provider directory at
-`/medical-service-providers` and Django admin at `/admin/`. Contact name,
-phone and email are optional and searchable in both interfaces.
+The dashboard at `/` links to medical service providers, insurance companies
+and Django admin at `/admin/`. Both directories allow anyone who can reach
+them to add, edit and delete entries without signing in. Use test data
+while access is open.
 
-Anyone who can reach the directory can add, edit and delete providers
-without signing in. Use test data while access is open. The directory
-shows only the last four digits of a saved tax ID.
+### Medical service providers
+
+At `/medical-service-providers`, contact name, phone and email are optional
+and searchable. The directory shows only the last four digits of a saved tax ID.
 Leave the tax ID blank on edit to keep it. The database stores all nine
 digits, including leading zeros. Separate offices can share a tax ID.
 
-The Django admin dashboard shows Medical service providers, Users, Groups
-and Permissions. On the local development server you can manage providers
-and inspect permission settings without an account. Lists mask tax IDs.
-The admin edit form shows the full number.
+### Insurance companies
+
+At `/insurance-companies`, enter one address, an optional contact name and
+at least one company name. Use **Add another name** for each additional
+name that shares those details. Search by any name, address or contact.
+Each matching company appears once with all its names in the order added.
+
+Each `InsuranceCompanyName` has its own ID, which stays the same when its
+spelling changes. Use `company.names.get(pk=selected_id).name` for one
+name and `company.names.values_list("name", flat=True)` for all names.
+The first name labels the directory entry. The choice of which names
+appear on a demand letter belongs to the future case workflow.
+
+### Django admin
+
+On the local development server you can manage both directories and
+inspect Users, Groups and Permissions without an account. Lists mask tax
+IDs. The provider edit form shows the full number. Edit insurance company
+names on the company form. The separate name index is read-only.
 Anonymous changes update timestamps but have no user history in Django
 admin. Outside local development, admin requires a staff login and the
-corresponding view, add, change and delete permissions.
+corresponding view, add, change and delete permissions. Grant permissions
+for both insurance companies and their names to manage both.
 
 ## Develop
 

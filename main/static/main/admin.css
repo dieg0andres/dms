@@ -109,7 +109,10 @@ tbody th a { font-size: .98rem; font-weight: 650; }
 tbody tr:last-child > * { border-bottom: 0; }
 #result_list .field-address { white-space: pre-line; }
 #result_list .field-masked_tax_id { white-space: nowrap; }
-#result_list :is(.field-address, .field-name, .field-contact) { overflow-wrap: anywhere; min-width: 8rem; }
+#result_list :is(.field-address, .field-name, .field-contact, .field-company_names, .field-company) {
+    overflow-wrap: anywhere;
+    min-width: 8rem;
+}
 #result_list .field-contact > div:first-child:not(:only-child) { font-weight: 600; }
 #changelist { background: transparent; }
 #changelist table thead th {
@@ -202,6 +205,11 @@ tbody tr:last-child > * { border-bottom: 0; }
     max-width: 100%;
     box-sizing: border-box;
 }
+/* The original label would repeat the editable name above each inline row. */
+#names-group td.original p { display: none; }
+#names-group td.field-name, #names-group td.delete { padding: .6rem; vertical-align: middle; }
+#names-group td.field-name { overflow-wrap: anywhere; }
+#names-group tr.add-row a { font-size: .9rem; }
 .submit-row input[type=submit]:not(.default), .submit-row a.closelink {
     background: white; border: 1px solid var(--border-color); color: var(--ink);
 }
@@ -259,13 +267,14 @@ tbody tr:last-child > * { border-bottom: 0; }
     #result_list .action-checkbox { grid-area: 1 / 2; }
     #changelist #result_list tbody td.field-address { white-space: pre-line; }
     #result_list tbody td:not(.action-checkbox) { grid-column: 1 / -1; }
-    #changelist #result_list tbody td:is(.field-address, .field-contact, .field-masked_tax_id, .field-created_at) {
+    #changelist #result_list tbody td:is(.field-address, .field-contact, .field-masked_tax_id, .field-created_at, .field-company) {
         padding-left: 6.7rem;
         position: relative;
     }
     #result_list tbody td::before { color: var(--muted); position: absolute; left: 0; }
     #result_list .field-address::before { content: "Address"; }
     #result_list .field-contact::before { content: "Contact"; }
+    #result_list .field-company::before { content: "Company"; }
     #result_list .field-masked_tax_id::before { content: "Tax ID"; }
     #result_list .field-created_at::before { content: "Date created"; }
     .model-user #result_list tbody td::before,

@@ -1,0 +1,20 @@
+{% extends "main/base.html" %}
+{% block title %}Delete insurance company{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <h1>Delete insurance company?</h1>
+    <form method="post" class="panel editor">
+        {% csrf_token %}
+        <div>
+            {% for entry in company.names.all %}
+                {% if forloop.first %}<h2>{{ entry.name }}</h2>{% else %}<div>{{ entry.name }}</div>{% endif %}
+            {% endfor %}
+            <p>{{ company.address|linebreaksbr }}</p>
+            <p>This will permanently delete the company and all its names from the directory.</p>
+        </div>
+        <div class="actions">
+            <a class="cancel" href="{% url 'insurance_company_edit' company.pk %}">Cancel</a>
+            <button class="button destructive" type="submit">Delete company</button>
+        </div>
+    </form>
+{% endblock %}

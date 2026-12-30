@@ -7,7 +7,8 @@ from django.utils.html import format_html_join
 
 from config.admin import local_admin_preview
 
-from .models import MedicalServiceProvider
+from .forms import BaseCompanyNameFormSet
+from .models import InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
 
 
 class LocalPreviewMixin:
@@ -48,15 +49,43 @@ class PermissionAdmin(LocalPreviewMixin, admin.ModelAdmin):
     list_select_related = ("content_type",)
 
 
+class LocalEditMixin(LocalPreviewMixin):
+    def has_add_permission(self, request, *args, **kwargs):
+        return local_admin_preview(request) or super().has_add_permission(request, *args, **kwargs)
+
+    def has_change_permission(self, request, obj=None):
+        return local_admin_preview(request) or super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return local_admin_preview(request) or super().has_delete_permission(request, obj)
+
+
+class DirectoryAdmin(LocalEditMixin, admin.ModelAdmin):
+    formfield_overrides = {
+        models.TextField: {"widget": forms.Textarea(attrs={"rows": 3, "cols": 40})},
+    }
+
+    # Django's LogEntry requires an actual user. Keep normal staff history intact.
+    def log_addition(self, request, obj, message):
+        if request.user.is_authenticated:
+            return super().log_addition(request, obj, message)
+
+    def log_change(self, request, obj, message):
+        if request.user.is_authenticated:
+            return super().log_change(request, obj, message)
+
+    def log_deletions(self, request, queryset):
+        if request.user.is_authenticated:
+            return super().log_deletions(request, queryset)
+        return []
+
+
 @admin.register(MedicalServiceProvider)
-class MedicalServiceProviderAdmin(LocalPreviewMixin, admin.ModelAdmin):
+class MedicalServiceProviderAdmin(DirectoryAdmin):
     list_display = ("name", "address", "contact", "masked_tax_id", "created_at")
     search_fields = ("name", "address", "contact_name", "phone", "email")
     search_help_text = "Search by provider, address, contact name, phone or email."
     readonly_fields = ("masked_tax_id", "created_at", "updated_at")
-    formfield_overrides = {
-        models.TextField: {"widget": forms.Textarea(attrs={"rows": 3, "cols": 40})},
-    }
 
     @admin.display(description="Contact", ordering="contact_name", empty_value="—")
     def contact(self, provider):
@@ -83,25 +112,74 @@ class MedicalServiceProviderAdmin(LocalPreviewMixin, admin.ModelAdmin):
             return False
         return super().lookup_allowed(lookup, value, request)
 
+
+class CompanyNameInline(LocalEditMixin, admin.TabularInline):
+    model = InsuranceCompanyName
+    formset = BaseCompanyNameFormSet
+    fields = ("name",)
+    min_num = 1
+    extra = 0
+
+    def has_add_permission(self, request, obj):
+        # On edit, validate new names against the existing names in this inline.
+        return super().has_add_permission(request, obj) and (
+            obj is None or self.has_view_or_change_permission(request, obj)
+        )
+
+    def get_formset(self, request, obj=None, **kwargs):
+        return super().get_formset(request, obj, validate_min=True, **kwargs)
+
+
+@admin.register(InsuranceCompany)
+class InsuranceCompanyAdmin(DirectoryAdmin):
+    list_display = ("company_names", "address", "contact", "created_at")
+    search_fields = ("names__name", "address", "contact_name")
+    search_help_text = "Search by any company name, address or contact name."
+    inlines = (CompanyNameInline,)
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("created_at", "updated_at") if obj else ()
+
     def has_add_permission(self, request):
-        return local_admin_preview(request) or super().has_add_permission(request)
+        # Creating a company also requires creating its first name.
+        return super().has_add_permission(request) and (
+            local_admin_preview(request) or request.user.has_perm("main.add_insurancecompanyname")
+        )
+
+    def get_queryset(self, request):
+        companies = super().get_queryset(request)
+        # Avoid caching old labels when saving changes to the names.
+        return companies.prefetch_related("names") if request.method == "GET" else companies
+
+    @admin.display(description="Company names")
+    def company_names(self, company):
+        return format_html_join("", "<div>{}</div>", ((row.name,) for row in company.names.all()))
+
+    @admin.display(description="Contact", ordering="contact_name", empty_value="—")
+    def contact(self, company):
+        return company.contact_name or None
+
+
+@admin.register(InsuranceCompanyName)
+class InsuranceCompanyNameAdmin(LocalPreviewMixin, admin.ModelAdmin):
+    """Manage names through their company so the last name cannot be removed."""
+
+    list_display = ("name", "company")
+    search_fields = ("name",)
+    ordering = ("name",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("company").prefetch_related("company__names")
+
+    def has_add_permission(self, request):
+        return False
 
     def has_change_permission(self, request, obj=None):
-        return local_admin_preview(request) or super().has_change_permission(request, obj)
+        return False
 
     def has_delete_permission(self, request, obj=None):
+        # Django checks this permission for each name in a company deletion.
+        view = getattr(request.resolver_match, "url_name", None)
+        if view not in {"main_insurancecompany_delete", "main_insurancecompany_changelist"}:
+            return False
         return local_admin_preview(request) or super().has_delete_permission(request, obj)
-
-    # Django's LogEntry requires an actual user. Keep normal staff history intact.
-    def log_addition(self, request, obj, message):
-        if request.user.is_authenticated:
-            return super().log_addition(request, obj, message)
-
-    def log_change(self, request, obj, message):
-        if request.user.is_authenticated:
-            return super().log_change(request, obj, message)
-
-    def log_deletions(self, request, queryset):
-        if request.user.is_authenticated:
-            return super().log_deletions(request, queryset)
-        return []
