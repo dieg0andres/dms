@@ -8,7 +8,7 @@
 
 {% block usertools %}
     {% if user.is_anonymous and has_permission %}
-        <div id="user-tools"><a href="{% url 'home' %}">Provider directory</a></div>
+        <div id="user-tools"><a href="{% url 'provider_list' %}">Provider directory</a></div>
     {% else %}
         {{ block.super }}
     {% endif %}

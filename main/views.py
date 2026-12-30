@@ -14,7 +14,7 @@ from .models import MedicalServiceProvider
 
 @never_cache
 @require_safe
-def home(request):
+def provider_list(request):
     query = request.GET.get("q", "").strip()
     providers = MedicalServiceProvider.objects.order_by(Lower("name"), "pk")
     if query:
@@ -25,7 +25,7 @@ def home(request):
             | Q(email__icontains=query)
         )
     page = Paginator(providers, 25).get_page(request.GET.get("page"))
-    return render(request, "main/home.html", {
+    return render(request, "main/provider_list.html", {
         "environment": "Development" if settings.DEBUG else "Production",
         "page": page,
         "query": query,
@@ -46,7 +46,7 @@ def provider_form(request, pk=None):
         saved = form.save()
         action = "updated" if provider else "added"
         messages.success(request, f"{saved.name} was {action}.")
-        return redirect("home")
+        return redirect("provider_list")
     return render(request, "main/provider_form.html", {"form": form, "provider": provider})
 
 
@@ -57,5 +57,5 @@ def provider_delete(request, pk):
     if request.method == "POST":
         provider.delete()
         messages.success(request, f"{provider.name} was deleted.")
-        return redirect("home")
+        return redirect("provider_list")
     return render(request, "main/provider_delete.html", {"provider": provider})

@@ -2,7 +2,7 @@
 {% block title %}{% if provider %}Edit provider{% else %}Add provider{% endif %}{% endblock %}
 {% block layout %}narrow{% endblock %}
 {% block content %}
-    <a class="back" href="{% url 'home' %}">
+    <a class="back" href="{% url 'provider_list' %}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         Medical service providers
     </a>
@@ -26,7 +26,7 @@
         {% endif %}
         <div class="actions">
             {% if provider %}<a class="danger" href="{% url 'provider_delete' provider.pk %}">Delete provider</a>{% endif %}
-            <a class="cancel" href="{% url 'home' %}">Cancel</a>
+            <a class="cancel" href="{% url 'provider_list' %}">Cancel</a>
             <button class="button" type="submit">{% if provider %}Save changes{% else %}Save provider{% endif %}</button>
         </div>
     </form>

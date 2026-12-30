@@ -8,7 +8,7 @@ fetch() {
 for attempt in {1..15}; do
     pid=$(systemctl show dms -p MainPID --value)
     if [[ $pid -gt 0 ]] && systemctl is-active --quiet dms-nginx &&
-        page=$(fetch /) && [[ $page == *'<h1>Medical service providers</h1>'* && $page == *'>Production<'* ]] &&
+        page=$(fetch /medical-service-providers) && [[ $page == *'<h1>Medical service providers</h1>'* && $page == *'>Production<'* ]] &&
         fetch /static/main/home.css | cmp -s - main/static/main/home.css; then
         sleep 2
         if [[ $(systemctl show dms -p MainPID --value) == "$pid" ]] && pgrep -P "$pid" >/dev/null; then

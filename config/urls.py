@@ -1,10 +1,17 @@
 from django.contrib import admin
 from django.urls import path
+from django.views.generic import RedirectView
 
 from main import views
 
+provider_redirect = RedirectView.as_view(
+    pattern_name="provider_list", query_string=True, http_method_names=["get", "head"],
+)
+
 urlpatterns = [
-    path("", views.home, name="home"),
+    path("", provider_redirect, name="home"),
+    path("medical-service-providers", views.provider_list, name="provider_list"),
+    path("medical-service-providers/", provider_redirect),
     path("providers/add/", views.provider_form, name="provider_add"),
     path("providers/<int:pk>/edit/", views.provider_form, name="provider_edit"),
     path("providers/<int:pk>/delete/", views.provider_delete, name="provider_delete"),

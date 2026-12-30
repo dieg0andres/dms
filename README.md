@@ -5,7 +5,9 @@ SQLite database per environment.
 
 ## Medical service providers
 
-The home page is a searchable directory. Anyone who can reach it can add,
+The searchable directory lives at `/medical-service-providers`. The root
+URL redirects there and keeps search and page parameters.
+Anyone who can reach the directory can add,
 edit and delete providers without signing in. Use test data while access
 is open. The directory shows only the last four digits of a saved tax ID.
 Leave the tax ID blank on edit to keep it. The database stores all nine
@@ -21,7 +23,8 @@ corresponding view, add, change and delete permissions.
 
 ## Develop
 
-Run `./tools/dev` and visit http://127.0.0.1:8010/. For a new checkout, first run
+Run `./tools/dev` and visit http://127.0.0.1:8010/medical-service-providers.
+For a new checkout, first run
 
 ```sh
 python3 -m venv .venv

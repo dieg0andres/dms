@@ -4,10 +4,20 @@ from django.urls import reverse
 from .models import MedicalServiceProvider
 
 
-class HomeTests(TestCase):
-    def test_production_home(self):
-        response = self.client.get(reverse("home"))
-        self.assertTemplateUsed(response, "main/home.html")
+class ProviderRouteTests(TestCase):
+    def test_directory_redirects_keep_search_and_pagination(self):
+        directory = "/medical-service-providers"
+        self.assertEqual(reverse("provider_list"), directory)
+        for path in ("/", directory + "/"):
+            with self.subTest(path=path):
+                response = self.client.get(path + "?q=North+Clinic&page=2")
+                self.assertRedirects(response, directory + "?q=North+Clinic&page=2")
+                self.assertEqual(self.client.head(path)["Location"], directory)
+                self.assertEqual(self.client.post(path).status_code, 405)
+
+    def test_production_directory(self):
+        response = self.client.get(reverse("provider_list"))
+        self.assertTemplateUsed(response, "main/provider_list.html")
         self.assertContains(response, "<h1>Medical service providers</h1>")
         self.assertContains(response, reverse("admin:index"))
         self.assertContains(response, reverse("provider_add"))
@@ -16,12 +26,12 @@ class HomeTests(TestCase):
         self.assertNotContains(response, "Development")
 
     @override_settings(DEBUG=True)
-    def test_development_home(self):
-        self.assertContains(self.client.get("/"), "Development")
+    def test_development_directory(self):
+        self.assertContains(self.client.get(reverse("provider_list")), "Development")
 
     def test_read_only(self):
-        self.assertEqual(self.client.head("/").status_code, 200)
-        self.assertEqual(self.client.post("/").status_code, 405)
+        self.assertEqual(self.client.head(reverse("provider_list")).status_code, 200)
+        self.assertEqual(self.client.post(reverse("provider_list")).status_code, 405)
 
 
 class DirectoryTests(TestCase):
@@ -40,7 +50,7 @@ class DirectoryTests(TestCase):
         cls.delete = reverse("provider_delete", args=[cls.provider.pk])
 
     def test_open_directory_masks_saved_tax_id(self):
-        response = self.client.get(reverse("home"))
+        response = self.client.get(reverse("provider_list"))
         self.assertContains(response, "<h1>Medical service providers</h1>")
         self.assertContains(response, self.provider.name)
         self.assertContains(response, self.provider.masked_tax_id)
@@ -51,9 +61,9 @@ class DirectoryTests(TestCase):
     def test_search_matches_contact_details_but_not_tax_id(self):
         for term in ("harbor", "Bay", "0192", "office@"):
             with self.subTest(term=term):
-                response = self.client.get(reverse("home"), {"q": term})
+                response = self.client.get(reverse("provider_list"), {"q": term})
                 self.assertContains(response, self.provider.name)
-        response = self.client.get(reverse("home"), {"q": self.provider.tax_id})
+        response = self.client.get(reverse("provider_list"), {"q": self.provider.tax_id})
         self.assertNotContains(response, self.provider.name)
 
     def test_add_provider_requires_tax_id_but_contact_details_are_optional(self):
@@ -63,17 +73,17 @@ class DirectoryTests(TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 200)
         self.assertFalse(MedicalServiceProvider.objects.filter(**data).exists())
         response = self.client.post(url, {**data, "tax_id": "09-8765432"})
-        self.assertRedirects(response, reverse("home"))
+        self.assertRedirects(response, reverse("provider_list"))
         self.assertTrue(MedicalServiceProvider.objects.filter(**data, tax_id="098765432").exists())
 
     def test_edit_preserves_tax_id_until_replaced(self):
         data = {**self.data, "name": "Harbor Health", "tax_id": ""}
-        self.assertRedirects(self.client.post(self.edit, data), reverse("home"))
+        self.assertRedirects(self.client.post(self.edit, data), reverse("provider_list"))
         self.provider.refresh_from_db()
         self.assertEqual(self.provider.name, data["name"])
         self.assertEqual(self.provider.tax_id, self.data["tax_id"])
         data["tax_id"] = "98-7654321"
-        self.assertRedirects(self.client.post(self.edit, data), reverse("home"))
+        self.assertRedirects(self.client.post(self.edit, data), reverse("provider_list"))
         self.provider.refresh_from_db()
         self.assertEqual(self.provider.tax_id, "987654321")
 
@@ -92,7 +102,7 @@ class DirectoryTests(TestCase):
         client = Client(enforce_csrf_checks=True)
         self.assertEqual(client.post(self.delete).status_code, 403)
         self.assertTrue(MedicalServiceProvider.objects.filter(pk=self.provider.pk).exists())
-        self.assertRedirects(self.client.post(self.delete), reverse("home"))
+        self.assertRedirects(self.client.post(self.delete), reverse("provider_list"))
         self.assertFalse(MedicalServiceProvider.objects.filter(pk=self.provider.pk).exists())
 
     def test_search_pagination_keeps_the_query(self):
@@ -102,11 +112,11 @@ class DirectoryTests(TestCase):
             )
             for i in range(26)
         ])
-        first = self.client.get("/", {"q": "North Clinic"})
+        first = self.client.get(reverse("provider_list"), {"q": "North Clinic"})
         self.assertContains(first, "North Clinic 00")
         self.assertNotContains(first, "North Clinic 25")
         self.assertContains(first, 'href="?q=North+Clinic&amp;page=2"')
-        second = self.client.get("/", {"q": "North Clinic", "page": 2})
+        second = self.client.get(reverse("provider_list"), {"q": "North Clinic", "page": 2})
         self.assertContains(second, "North Clinic 25")
         self.assertNotContains(second, self.provider.name)
 
