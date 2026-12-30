@@ -100,6 +100,7 @@ class CaseAdmin(DirectoryAdmin):
                                      "policyholder_last_name", "policyholder_middle_name")}),
         ("Service and payment", {"fields": ("service_start", "service_end", "provider_charge",
                                             "amount_paid", "balance")}),
+        (None, {"fields": ("comments",)}),
         ("Pre-suit demand", {"fields": ("tracking_number", "psd_generated_date", "psd_sent_date")}),
     )
 

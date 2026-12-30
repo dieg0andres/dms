@@ -81,12 +81,13 @@ class CaseForm(forms.ModelForm):
             "patient_first_name", "patient_last_name", "patient_middle_name",
             "policyholder_is_patient", "policyholder_first_name", "policyholder_last_name",
             "policyholder_middle_name", "service_start", "service_end", "provider_charge",
-            "amount_paid", "tracking_number", "psd_sent_date",
+            "amount_paid", "comments", "tracking_number", "psd_sent_date",
         ]
         widgets = {
             field: forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
             for field in ("date_of_loss", "service_start", "service_end", "psd_sent_date")
         }
+        widgets["comments"] = forms.Textarea(attrs={"rows": 5})
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

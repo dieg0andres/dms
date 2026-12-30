@@ -39,6 +39,41 @@ class CaseTests(TestCase):
     def setUp(self):
         self.client = Client(HTTP_HOST="localhost")
 
+    def test_comments_section_position_and_optional_entry(self):
+        for url in (self.add, self.edit, self.detail):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                html = response.content.decode()
+                position = html.index('<section id="comments">')
+                self.assertLess(html.index("<h2>Service and payment</h2>"), position)
+                self.assertLess(position, html.index("<h2>Pre-suit demand</h2>"))
+                if url == self.detail:
+                    self.assertContains(response, "No comments yet.")
+                else:
+                    self.assertContains(response, '<label for="id_comments">Comments</label>', html=True)
+                    self.assertContains(response, '<textarea name="comments"')
+                    self.assertFalse(response.context["form"].fields["comments"].required)
+        self.assertContains(self.client.get(self.admin_edit), '<textarea name="comments"')
+
+    def test_multiline_comments_are_plain_text_and_can_be_edited_and_cleared(self):
+        notes = "Called the clinic.\n\nWaiting for <ledger> & receipt."
+        data = {**self.data, "claim_number": "TEST-456", "comments": notes}
+        response = self.client.post(self.add, data, follow=True)
+        new = Case.objects.get(claim_number="TEST-456")
+        self.assertEqual(new.comments, notes)
+        self.assertContains(response, "Called the clinic.\n\nWaiting for &lt;ledger&gt; &amp; receipt.")
+        self.assertNotContains(response, "<ledger>")
+        self.assertNotContains(self.client.get(self.listing), "Called the clinic.")
+        self.assertNotContains(self.client.get(self.detail), "Called the clinic.")
+
+        edit = reverse("case_edit", args=[new.pk])
+        self.assertEqual(self.client.get(edit).context["form"]["comments"].value(), notes)
+        for value in ("Ledger received.", ""):
+            response = self.client.post(edit, {**data, "comments": value}, follow=True)
+            self.assertContains(response, value or "No comments yet.")
+            new.refresh_from_db()
+            self.assertEqual(new.comments, value)
+
     def test_auto_number_and_multiple_cases_per_provider(self):
         self.assertEqual(self.case.case_number, f"DMS-{self.case.pk:06d}")
         self.assertEqual(str(self.case), self.case.case_number)

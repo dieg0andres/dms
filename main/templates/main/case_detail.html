@@ -46,6 +46,14 @@
                 <div><dt>Balance</dt><dd>${{ case.balance|floatformat:"2g" }}</dd></div>
             </dl>
         </section>
+        <section id="comments">
+            <h2>Comments</h2>
+            {% if case.comments %}
+                <div class="case-comments">{{ case.comments }}</div>
+            {% else %}
+                <div class="hint">No comments yet.</div>
+            {% endif %}
+        </section>
         <section id="pre-suit-demand">
             <h2>Pre-suit demand</h2>
             {% for message in messages %}

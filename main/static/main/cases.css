@@ -28,6 +28,10 @@
 .amounts { background: #f5f9f9; padding: 1rem 1.25rem; border-radius: 10px; }
 .amounts dd { font-size: 1.17rem; font-variant-numeric: tabular-nums; }
 .amounts div:last-child :is(dt, dd) { color: var(--teal); font-weight: 650; }
+#comments { scroll-margin-top: 1rem; }
+#comments h2 label { font: inherit; }
+#comments h2 .hint { font-weight: 400; letter-spacing: normal; }
+.case-comments { white-space: pre-wrap; }
 .case-record select, .case-record output, .read-only {
     width: 100%;
     background: white;

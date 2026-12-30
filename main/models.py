@@ -134,6 +134,7 @@ class Case(models.Model):
     amount_paid = models.DecimalField(
         max_digits=12, decimal_places=2, validators=[MinValueValidator(0)],
     )
+    comments = models.TextField(blank=True)
     tracking_number = models.CharField("Certified mail tracking number", max_length=100, blank=True)
     psd_generated_date = models.DateField(
         "Pre-suit demand generated date", null=True, blank=True, editable=False,

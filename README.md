@@ -25,6 +25,9 @@ keeps the policyholder name in sync. A single day of service uses equal start
 and end dates. Balance is the smaller of the provider charge and $10,000,
 less the amount paid, with a minimum of $0.
 
+The optional **Comments** field stores multiline text on the case.
+Comments are visible on the case detail page and stay out of demand letters.
+
 Migration 0005 adds the Case table. SQLite generates a unique case number
 such as `DMS-000001` from the internal ID. The certified mail number and
 sent date can be entered independently. Case details show the date of the

@@ -126,6 +126,8 @@ class DemandTests(TestCase):
         self.assertEqual(read_document(first), original)
 
     def test_generate_from_current_case_keep_original_and_do_not_send(self):
+        self.case.comments = "Internal note about the ledger."
+        self.case.save(update_fields=["comments"])
         v1 = self.master(ALL + " [MEDICAL SERVICE PROVIDER NAME ]")
         result = self.generate(v1)
         self.assertContains(result, "Nothing was sent", count=1)
@@ -141,6 +143,7 @@ class DemandTests(TestCase):
         self.assertIn("no-store", response["Cache-Control"])
         original = response.content
         merged = text(original)
+        self.assertNotIn(self.case.comments, merged)
         self.assertNotIn("[", merged)
         self.assertNotIn(self.insurer.short_name, merged)
         self.assertIn("Example InsurerOther Name", merged)

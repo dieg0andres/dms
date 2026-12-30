@@ -72,6 +72,11 @@
             </div>
             <p class="hint">The balance uses up to ${{ charge_cap|floatformat:"0g" }} of the provider charge, minus the amount paid. It cannot fall below $0.</p>
         </section>
+        <section id="comments">
+            <h2>{{ form.comments.label_tag }} <span class="hint">(optional)</span></h2>
+            {{ form.comments }}
+            {{ form.comments.errors }}
+        </section>
         <section>
             <h2>Pre-suit demand</h2>
             <div class="case-grid two">
