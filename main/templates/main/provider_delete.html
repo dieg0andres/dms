@@ -1,0 +1,18 @@
+{% extends "main/base.html" %}
+{% block title %}Delete provider{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <h1>Delete provider?</h1>
+    <form method="post" class="panel editor">
+        {% csrf_token %}
+        <div>
+            <h2>{{ provider.name }}</h2>
+            <p>{{ provider.address|linebreaksbr }}</p>
+            <p>This will permanently delete the provider from the directory.</p>
+        </div>
+        <div class="actions">
+            <a class="cancel" href="{% url 'provider_edit' provider.pk %}">Cancel</a>
+            <button class="button destructive" type="submit">Delete provider</button>
+        </div>
+    </form>
+{% endblock %}

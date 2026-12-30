@@ -1,0 +1,33 @@
+{% extends "main/base.html" %}
+{% block title %}{% if provider %}Edit provider{% else %}Add provider{% endif %}{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <a class="back" href="{% url 'home' %}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Medical service providers
+    </a>
+    <h1>{% if provider %}Edit provider{% else %}Add provider{% endif %}</h1>
+    <form class="panel editor" method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+            <div {% if field.name == "phone" or field.name == "email" %}class="half"{% endif %}>
+                {{ field.label_tag }}{% if field.name == "phone" or field.name == "email" %} <span class="hint">(optional)</span>{% endif %}
+                {{ field }}
+                {% if field.help_text %}<div class="hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        {% if provider %}
+            <div class="hint timestamps">
+                <span>Created {{ provider.created_at|date:"M j, Y" }}</span>
+                <span>Last updated {{ provider.updated_at|date:"M j, Y" }}</span>
+            </div>
+        {% endif %}
+        <div class="actions">
+            {% if provider %}<a class="danger" href="{% url 'provider_delete' provider.pk %}">Delete provider</a>{% endif %}
+            <a class="cancel" href="{% url 'home' %}">Cancel</a>
+            <button class="button" type="submit">{% if provider %}Save changes{% else %}Save provider{% endif %}</button>
+        </div>
+    </form>
+{% endblock %}

@@ -1,0 +1,24 @@
+:root, html[data-theme] {
+    --header-bg: #123940;
+    --accent: #fff;
+    --breadcrumbs-bg: #0e6059;
+    --breadcrumbs-fg: #cdf3e6;
+    --breadcrumbs-link-fg: white;
+    --primary: #08786b;
+    --button-bg: #08786b;
+    --default-button-bg: #0e6059;
+    --button-hover-bg: #08504b;
+    --default-button-hover-bg: #08504b;
+    --object-tools-bg: #08786b;
+    --object-tools-hover-bg: #0e6059;
+}
+html[data-theme="light"] {
+    --link-fg: #076a60;
+    --link-hover-color: #104949;
+    --selected-row: #e0f5ed;
+}
+#site-name { font-weight: 600; letter-spacing: -.02em; }
+.field-masked_tax_id { white-space: nowrap; }
+
+#result_list .field-name { min-width: 9rem; }
+#result_list .field-address { min-width: 9rem; white-space: pre-line; }

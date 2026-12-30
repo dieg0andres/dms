@@ -1,7 +1,23 @@
 # DMS
 
-Demand Management System starts with a Django template, a single stylesheet
-and a SQLite database per environment. Python 3.12 and Django 5.2.
+The Demand Management System uses Python 3.12, Django 5.2 and a separate
+SQLite database per environment.
+
+## Medical service providers
+
+The home page is a searchable directory. Anyone who can reach it can add,
+edit and delete providers without signing in. Use test data while access
+is open. The directory shows only the last four digits of a saved tax ID.
+Leave the tax ID blank on edit to keep it. The database stores all nine
+digits, including leading zeros. Separate offices can share a tax ID.
+
+The Django admin dashboard shows Medical service providers, Users, Groups
+and Permissions. On the local development server you can manage providers
+and inspect permission settings without an account. Lists mask tax IDs.
+The admin edit form shows the full number.
+Anonymous changes update timestamps but have no user history in Django
+admin. Outside local development, admin requires a staff login and the
+corresponding view, add, change and delete permissions.
 
 ## Develop
 
@@ -15,7 +31,7 @@ python -m pip install -r requirements.txt
 python manage.py migrate
 ```
 
-Edit `main/templates/main/home.html` and `main/static/main/home.css`.
+Templates and styles live in `main/templates/main/` and `main/static/main/`.
 Run `./tools/check` before release. For parallel work, `./tools/task greeting`
 creates a worktree with its own database. Run `./tools/dev 8011` there.
 

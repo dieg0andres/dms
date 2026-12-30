@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'main/admin.css' %}">
+{% endblock %}
+
+{% block usertools %}
+    {% if user.is_anonymous and has_permission %}
+        <div id="user-tools"><a href="{% url 'home' %}">Provider directory</a></div>
+    {% else %}
+        {{ block.super }}
+    {% endif %}
+{% endblock %}

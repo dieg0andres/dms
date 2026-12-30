@@ -1,12 +1,16 @@
-from django.test import SimpleTestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from .models import MedicalServiceProvider
 
-class HomeTests(SimpleTestCase):
+
+class HomeTests(TestCase):
     def test_production_home(self):
         response = self.client.get(reverse("home"))
         self.assertTemplateUsed(response, "main/home.html")
-        self.assertContains(response, "<h1>Hello World</h1>")
+        self.assertContains(response, "<h1>Medical service providers</h1>")
+        self.assertContains(response, reverse("admin:index"))
+        self.assertContains(response, reverse("provider_add"))
         self.assertContains(response, "Production")
         self.assertContains(response, "/static/main/home.css")
         self.assertNotContains(response, "Development")
@@ -18,3 +22,95 @@ class HomeTests(SimpleTestCase):
     def test_read_only(self):
         self.assertEqual(self.client.head("/").status_code, 200)
         self.assertEqual(self.client.post("/").status_code, 405)
+
+
+class DirectoryTests(TestCase):
+    data = {
+        "name": "Harbor Clinic",
+        "address": "41 Bay Street\nSuite 8",
+        "tax_id": "012345678",
+        "phone": "555-0192",
+        "email": "office@example.org",
+    }
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.provider = MedicalServiceProvider.objects.create(**cls.data)
+        cls.edit = reverse("provider_edit", args=[cls.provider.pk])
+        cls.delete = reverse("provider_delete", args=[cls.provider.pk])
+
+    def test_open_directory_masks_saved_tax_id(self):
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "<h1>Medical service providers</h1>")
+        self.assertContains(response, self.provider.name)
+        self.assertContains(response, self.provider.masked_tax_id)
+        self.assertNotContains(response, self.provider.tax_id)
+        self.assertContains(response, self.edit)
+        self.assertNotContains(self.client.get(self.edit), self.provider.tax_id)
+
+    def test_search_matches_contact_details_but_not_tax_id(self):
+        for term in ("harbor", "Bay", "0192", "office@"):
+            with self.subTest(term=term):
+                response = self.client.get(reverse("home"), {"q": term})
+                self.assertContains(response, self.provider.name)
+        response = self.client.get(reverse("home"), {"q": self.provider.tax_id})
+        self.assertNotContains(response, self.provider.name)
+
+    def test_add_provider_requires_tax_id_but_contact_details_are_optional(self):
+        url = reverse("provider_add")
+        self.assertContains(self.client.get(url), "csrfmiddlewaretoken")
+        data = {"name": "Hill Clinic", "address": "11 Park Road"}
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        self.assertFalse(MedicalServiceProvider.objects.filter(**data).exists())
+        response = self.client.post(url, {**data, "tax_id": "09-8765432"})
+        self.assertRedirects(response, reverse("home"))
+        self.assertTrue(MedicalServiceProvider.objects.filter(**data, tax_id="098765432").exists())
+
+    def test_edit_preserves_tax_id_until_replaced(self):
+        data = {**self.data, "name": "Harbor Health", "tax_id": ""}
+        self.assertRedirects(self.client.post(self.edit, data), reverse("home"))
+        self.provider.refresh_from_db()
+        self.assertEqual(self.provider.name, data["name"])
+        self.assertEqual(self.provider.tax_id, self.data["tax_id"])
+        data["tax_id"] = "98-7654321"
+        self.assertRedirects(self.client.post(self.edit, data), reverse("home"))
+        self.provider.refresh_from_db()
+        self.assertEqual(self.provider.tax_id, "987654321")
+
+    def test_invalid_edit_does_not_disclose_saved_id_or_change_record(self):
+        response = self.client.post(self.edit, {**self.data, "name": "", "tax_id": ""})
+        self.assertNotContains(response, self.provider.tax_id)
+        self.provider.refresh_from_db()
+        self.assertEqual(self.provider.name, self.data["name"])
+        self.assertEqual(self.provider.tax_id, self.data["tax_id"])
+
+    def test_delete_requires_post_and_csrf_token(self):
+        response = self.client.get(self.delete)
+        self.assertContains(response, self.provider.name)
+        self.assertNotContains(response, self.provider.tax_id)
+        self.assertContains(response, "csrfmiddlewaretoken")
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(client.post(self.delete).status_code, 403)
+        self.assertTrue(MedicalServiceProvider.objects.filter(pk=self.provider.pk).exists())
+        self.assertRedirects(self.client.post(self.delete), reverse("home"))
+        self.assertFalse(MedicalServiceProvider.objects.filter(pk=self.provider.pk).exists())
+
+    def test_search_pagination_keeps_the_query(self):
+        MedicalServiceProvider.objects.bulk_create([
+            MedicalServiceProvider(
+                name=f"North Clinic {i:02d}", address="Main Street", tax_id="012345678",
+            )
+            for i in range(26)
+        ])
+        first = self.client.get("/", {"q": "North Clinic"})
+        self.assertContains(first, "North Clinic 00")
+        self.assertNotContains(first, "North Clinic 25")
+        self.assertContains(first, 'href="?q=North+Clinic&amp;page=2"')
+        second = self.client.get("/", {"q": "North Clinic", "page": 2})
+        self.assertContains(second, "North Clinic 25")
+        self.assertNotContains(second, self.provider.name)
+
+    def test_duplicate_submission_explains_conflict(self):
+        response = self.client.post(reverse("provider_add"), {**self.data, "tax_id": "01-2345678"})
+        self.assertContains(response, "already exists")
+        self.assertEqual(MedicalServiceProvider.objects.count(), 1)
