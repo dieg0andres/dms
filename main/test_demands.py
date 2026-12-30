@@ -32,9 +32,9 @@ class DemandTests(TestCase):
         self.enterContext(override_settings(MEDIA_ROOT=self.root))
         self.client = Client(HTTP_HOST="localhost")
         self.page = reverse("document_templates")
-        self.insurer = InsuranceCompany.objects.create(address="1 & 2 Way\nSuite 7", contact_name="Example Claims")
-        self.primary = self.insurer.names.create(name="Example Insurer", is_primary=True)
-        self.alias = self.insurer.names.create(name="Other Name")
+        self.insurer = InsuranceCompany.objects.create(short_name="EXM", address="1 & 2 Way\nSuite 7", contact_name="Example Claims")
+        self.official = self.insurer.names.create(name="Example Insurer")
+        self.other = self.insurer.names.create(name="Other Name")
         self.case = Case.objects.create(
             provider=MedicalServiceProvider.objects.create(name="Sample Clinic", address="10 St", tax_id="012345678"),
             insurance_company=self.insurer, claim_number="010-AA", date_of_loss="2026-01-01",
@@ -57,10 +57,8 @@ class DemandTests(TestCase):
         self.assertContains(self.activate(version), f"Active · v{version.pk}")
         return version
 
-    def generate(self, version, names=None):
-        return self.client.post(self.generate_url, {
-            "version": version.pk, "names": [self.primary.pk] if names is None else names,
-        }, follow=True)
+    def generate(self, version):
+        return self.client.post(self.generate_url, {"version": version.pk}, follow=True)
 
     def test_upload_preview_activate_and_restore_without_an_account(self):
         self.assertContains(self.client.get(self.page), "No active template")
@@ -106,7 +104,7 @@ class DemandTests(TestCase):
 
     def test_generate_from_current_case_keep_original_and_do_not_send(self):
         v1 = self.master(ALL + " [MEDICAL SERVICE PROVIDER NAME ]")
-        result = self.generate(v1, [self.alias.pk, self.primary.pk])
+        result = self.generate(v1)
         self.assertContains(result, "Nothing was sent", count=1)
         first = DemandLetter.objects.get()
         self.assertEqual(first.template, v1)
@@ -121,6 +119,12 @@ class DemandTests(TestCase):
         original = response.content
         merged = text(original)
         self.assertNotIn("[", merged)
+        self.assertNotIn(self.insurer.short_name, merged)
+        self.assertIn("Example InsurerOther Name", merged)
+        with ZipFile(BytesIO(original)) as archive:
+            root = ElementTree.fromstring(archive.read("word/document.xml"))
+            self.assertEqual(len(root.findall(".//{*}br")), 2)  # Insurer names and address.
+
         self.assertEqual(merged.count("Sample Clinic"), 2)
         self.assertEqual(merged.count("Doe, Jamie Jo"), 2)
         for item in ("Example Insurer", "Other Name", "Example Claims", "1 & 2 Way", "Suite 7", "010-AA",
@@ -131,6 +135,10 @@ class DemandTests(TestCase):
             policyholder_is_patient=False, policyholder_last_name="Test", policyholder_first_name="Sam",
             patient_last_name="New", tracking_number="", psd_sent_date=date(2026, 1, 10),
         )
+        self.insurer.short_name = "EXM2"
+        self.insurer.save()
+        self.other.name = "Revised Official Name"
+        self.other.save()
         self.assertContains(self.generate(v2), ">Download Word</a>", count=2)
         second = DemandLetter.objects.latest("pk")
         self.assertNotEqual(second.file.name, first.file.name)
@@ -139,6 +147,8 @@ class DemandTests(TestCase):
         for value in ("Updated", "New, Jamie Jo", "Test, Sam", "________"):
             self.assertIn(value, current)
         self.assertNotIn("Other Name", current)
+        self.assertIn("Example InsurerRevised Official Name", current)
+        self.assertNotIn("EXM2", current)
         self.case.refresh_from_db()
         self.assertEqual(self.case.psd_sent_date, date(2026, 1, 10))
         self.activate(v1)
@@ -149,14 +159,27 @@ class DemandTests(TestCase):
             with self.assertRaises(ProtectedError):
                 item.delete()
 
-    def test_stale_master_or_wrong_insurer_names_cannot_generate(self):
+    def test_case_has_no_name_picker_and_stale_submissions_cannot_filter_or_add_names(self):
+        v1 = self.master()
+        detail = self.client.get(self.detail)
+        self.assertNotContains(detail, 'name="names"')
+        self.assertContains(detail, "EXM")
+        self.assertNotContains(detail, "Example Insurer")
+        other = InsuranceCompany.objects.create(short_name="Other", contact_name="Unrelated", address="11 St")
+        other_name = other.names.create(name="Unrelated Insurer")
+        self.insurer.names.create(name="Additional Name")
+        self.client.post(self.generate_url, {"version": v1.pk, "names": [self.other.pk, other_name.pk]})
+        merged = text(read_document(DemandLetter.objects.get()))
+        self.assertIn("Example InsurerOther NameAdditional Name", merged)
+        self.assertNotIn("Unrelated Insurer", merged)
+        self.assertNotIn("EXM", merged)
+
+    def test_stale_master_or_missing_official_names_cannot_generate(self):
         v1 = self.master()
         v2 = self.master("Updated " + ALL)
         self.assertContains(self.generate(v1), "active template changed")
-        other = InsuranceCompany.objects.create(contact_name="Unrelated", address="11 St")
-        other_name = other.names.create(name="Other", is_primary=True)
-        for names in ([], [self.primary.pk, other_name.pk], ["bad"]):
-            self.assertContains(self.generate(v2, names), "Select at least one")
+        self.insurer.names.all().delete()
+        self.assertContains(self.generate(v2), "Add an official name")
         self.assertFalse(DemandLetter.objects.exists())
         self.case.refresh_from_db()
         self.assertIsNone(self.case.psd_generated_date)

@@ -43,7 +43,7 @@
                             <th scope="row"><a href="{% url 'case_detail' case.pk %}">{{ case.case_number }}</a></th>
                             <td data-label="Patient">{{ case.patient_name }}</td>
                             <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.name }}</a></td>
-                            <td data-label="Insurer">{{ case.insurer_name }}</td>
+                            <td data-label="Insurer">{{ case.insurance_company.short_name }}</td>
                             <td data-label="Created">{{ case.created_at|date:"M j, Y" }}</td>
                             <td data-label="Balance">${{ case.balance|floatformat:"2g" }}</td>
                         </tr>

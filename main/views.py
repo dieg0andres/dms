@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Q
 from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
@@ -10,7 +10,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 
 from .forms import CompanyNameFormSet, InsuranceCompanyForm, ProviderForm
-from .models import InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .models import InsuranceCompany, MedicalServiceProvider
 
 
 @require_safe
@@ -75,13 +75,11 @@ def provider_delete(request, pk):
 @require_safe
 def insurance_company_list(request):
     query = request.GET.get("q", "").strip()
-    primary = InsuranceCompanyName.objects.filter(company=OuterRef("pk"), is_primary=True)
-    companies = InsuranceCompany.objects.annotate(
-        primary_name=Subquery(primary.values("name")[:1]),
-    ).order_by(Lower("primary_name"), "pk")
+    companies = InsuranceCompany.objects.order_by(Lower("short_name"), "pk")
     if query:
         companies = companies.filter(
-            Q(names__name__icontains=query)
+            Q(short_name__icontains=query)
+            | Q(names__name__icontains=query)
             | Q(address__icontains=query)
             | Q(contact_name__icontains=query)
             | Q(phone__icontains=query)

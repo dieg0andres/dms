@@ -13,14 +13,14 @@ without signing in. Use test data while access is open.
 ### Cases
 
 At `/cases`, add a case or open its number to review and edit it. Search by
-case number, patient, claim or policy number, provider or current primary
-insurance name. Case search uses POST to keep these terms out of the URL.
+case number, patient, claim or policy number, provider or insurer short name.
+Case search uses POST to keep these terms out of the URL.
 Use the local loopback preview or sign in as staff with the appropriate
 case permissions. Deletion is available in Django admin.
 
 Each case links to one provider office and one insurance company. The case
-shows the linked provider name and follows changes to the insurer's primary
-name. A linked provider or insurer cannot be deleted. **Same as patient**
+shows the linked provider name and the insurer’s current short name.
+A linked provider or insurer cannot be deleted. **Same as patient**
 keeps the policyholder name in sync. A single day of service uses equal start
 and end dates. Balance is the smaller of the provider charge and $10,000,
 less the amount paid, with a minimum of $0.
@@ -45,10 +45,10 @@ Existing case access checks still apply outside local development.
    does not scan for malware or verify the letter's legal language.
 3. Download the sample Word letter with fictional data. Activate the draft
    when ready. Restore a previous version from history to use it again.
-4. In **Cases**, open the case, choose the insurer names if there are
-   several, then use **Generate demand letter**. The tracking number is
-   optional. A missing number leaves a line to fill in. Dates on letters
-   use Eastern time. Download any saved copy under **Saved letters**.
+4. In **Cases**, open the case and use **Generate demand letter**.
+   DMS inserts all official insurer names in entry order, one per line.
+   The tracking number is optional. A missing number leaves a line to fill in.
+   Dates on letters use Eastern time. Download any saved copy under **Saved letters**.
    Generating a letter never changes the sent date or sends mail.
 
 Migration 0008 adds `DemandTemplate` and `DemandLetter`. SQLite stores
@@ -108,18 +108,17 @@ digits, including leading zeros. Separate offices can share a tax ID.
 
 ### Insurance companies
 
-At `/insurance-companies`, enter an address, a contact name and at least
-one company name. The phone number is optional. Use **Add another name**
-for each additional name that shares those details. Choose **Primary**
-beside the name to display in the directory. Search by any name, address,
-contact or phone. Each matching company appears once under its primary name.
+At `/insurance-companies`, enter a short name, at least one official company
+name, an address and a contact name. The phone number is optional. Use
+**Add another official name** to add more. The directory and case screens
+show the short name. The directory also finds matches by official name,
+address, contact or phone and lists each insurer once.
 
-Each `InsuranceCompanyName` has its own ID, which stays the same when its
-spelling changes. Use `company.names.get(pk=selected_id).name` for one
-name and `company.names.values_list("name", flat=True)` for all names.
-Migration 0004 makes each existing company's first name its initial primary.
-The primary name is preselected for letters. Pick additional or alternative
-names belonging to the linked insurer as needed.
+Migration 0009 uses the previous display name for the initial short name
+and retains every existing name as an official name with its original ID.
+Review those names before creating letters. Every new demand letter reads
+all current official names from the linked insurer. Changing the short name
+does not change the official names, and saved letters remain unchanged.
 
 ### Django admin
 
@@ -127,7 +126,7 @@ On the local development server you can manage both directories and
 inspect Users, Groups and Permissions without an account. Lists mask tax
 IDs. The provider edit form shows the full number. Edit insurance company
 names on the company form. **Insurance companies** shows one record per
-company with its shared contact information. **Insurance company names**
+company with its shared contact information. **Official company names**
 is a read-only index of the related table with one row per name.
 Anonymous changes update timestamps but have no user history in Django
 admin. Outside local development, admin requires a staff login and the

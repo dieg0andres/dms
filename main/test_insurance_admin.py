@@ -15,7 +15,7 @@ class InsuranceAdminTests(TestCase):
         "names-TOTAL_FORMS": 2,
         "names-0-name": "Example Mutual",
         "names-1-name": "Example <Express>",
-        "names-1-is_primary": "on",
+        "short_name": "EXM",
     }
 
     def url(self, action, *args, model="insurancecompany"):
@@ -29,7 +29,7 @@ class InsuranceAdminTests(TestCase):
         self.client.force_login(user)
 
     @override_settings(DEBUG=True)
-    def test_local_admin_finds_any_name_and_displays_the_primary_name_only(self):
+    def test_local_admin_finds_any_name_and_displays_the_short_name_only(self):
         client = Client(HTTP_HOST="localhost")
         listing = self.url("changelist")
         index = client.get("/admin/")
@@ -40,44 +40,45 @@ class InsuranceAdminTests(TestCase):
         names = client.get(self.url("changelist", model="insurancecompanyname"))
         self.assertContains(names, "Example Mutual")
         self.assertContains(names, "Example &lt;Express&gt;")
-        self.assertContains(names, "field-is_primary", count=2)
-        for query in ("Example", "Express", "Mutual", "Street", "Rivera", "0103"):
+        self.assertNotContains(names, "field-is_primary")
+        for query in ("EXM", "Example", "Express", "Mutual", "Street", "Rivera", "0103"):
             with self.subTest(query=query):
                 page = client.get(listing, {"q": query})
                 self.assertEqual(page.context["cl"].result_count, 1)
                 self.assertContains(page, f'href="{reverse("insurance_company_list")}"')
                 self.assertNotContains(page, "Example Mutual")
-                self.assertContains(page, "Example &lt;Express&gt;")
+                self.assertNotContains(page, "Example &lt;Express&gt;")
+                self.assertContains(page, "EXM")
                 self.assertContains(page, self.data["phone"])
 
         first, second = company.names.all()
         change = self.url("change", company.pk)
         data = {
             **self.data, "names-INITIAL_FORMS": 2, "names-0-id": first.pk,
-            "names-1-id": second.pk, "names-0-name": "Example General", "names-0-is_primary": "on",
+            "names-1-id": second.pk, "names-0-name": "Example General", "short_name": "EX",
         }
-        del data["names-1-is_primary"]
         self.assertRedirects(client.post(change, data), listing)
-        self.assertEqual(company.names.get(is_primary=True).pk, first.pk)
+        company.refresh_from_db()
+        self.assertEqual(company.short_name, "EX")
         data["names-1-DELETE"] = "on"
         self.assertRedirects(client.post(change, data), listing)
         self.assertEqual(company.names.get().name, "Example General")
         data.update({"names-TOTAL_FORMS": 1, "names-INITIAL_FORMS": 1, "names-0-DELETE": "on"})
-        self.assertContains(client.post(change, data), "Enter at least one company name.")
+        self.assertContains(client.post(change, data), "Enter at least one official company name.")
         self.assertEqual(company.names.get().pk, first.pk)
         self.assertRedirects(client.post(self.url("delete", company.pk), {"post": "yes"}), listing)
         self.assertFalse(InsuranceCompanyName.objects.exists())
         self.assertFalse(LogEntry.objects.exists())
 
     @override_settings(DEBUG=True)
-    def test_admin_requires_contact_and_one_primary_but_phone_is_optional(self):
+    def test_admin_requires_contact_and_short_name_but_phone_is_optional(self):
         client = Client(HTTP_HOST="localhost")
         add = self.url("add")
         page = client.get(add)
-        self.assertContains(page, "main/admin_company_names.js")
+        self.assertContains(page, 'name="short_name"')
         inline = page.context["inline_admin_formsets"][0].formset
-        self.assertTrue(inline.forms[0]["is_primary"].value())
-        for fields in ({"contact_name": " "}, {"names-1-is_primary": ""}, {"names-0-is_primary": "on"}):
+        self.assertNotIn("is_primary", inline.forms[0].fields)
+        for fields in ({"contact_name": " "}, {"short_name": ""}, {"names-TOTAL_FORMS": 0}):
             with self.subTest(fields=fields):
                 self.assertEqual(client.post(add, {**self.data, **fields}).status_code, 200)
                 self.assertFalse(InsuranceCompany.objects.exists())
@@ -91,8 +92,8 @@ class InsuranceAdminTests(TestCase):
         )
         self.assertEqual(self.client.post(self.url("add"), self.data).status_code, 403)
         self.assertFalse(InsuranceCompany.objects.exists())
-        company = InsuranceCompany.objects.create(address="Original", contact_name="Chris")
-        name = company.names.create(name="Original name", is_primary=True)
+        company = InsuranceCompany.objects.create(short_name="OR", address="Original", contact_name="Chris")
+        name = company.names.create(name="Original name")
         change = self.url("change", company.pk)
         self.assertContains(self.client.get(change), name.name)
         data = {**self.data, "names-INITIAL_FORMS": 1, "names-TOTAL_FORMS": 1, "names-0-id": name.pk}
@@ -100,26 +101,22 @@ class InsuranceAdminTests(TestCase):
         company.refresh_from_db()
         self.assertEqual(company.address, self.data["address"])
         self.assertEqual(company.names.get().name, "Original name")
-        self.assertTrue(company.names.get().is_primary)
         self.assertTrue(LogEntry.objects.exists())
         delete = self.url("delete", company.pk)
         self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
         self.assertTrue(InsuranceCompanyName.objects.exists())
 
-    def test_staff_without_change_permission_cannot_replace_the_primary_name(self):
+    def test_staff_with_add_permission_cannot_overwrite_an_official_name(self):
         self.sign_in(
             "change_insurancecompany", "view_insurancecompanyname", "add_insurancecompanyname",
         )
-        company = InsuranceCompany.objects.create(address="Original", contact_name="Chris")
-        first = company.names.create(name="Original name", is_primary=True)
+        company = InsuranceCompany.objects.create(short_name="OR", address="Original", contact_name="Chris")
+        first = company.names.create(name="Original name")
         change = self.url("change", company.pk)
         data = {**self.data, "names-INITIAL_FORMS": 1, "names-0-id": first.pk}
-        self.assertContains(self.client.post(change, data), "Select one primary company name.")
-        self.assertEqual(company.names.get(is_primary=True).pk, first.pk)
-        del data["names-1-is_primary"]
         self.assertRedirects(self.client.post(change, data), self.url("changelist"))
         self.assertEqual(company.names.count(), 2)
-        self.assertEqual(company.names.get(is_primary=True).pk, first.pk)
+        self.assertEqual(company.names.get(pk=first.pk).name, "Original name")
 
     def test_staff_manage_names_only_through_company(self):
         self.sign_in(*(

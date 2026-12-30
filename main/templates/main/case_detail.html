@@ -26,7 +26,7 @@
                 </div>
                 <div>
                     <dt>Insurance company</dt>
-                    <dd><a href="{% url 'insurance_company_edit' case.insurance_company_id %}">{{ case.insurer_name }}</a></dd>
+                    <dd><a href="{% url 'insurance_company_edit' case.insurance_company_id %}">{{ case.insurance_company.short_name }}</a></dd>
                 </div>
                 <div><dt>Patient</dt><dd>{{ case.patient_name }}</dd></div>
                 <div><dt>Policyholder</dt><dd>{{ case.policyholder_name }}{% if case.policyholder_is_patient %} <span class="hint">(same as patient)</span>{% endif %}</dd></div>

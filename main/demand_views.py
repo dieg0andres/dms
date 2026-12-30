@@ -82,7 +82,7 @@ def generate(request, pk):
     if denied := require_access(request, "change"):
         return denied
     try:
-        letter = generate_letter(pk, request.POST.get("version"), request.POST.getlist("names"))
+        letter = generate_letter(pk, request.POST.get("version"))
     except Case.DoesNotExist:
         raise Http404("This case is unavailable.") from None
     except TemplateError as exc:

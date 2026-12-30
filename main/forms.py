@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django import forms
 from django.db import transaction
-from django.db.models import Count, F, Window
+from django.db.models import Count, Window
 from django.db.models.functions import Lower
 
 from .document_types import CONTENT_TYPES, matches_format
@@ -102,11 +102,10 @@ class CaseForm(forms.ModelForm):
         provider.empty_label = "Select a provider"
         insurer = self.fields["insurance_company"]
         insurer.queryset = (
-            InsuranceCompany.objects.filter(names__is_primary=True)
-            .annotate(primary_name=F("names__name")).order_by(Lower("primary_name"), "pk")
+            InsuranceCompany.objects.filter(pk__in=InsuranceCompanyName.objects.values("company_id"))
+            .order_by(Lower("short_name"), "pk")
         )
         insurer.empty_label = "Select an insurance company"
-        insurer.label_from_instance = lambda company: company.primary_name
         for field in ("provider_charge", "amount_paid"):
             self.fields[field].widget.attrs.update(min="0", inputmode="decimal")
 
@@ -145,36 +144,15 @@ class ProviderForm(forms.ModelForm):
 class InsuranceCompanyForm(forms.ModelForm):
     class Meta:
         model = InsuranceCompany
-        fields = ["address", "contact_name", "phone"]
+        fields = ["short_name", "address", "contact_name", "phone"]
         widgets = {
             "address": forms.Textarea(attrs={"rows": 3}),
             "phone": forms.TextInput(attrs={"type": "tel"}),
         }
 
 
-class PrimaryNameRadio(forms.CheckboxInput):
-    """Represent the per-row booleans as a single native radio group."""
-
-    input_type = "radio"
-
-    def get_context(self, name, value, attrs):
-        context = super().get_context(name, value, attrs)
-        context["widget"].update(name="primary", value=name)
-        return context
-
-    def value_from_datadict(self, data, files, name):
-        if hasattr(data, "getlist"):
-            return data.getlist("primary") == [name]
-        return data.get("primary") == name
-
-
 class BaseCompanyNameFormSet(forms.BaseInlineFormSet):
-    default_error_messages = {"too_few_forms": "Enter at least one company name."}
-
-    def add_fields(self, form, index):
-        super().add_fields(form, index)
-        if not self.is_bound and index == 0 and not self.instance.pk:
-            form.initial["is_primary"] = True
+    default_error_messages = {"too_few_forms": "Enter at least one official company name."}
 
     def clean(self):
         super().clean()
@@ -190,36 +168,20 @@ class BaseCompanyNameFormSet(forms.BaseInlineFormSet):
 
         original = {name.casefold(): pk for pk, name in existing.items()}
         seen = set()
-        primaries = []
         for form in self.forms:
             data = form.cleaned_data
             if not data or data.get("DELETE"):
                 continue
-            if data.get("is_primary"):
-                primaries.append(form)
             key = data["name"].casefold()
             if key in seen:
-                form.add_error("name", "Enter each company name only once.")
+                form.add_error("name", "Enter each official company name only once.")
             elif key in original and original[key] != form.instance.pk:
                 form.add_error("name", "This name already has its own row. Keep it there.")
             seen.add(key)
-        if len(primaries) != 1:
-            raise forms.ValidationError("Select one primary company name.")
-        self.primary_form = primaries[0]
-
-    @transaction.atomic
-    def save(self, commit=True):
-        if commit and self.initial_forms and "is_primary" in self.primary_form.changed_data:
-            # Clear the old flag before Django saves rows in form order. This
-            # also handles promoting a row above the old primary or deleting it.
-            self.instance.names.filter(is_primary=True).exclude(
-                pk=self.primary_form.instance.pk,
-            ).update(is_primary=False)
-        return super().save(commit=commit)
 
 
 CompanyNameFormSet = forms.inlineformset_factory(
     InsuranceCompany, InsuranceCompanyName, formset=BaseCompanyNameFormSet,
-    fields=["name", "is_primary"], widgets={"is_primary": PrimaryNameRadio},
+    fields=["name"],
     min_num=1, validate_min=True, extra=0,
 )

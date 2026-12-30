@@ -17,8 +17,8 @@ class CaseTests(TestCase):
         cls.provider = MedicalServiceProvider.objects.create(
             name="Harbor Clinic", address="10 Bay Road", tax_id="012345678",
         )
-        cls.insurer = InsuranceCompany.objects.create(address="1 Main Street", contact_name="Test contact")
-        cls.primary = cls.insurer.names.create(name="Beacon Mutual", is_primary=True)
+        cls.insurer = InsuranceCompany.objects.create(short_name="Beacon", address="1 Main Street", contact_name="Test contact")
+        cls.official = cls.insurer.names.create(name="Beacon Mutual")
         cls.other = cls.insurer.names.create(name="Alternate Insurance")
         cls.data = {
             "provider": cls.provider.pk, "insurance_company": cls.insurer.pk,
@@ -69,17 +69,16 @@ class CaseTests(TestCase):
         self.assertIsNone(self.case.psd_generated_date)
         for url in (self.detail, self.edit, self.listing, self.add, self.admin_edit):
             response = self.client.get(url)
-            self.assertContains(response, self.primary.name)
-            for private in (self.provider.address, self.provider.tax_id, self.insurer.address, self.other.name):
+            self.assertContains(response, self.insurer.short_name)
+            for private in (self.provider.address, self.provider.tax_id, self.insurer.address,
+                            self.official.name, self.other.name):
                 self.assertNotContains(response, private)
-        self.primary.is_primary = False
-        self.primary.save()
-        self.other.is_primary = True
-        self.other.save()
+        self.insurer.short_name = "BCN"
+        self.insurer.save()
         for url in (self.detail, self.edit, self.listing, self.admin_edit):
             response = self.client.get(url)
-            self.assertContains(response, self.other.name)
-            self.assertNotContains(response, self.primary.name)
+            self.assertContains(response, "BCN")
+            self.assertNotContains(response, "Beacon")
 
     def test_same_named_offices_disambiguated_only_during_selection(self):
         other = MedicalServiceProvider.objects.create(
@@ -125,9 +124,9 @@ class CaseTests(TestCase):
                 self.assertEqual(case.balance, Decimal(expected))
 
     def test_reject_invalid_cases_without_saving(self):
-        no_primary = InsuranceCompany.objects.create(address="1 Test Ave", contact_name="Taylor")
+        unnamed = InsuranceCompany.objects.create(short_name="ABC", address="1 Test Ave", contact_name="Taylor")
         for field, value in (
-            ("provider", ""), ("insurance_company", ""), ("insurance_company", no_primary.pk),
+            ("provider", ""), ("insurance_company", ""), ("insurance_company", unnamed.pk),
             ("service_end", "2026-02-01"), ("service_start", ""), ("patient_last_name", ""),
             ("claim_number", " "), ("date_of_loss", ""), ("amount_paid", "-1"),
             ("provider_charge", "-0.01"), ("amount_paid", "12.111"),
@@ -158,7 +157,7 @@ class CaseTests(TestCase):
         self.assertEqual(self.insurer.names.count(), 2)
         self.assertEqual(Case.objects.count(), 1)
 
-    def test_case_search_and_pagination_exclude_aliases(self):
+    def test_case_search_and_pagination_use_short_name(self):
         for term in ("Jamie Sample", "Sample", "000A", self.case.case_number, "Harbor", "Beacon"):
             result = self.client.post(self.listing, {"q": term})
             self.assertContains(result, self.case.case_number)

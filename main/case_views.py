@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import F, Q
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -35,12 +35,7 @@ def require_access(request, action):
 
 
 def case_records():
-    # Join only the current primary name. Other names never enter case results or search.
-    return (
-        Case.objects.select_related("provider")
-        .filter(insurance_company__names__is_primary=True)
-        .annotate(insurer_name=F("insurance_company__names__name"))
-    )
+    return Case.objects.select_related("provider", "insurance_company")
 
 
 def document_slots(case, uploads=None):
@@ -78,7 +73,7 @@ def case_list(request):
             Q(case_number__icontains=term) | Q(claim_number__icontains=term)
             | Q(patient_first_name__icontains=term) | Q(patient_last_name__icontains=term)
             | Q(patient_middle_name__icontains=term) | Q(provider__name__icontains=term)
-            | Q(insurer_name__icontains=term)
+            | Q(insurance_company__short_name__icontains=term)
         )
     page = Paginator(cases, 25).get_page(request.POST.get("page"))
     return render(request, "main/case_list.html", {
@@ -95,7 +90,6 @@ def case_detail(request, pk):
     return render(request, "main/case_detail.html", {
         "master": DemandTemplate.objects.filter(active=True).first(),
         "letters": case.demand_letters.all(),
-        "insurer_names": case.insurance_company.names.order_by("-is_primary", "pk"),
         "case": case, "can_edit": can_access(request, "change"), "slots": document_slots(case),
     })
 

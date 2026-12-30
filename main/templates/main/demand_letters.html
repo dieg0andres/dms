@@ -4,18 +4,6 @@
         <form class="generate-letter" method="post" action="{% url 'demand_generate' case.pk %}">
             {% csrf_token %}
             <input type="hidden" name="version" value="{{ master.pk }}">
-            {% if insurer_names|length > 1 %}
-                <fieldset class="insurer-options">
-                    <legend>Insurance names on the letter</legend>
-                    {% for name in insurer_names %}
-                        <label><input type="checkbox" name="names" value="{{ name.pk }}" {% if name.is_primary %}checked{% endif %}>
-                            {{ name.name }}{% if name.is_primary %} <span class="hint">(primary)</span>{% endif %}
-                        </label>
-                    {% endfor %}
-                </fieldset>
-            {% else %}
-                {% for name in insurer_names %}<input type="hidden" name="names" value="{{ name.pk }}">{% endfor %}
-            {% endif %}
             {% if not case.tracking_number %}
                 <div class="hint">The tracking number will be left blank. <a href="{% url 'case_edit' case.pk %}#id_tracking_number">Add it before generating</a></div>
             {% endif %}
@@ -23,7 +11,7 @@
                 <button class="button" type="submit">Generate demand letter</button>
                 <a href="{% url 'document_templates' %}">Master template v{{ master.pk }}</a>
             </div>
-            <p class="hint">Each click saves a new Word file. The sent date stays unchanged.</p>
+            <p class="hint">Each new letter includes all official insurer names. The sent date stays unchanged.</p>
         </form>
     {% else %}
         <p class="hint"><a href="{% url 'document_templates' %}">Activate a master template</a> to generate a demand letter.</p>

@@ -103,11 +103,6 @@ class CaseAdmin(DirectoryAdmin):
         ("Pre-suit demand", {"fields": ("tracking_number", "psd_generated_date", "psd_sent_date")}),
     )
 
-    def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related(
-            models.Prefetch("insurance_company__names", queryset=InsuranceCompanyName.objects.filter(is_primary=True))
-        )
-
     @admin.display(description="Balance")
     def balance(self, obj):
         if obj.provider_charge is None or obj.amount_paid is None:
@@ -195,12 +190,9 @@ class MedicalServiceProviderAdmin(DirectoryAdmin):
 class CompanyNameInline(LocalEditMixin, admin.TabularInline):
     model = InsuranceCompanyName
     formset = BaseCompanyNameFormSet
-    fields = ("name", "is_primary")
+    fields = ("name",)
     min_num = 1
     extra = 0
-
-    class Media:
-        js = ("main/admin_company_names.js",)
 
     def has_add_permission(self, request, obj):
         # On edit, validate new names against the existing names in this inline.
@@ -214,8 +206,8 @@ class CompanyNameInline(LocalEditMixin, admin.TabularInline):
 
 @admin.register(InsuranceCompany)
 class InsuranceCompanyAdmin(DirectoryAdmin):
-    list_display = ("primary_name", "address", "contact", "created_at")
-    search_fields = ("names__name", "address", "contact_name", "phone")
+    list_display = ("short_name", "address", "contact", "created_at")
+    search_fields = ("short_name", "names__name", "address", "contact_name", "phone")
     search_help_text = "Search by any company name, address, contact name or phone."
     inlines = (CompanyNameInline,)
 
@@ -228,15 +220,6 @@ class InsuranceCompanyAdmin(DirectoryAdmin):
             local_admin_preview(request) or request.user.has_perm("main.add_insurancecompanyname")
         )
 
-    def get_queryset(self, request):
-        companies = super().get_queryset(request)
-        # Avoid caching old labels when saving changes to the names.
-        return companies.prefetch_related("names") if request.method == "GET" else companies
-
-    @admin.display(description="Primary name")
-    def primary_name(self, company):
-        return str(company)
-
     @admin.display(description="Contact", ordering="contact_name", empty_value="—")
     def contact(self, company):
         details = (company.contact_name, company.phone)
@@ -247,12 +230,12 @@ class InsuranceCompanyAdmin(DirectoryAdmin):
 class InsuranceCompanyNameAdmin(LocalPreviewMixin, admin.ModelAdmin):
     """Manage names through their company so the last name cannot be removed."""
 
-    list_display = ("name", "company", "is_primary")
+    list_display = ("name", "company")
     search_fields = ("name",)
     ordering = ("name",)
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related("company").prefetch_related("company__names")
+        return super().get_queryset(request).select_related("company")
 
     def has_add_permission(self, request):
         return False

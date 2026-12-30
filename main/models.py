@@ -61,6 +61,7 @@ class MedicalServiceProvider(models.Model):
 
 
 class InsuranceCompany(models.Model):
+    short_name = models.CharField(max_length=200)
     address = models.TextField(max_length=500)
     contact_name = models.CharField(max_length=200)
     phone = models.CharField("Phone number", max_length=32, blank=True)
@@ -69,30 +70,25 @@ class InsuranceCompany(models.Model):
 
     class Meta:
         verbose_name_plural = "insurance companies"
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(short_name=""), name="insurer_has_short_name"),
+        ]
 
     def __str__(self):
-        if self.pk:
-            for entry in self.names.all():
-                if entry.is_primary:
-                    return entry.name
-        return "Insurance company"
+        return self.short_name
 
 
 class InsuranceCompanyName(models.Model):
     company = models.ForeignKey(InsuranceCompany, related_name="names", on_delete=models.CASCADE)
-    name = models.CharField(max_length=200)
-    is_primary = models.BooleanField("Primary", default=False)
+    name = models.CharField("Official name", max_length=200)
 
     class Meta:
+        verbose_name = "official company name"
         ordering = ["pk"]
         constraints = [
             models.UniqueConstraint(
                 "company", Lower(Trim("name")),
                 name="unique_insurance_company_name",
-            ),
-            models.UniqueConstraint(
-                fields=["company"], condition=models.Q(is_primary=True),
-                name="one_primary_name_per_insurer",
             ),
         ]
 

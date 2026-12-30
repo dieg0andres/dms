@@ -48,14 +48,14 @@ def sample_values():
     # Unsaved instances use the same balance calculation and formatting as a live case.
     sample = Case(
         provider=MedicalServiceProvider(name="Sample Medical Center", tax_id="000000000"),
-        insurance_company=InsuranceCompany(contact_name="Sample Claims Team",
+        insurance_company=InsuranceCompany(short_name="Sample", contact_name="Sample Claims Team",
                                            address="100 Example Avenue\nSample City, FL 00000"),
         patient_first_name="Jamie", patient_last_name="Example", policyholder_is_patient=True,
         claim_number="SAMPLE-123", service_start=date(2026, 2, 2), service_end=date(2026, 2, 9),
         provider_charge=Decimal("1500.00"), amount_paid=Decimal("400.00"),
         tracking_number="SAMPLE 0000 0000 0000 0000",
     )
-    return case_values(sample, ["Sample Insurance Company"], letter_date())
+    return case_values(sample, ["Sample Insurance Company", "Sample Insurance Group"], letter_date())
 
 
 def read_document(record):
@@ -100,7 +100,7 @@ def activate_template(version):
         DemandTemplate.objects.filter(pk=version.pk).update(active=True, activated_at=timezone.now())
 
 
-def generate_letter(case_id, expected_version, name_ids):
+def generate_letter(case_id, expected_version):
     today = letter_date()
     letter = None
     try:
@@ -111,10 +111,9 @@ def generate_letter(case_id, expected_version, name_ids):
             version = DemandTemplate.objects.filter(active=True).first()
             if not version or str(version.pk) != expected_version:
                 raise TemplateError("The active template changed. Review the current version and try again.")
-            choices = case.insurance_company.names.order_by("-is_primary", "pk")
-            names = [row.name for row in choices if str(row.pk) in name_ids]
-            if not names or len(names) != len(name_ids):
-                raise TemplateError("Select at least one current name for this case’s insurance company.")
+            names = list(case.insurance_company.names.values_list("name", flat=True))
+            if not names or any(not name.strip() for name in names):
+                raise TemplateError("Add an official name to the insurance company before generating a letter.")
             data = fill_template(read_document(version), case_values(case, names, today))
             letter = store_document(DemandLetter(case=case, template=version), data)
     except Exception:

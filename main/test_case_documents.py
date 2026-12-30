@@ -34,8 +34,8 @@ class CaseDocumentTests(TestCase):
         provider = MedicalServiceProvider.objects.create(
             name="Demo Clinic", address="1 Test Street", tax_id="000000001",
         )
-        insurer = InsuranceCompany.objects.create(address="2 Test Street", contact_name="Alex")
-        insurer.names.create(name="Demo Insurance", is_primary=True)
+        insurer = InsuranceCompany.objects.create(short_name="DEMO", address="2 Test Street", contact_name="Alex")
+        insurer.names.create(name="Demo Insurance")
         cls.data = {
             "provider": provider.pk, "insurance_company": insurer.pk,
             "patient_first_name": "Jamie", "patient_last_name": "Sample", "policyholder_is_patient": "on",
