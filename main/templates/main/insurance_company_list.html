@@ -13,7 +13,7 @@
     <section class="panel" aria-label="Insurance company directory">
         {% if page or query %}
             <form class="search" role="search" action="{% url 'insurance_company_list' %}">
-                <input type="search" name="q" aria-label="Search by any company name, address or contact" placeholder="Find a company" value="{{ query }}">
+                <input type="search" name="q" aria-label="Search by any company name, address, contact or phone" placeholder="Find a company" value="{{ query }}">
                 <button class="button secondary" type="submit">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
                     Search
@@ -26,9 +26,9 @@
             <table class="companies">
                 <thead>
                     <tr>
-                        <th scope="col">Company names</th>
+                        <th scope="col">Company name</th>
                         <th scope="col">Address</th>
-                        <th scope="col">Contact name</th>
+                        <th scope="col">Contact</th>
                         <th scope="col">Date created</th>
                         <th scope="col"><span class="sr-only">Actions</span></th>
                     </tr>
@@ -37,19 +37,18 @@
                     {% for company in page %}
                         <tr>
                             <th scope="row">
-                                {% for entry in company.names.all %}
-                                    {% if forloop.first %}
-                                        <a href="{% url 'insurance_company_edit' company.pk %}">{{ entry.name }}</a>
-                                    {% else %}
-                                        <div>{{ entry.name }}</div>
-                                    {% endif %}
-                                {% endfor %}
+                                <a href="{% url 'insurance_company_edit' company.pk %}">{{ company.primary_name }}</a>
                             </th>
                             <td data-label="Address"><div>{{ company.address|linebreaksbr }}</div></td>
-                            <td data-label="Contact name"><div>{{ company.contact_name|default:"—" }}</div></td>
+                            <td data-label="Contact">
+                                <div>
+                                    <strong>{{ company.contact_name|default:"—" }}</strong>
+                                    {% if company.phone %}<a href="tel:{{ company.phone }}">{{ company.phone }}</a>{% endif %}
+                                </div>
+                            </td>
                             <td data-label="Date created">{{ company.created_at|date:"M j, Y" }}</td>
                             <td>
-                                <a class="edit-link" href="{% url 'insurance_company_edit' company.pk %}" aria-label="Edit {{ company }}">
+                                <a class="edit-link" href="{% url 'insurance_company_edit' company.pk %}" aria-label="Edit {{ company.primary_name }}">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
                                     Edit
                                 </a>

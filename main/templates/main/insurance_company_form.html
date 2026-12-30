@@ -13,7 +13,7 @@
         {{ form.non_field_errors }}
         <fieldset class="company-names">
             <legend>Company names</legend>
-            <p class="hint">Enter each name separately. They all share the address and contact below.</p>
+            <p class="hint">Choose the primary name to show in the directory. You can search by any name.</p>
             {{ names.management_form }}
             {{ names.non_form_errors }}
             <div id="name-rows">
@@ -30,7 +30,7 @@
             </button>
         </fieldset>
         {% for field in form %}
-            <div>
+            <div{% if field.name != "address" %} class="half"{% endif %}>
                 {{ field.label_tag }}{% if not field.field.required %} <span class="hint">(optional)</span>{% endif %}
                 {{ field }}
                 {{ field.errors }}

@@ -109,7 +109,7 @@ tbody th a { font-size: .98rem; font-weight: 650; }
 tbody tr:last-child > * { border-bottom: 0; }
 #result_list .field-address { white-space: pre-line; }
 #result_list .field-masked_tax_id { white-space: nowrap; }
-#result_list :is(.field-address, .field-name, .field-contact, .field-company_names, .field-company) {
+#result_list :is(.field-address, .field-name, .field-contact, .field-primary_name, .field-company) {
     overflow-wrap: anywhere;
     min-width: 8rem;
 }
@@ -183,7 +183,8 @@ tbody tr:last-child > * { border-bottom: 0; }
 .change-form .aligned .flex-container { flex-wrap: wrap; }
 .change-form .aligned label.required { color: var(--ink); }
 .change-form .aligned .form-row div.help { font-size: .85rem; margin-top: .35rem; }
-.change-form .aligned :is(.field-contact_name, .field-phone, .field-email) label::after {
+.change-form.model-medicalserviceprovider .aligned .field-contact_name label::after,
+.change-form .aligned :is(.field-phone, .field-email) label::after {
     content: "(optional)";
     font-weight: 400;
     font-size: .85rem;
@@ -207,7 +208,9 @@ tbody tr:last-child > * { border-bottom: 0; }
 }
 /* The original label would repeat the editable name above each inline row. */
 #names-group td.original p { display: none; }
-#names-group td.field-name, #names-group td.delete { padding: .6rem; vertical-align: middle; }
+#names-group td:is(.field-name, .field-is_primary, .delete) { padding: .6rem; vertical-align: middle; }
+#names-group .field-is_primary { text-align: center; }
+#names-group input[type=checkbox] { width: 1.15rem; height: 1.15rem; accent-color: var(--teal); }
 #names-group td.field-name { overflow-wrap: anywhere; }
 #names-group tr.add-row a { font-size: .9rem; }
 .submit-row input[type=submit]:not(.default), .submit-row a.closelink {
@@ -227,6 +230,27 @@ tbody tr:last-child > * { border-bottom: 0; }
     #changelist-search .quiet { flex-basis: 100%; margin-left: 0; }
 }
 @media (max-width: 767px) {
+    /* Give long insurer names the full row above the two controls. */
+    #names-group :is(table, tbody) { display: block; }
+    #names-group thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    #names-group tr.form-row:not(.empty-form) {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        padding: .7rem 0;
+        border-bottom: 1px solid var(--line);
+    }
+    #names-group td.original { display: none; }
+    #names-group td.field-name { grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; }
+    #names-group td:is(.field-is_primary, .delete) {
+        display: flex;
+        align-items: center;
+        gap: .4rem;
+        padding: .6rem .15rem 0;
+        border: 0;
+        font-size: .86rem;
+    }
+    #names-group td.field-is_primary::after { content: "Primary"; }
+    #names-group td.delete:has(input)::after { content: "Delete"; }
     #changelist-filter { margin: 1rem 0 0; flex: none; }
     #changelist .actions label, #changelist .actions select { min-width: 0; align-items: center; }
     #changelist .actions .button { margin-right: 0; }
@@ -267,7 +291,7 @@ tbody tr:last-child > * { border-bottom: 0; }
     #result_list .action-checkbox { grid-area: 1 / 2; }
     #changelist #result_list tbody td.field-address { white-space: pre-line; }
     #result_list tbody td:not(.action-checkbox) { grid-column: 1 / -1; }
-    #changelist #result_list tbody td:is(.field-address, .field-contact, .field-masked_tax_id, .field-created_at, .field-company) {
+    #changelist #result_list tbody td:is(.field-address, .field-contact, .field-masked_tax_id, .field-created_at, .field-company, .field-is_primary) {
         padding-left: 6.7rem;
         position: relative;
     }
@@ -275,6 +299,7 @@ tbody tr:last-child > * { border-bottom: 0; }
     #result_list .field-address::before { content: "Address"; }
     #result_list .field-contact::before { content: "Contact"; }
     #result_list .field-company::before { content: "Company"; }
+    #result_list .field-is_primary::before { content: "Primary"; }
     #result_list .field-masked_tax_id::before { content: "Tax ID"; }
     #result_list .field-created_at::before { content: "Date created"; }
     .model-user #result_list tbody td::before,

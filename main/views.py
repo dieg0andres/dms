@@ -70,15 +70,16 @@ def provider_delete(request, pk):
 @require_safe
 def insurance_company_list(request):
     query = request.GET.get("q", "").strip()
-    first_name = InsuranceCompanyName.objects.filter(company=OuterRef("pk")).values("name")[:1]
-    companies = InsuranceCompany.objects.prefetch_related("names").order_by(
-        Lower(Subquery(first_name)), "pk",
-    )
+    primary = InsuranceCompanyName.objects.filter(company=OuterRef("pk"), is_primary=True)
+    companies = InsuranceCompany.objects.annotate(
+        primary_name=Subquery(primary.values("name")[:1]),
+    ).order_by(Lower("primary_name"), "pk")
     if query:
         companies = companies.filter(
             Q(names__name__icontains=query)
             | Q(address__icontains=query)
             | Q(contact_name__icontains=query)
+            | Q(phone__icontains=query)
         ).distinct()
     page = Paginator(companies, 25).get_page(request.GET.get("page"))
     return render(request, "main/insurance_company_list.html", {"page": page, "query": query})

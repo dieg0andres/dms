@@ -19,23 +19,27 @@ digits, including leading zeros. Separate offices can share a tax ID.
 
 ### Insurance companies
 
-At `/insurance-companies`, enter one address, an optional contact name and
-at least one company name. Use **Add another name** for each additional
-name that shares those details. Search by any name, address or contact.
-Each matching company appears once with all its names in the order added.
+At `/insurance-companies`, enter an address, a contact name and at least
+one company name. The phone number is optional. Use **Add another name**
+for each additional name that shares those details. Choose **Primary**
+beside the name to display in the directory. Search by any name, address,
+contact or phone. Each matching company appears once under its primary name.
 
 Each `InsuranceCompanyName` has its own ID, which stays the same when its
 spelling changes. Use `company.names.get(pk=selected_id).name` for one
 name and `company.names.values_list("name", flat=True)` for all names.
-The first name labels the directory entry. The choice of which names
-appear on a demand letter belongs to the future case workflow.
+Migration 0004 makes each existing company's first name its initial primary.
+The choice of which names appear on a demand letter belongs to the future
+case workflow.
 
 ### Django admin
 
 On the local development server you can manage both directories and
 inspect Users, Groups and Permissions without an account. Lists mask tax
 IDs. The provider edit form shows the full number. Edit insurance company
-names on the company form. The separate name index is read-only.
+names on the company form. **Insurance companies** shows one record per
+company with its shared contact information. **Insurance company names**
+is a read-only index of the related table with one row per name.
 Anonymous changes update timestamps but have no user history in Django
 admin. Outside local development, admin requires a staff login and the
 corresponding view, add, change and delete permissions. Grant permissions

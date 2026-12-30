@@ -54,7 +54,8 @@ class MedicalServiceProvider(models.Model):
 
 class InsuranceCompany(models.Model):
     address = models.TextField(max_length=500)
-    contact_name = models.CharField(max_length=200, blank=True)
+    contact_name = models.CharField(max_length=200)
+    phone = models.CharField("Phone number", max_length=32, blank=True)
     created_at = models.DateTimeField("Date created", auto_now_add=True)
     updated_at = models.DateTimeField("Last updated", auto_now=True)
 
@@ -62,14 +63,17 @@ class InsuranceCompany(models.Model):
         verbose_name_plural = "insurance companies"
 
     def __str__(self):
-        # The first name labels the directory entry. Cases can choose any name.
-        first = self.names.first() if self.pk else None
-        return first.name if first else "Insurance company"
+        if self.pk:
+            for entry in self.names.all():
+                if entry.is_primary:
+                    return entry.name
+        return "Insurance company"
 
 
 class InsuranceCompanyName(models.Model):
     company = models.ForeignKey(InsuranceCompany, related_name="names", on_delete=models.CASCADE)
     name = models.CharField(max_length=200)
+    is_primary = models.BooleanField("Primary", default=False)
 
     class Meta:
         ordering = ["pk"]
@@ -77,6 +81,10 @@ class InsuranceCompanyName(models.Model):
             models.UniqueConstraint(
                 "company", Lower(Trim("name")),
                 name="unique_insurance_company_name",
+            ),
+            models.UniqueConstraint(
+                fields=["company"], condition=models.Q(is_primary=True),
+                name="one_primary_name_per_insurer",
             ),
         ]
 

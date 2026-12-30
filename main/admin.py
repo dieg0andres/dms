@@ -116,9 +116,12 @@ class MedicalServiceProviderAdmin(DirectoryAdmin):
 class CompanyNameInline(LocalEditMixin, admin.TabularInline):
     model = InsuranceCompanyName
     formset = BaseCompanyNameFormSet
-    fields = ("name",)
+    fields = ("name", "is_primary")
     min_num = 1
     extra = 0
+
+    class Media:
+        js = ("main/admin_company_names.js",)
 
     def has_add_permission(self, request, obj):
         # On edit, validate new names against the existing names in this inline.
@@ -132,9 +135,9 @@ class CompanyNameInline(LocalEditMixin, admin.TabularInline):
 
 @admin.register(InsuranceCompany)
 class InsuranceCompanyAdmin(DirectoryAdmin):
-    list_display = ("company_names", "address", "contact", "created_at")
-    search_fields = ("names__name", "address", "contact_name")
-    search_help_text = "Search by any company name, address or contact name."
+    list_display = ("primary_name", "address", "contact", "created_at")
+    search_fields = ("names__name", "address", "contact_name", "phone")
+    search_help_text = "Search by any company name, address, contact name or phone."
     inlines = (CompanyNameInline,)
 
     def get_readonly_fields(self, request, obj=None):
@@ -151,20 +154,21 @@ class InsuranceCompanyAdmin(DirectoryAdmin):
         # Avoid caching old labels when saving changes to the names.
         return companies.prefetch_related("names") if request.method == "GET" else companies
 
-    @admin.display(description="Company names")
-    def company_names(self, company):
-        return format_html_join("", "<div>{}</div>", ((row.name,) for row in company.names.all()))
+    @admin.display(description="Primary name")
+    def primary_name(self, company):
+        return str(company)
 
     @admin.display(description="Contact", ordering="contact_name", empty_value="—")
     def contact(self, company):
-        return company.contact_name or None
+        details = (company.contact_name, company.phone)
+        return format_html_join("", "<div>{}</div>", ((value,) for value in details if value)) or None
 
 
 @admin.register(InsuranceCompanyName)
 class InsuranceCompanyNameAdmin(LocalPreviewMixin, admin.ModelAdmin):
     """Manage names through their company so the last name cannot be removed."""
 
-    list_display = ("name", "company")
+    list_display = ("name", "company", "is_primary")
     search_fields = ("name",)
     ordering = ("name",)
 

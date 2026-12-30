@@ -6,8 +6,9 @@
     <form method="post" class="panel editor">
         {% csrf_token %}
         <div>
+            <h2>{{ company }}</h2>
             {% for entry in company.names.all %}
-                {% if forloop.first %}<h2>{{ entry.name }}</h2>{% else %}<div>{{ entry.name }}</div>{% endif %}
+                {% if not entry.is_primary %}<div>{{ entry.name }}</div>{% endif %}
             {% endfor %}
             <p>{{ company.address|linebreaksbr }}</p>
             <p>This will permanently delete the company and all its names from the directory.</p>

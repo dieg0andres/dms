@@ -17,6 +17,7 @@ for attempt in {1..15}; do
         fetch /static/main/site.css | cmp -s - main/static/main/site.css &&
         fetch /static/main/admin.css | cmp -s - main/static/main/admin.css &&
         fetch /static/main/company_names.js | cmp -s - main/static/main/company_names.js &&
+        fetch /static/main/admin_company_names.js | cmp -s - main/static/main/admin_company_names.js &&
         fetch /static/main/home.css | cmp -s - main/static/main/home.css; then
         sleep 2
         if [[ $(systemctl show dms -p MainPID --value) == "$pid" ]] && pgrep -P "$pid" >/dev/null; then
