@@ -1,10 +1,16 @@
 import re
+import uuid
 from decimal import Decimal
+from functools import partial
+from pathlib import Path
 
 from django.core.exceptions import ValidationError
+from django.core.files.storage import FileSystemStorage
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Lower, Trim
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 
 def normalize_tax_id(value):
@@ -191,3 +197,48 @@ class Case(models.Model):
                     errors[field] = "Enter the policyholder’s name or select Same as patient."
         if errors:
             raise ValidationError(errors)
+
+
+class DocumentKind(models.TextChoices):
+    ASSIGNMENT = "assignment_of_benefits", "Assignment of benefits"
+    CMS_1500 = "cms_1500", "CMS 1500"
+    LEDGER = "ledger", "Ledger"
+    EXPLANATION = "explanation_of_benefits", "Explanation of benefits"
+
+
+def case_document_path(document, filename):
+    # Unique paths avoid overwriting a previous upload while the DB transaction is open.
+    suffix = Path(filename).suffix.lower()
+    return f"{document.case.case_number}/{document.kind}-{uuid.uuid4().hex}{suffix}"
+
+
+class CaseDocument(models.Model):
+    case = models.ForeignKey(Case, related_name="documents", on_delete=models.CASCADE)
+    kind = models.CharField("Document type", max_length=32, choices=DocumentKind)
+    filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=64)
+    size = models.PositiveIntegerField("Size in bytes")
+    uploaded_at = models.DateTimeField(auto_now=True)
+    file = models.FileField(
+        storage=FileSystemStorage(file_permissions_mode=0o600, directory_permissions_mode=0o700),
+        upload_to=case_document_path, max_length=200, editable=False,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["case", "kind"], name="unique_document_per_case_kind"),
+            models.CheckConstraint(condition=models.Q(kind__in=DocumentKind.values), name="valid_case_document_kind"),
+        ]
+
+    def __str__(self):
+        return f"{self.case} — {self.get_kind_display()}"
+
+    def retire_file(self):
+        if self.file:
+            transaction.on_commit(partial(self.file.storage.delete, self.file.name), robust=True)
+
+
+@receiver(post_delete, sender=CaseDocument)
+def remove_deleted_document(sender, instance, **kwargs):
+    # Includes deletions that cascade from a case in Django admin.
+    instance.retire_file()

@@ -32,3 +32,23 @@
     updatePolicyholder();
     updateBalance();
 })();
+
+for (const picker of document.querySelectorAll(".document-picker")) {
+    const input = picker.querySelector("input");
+    const label = picker.querySelector("label");
+    const selection = picker.querySelector(".selection");
+    const clear = picker.querySelector(".clear-file");
+    function showSelection() {
+        selection.textContent = input.files[0]?.name || "";
+        clear.hidden = !input.files.length;
+    }
+    input.classList.add("sr-only");
+    label.hidden = false;
+    input.addEventListener("change", showSelection);
+    clear.addEventListener("click", () => {
+        input.value = "";
+        showSelection();
+        input.focus();
+    });
+    showSelection();
+}

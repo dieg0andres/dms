@@ -1,9 +1,82 @@
+from contextlib import ExitStack
+from pathlib import Path
+
 from django import forms
 from django.db import transaction
 from django.db.models import Count, F, Window
 from django.db.models.functions import Lower
 
-from .models import Case, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .models import Case, CaseDocument, DocumentKind, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+
+
+class DocumentUploadField(forms.FileField):
+    max_bytes = 10 * 1024 * 1024
+    formats = {
+        ".pdf": (b"%PDF-", "application/pdf"),
+        ".jpg": (b"\xff\xd8\xff", "image/jpeg"),
+        ".jpeg": (b"\xff\xd8\xff", "image/jpeg"),
+        ".png": (b"\x89PNG\r\n\x1a\n", "image/png"),
+    }
+
+    def __init__(self, label):
+        super().__init__(
+            label=label, required=False, max_length=255,
+            widget=forms.FileInput(attrs={"accept": ",".join(self.formats)}),
+        )
+
+    def clean(self, data, initial=None):
+        upload = super().clean(data, initial)
+        if not upload:
+            return None
+        if upload.size > self.max_bytes:
+            raise forms.ValidationError("Choose a file no larger than 10 MB.")
+        name = upload.name.replace("\\", "/").split("/")[-1]
+        if not name.isprintable():
+            raise forms.ValidationError("Rename this file without special control characters.")
+        # Match the file signature to its extension instead of trusting the browser's MIME type.
+        extension = Path(name).suffix.lower()
+        header = upload.read(8)
+        upload.seek(0)
+        if extension not in self.formats or not header.startswith(self.formats[extension][0]):
+            raise forms.ValidationError("Choose a PDF, JPEG or PNG file with the matching extension.")
+        upload.name = name
+        upload.content_type = self.formats[extension][1]
+        return upload
+
+
+class CaseDocumentsForm(forms.Form):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for kind in DocumentKind:
+            self.fields[kind.value] = DocumentUploadField(label=kind.label)
+
+    def clean(self):
+        super().clean()
+        for key in self.files:
+            if key not in self.fields:
+                raise forms.ValidationError("Use one of the four document fields.")
+            if len(self.files.getlist(key)) > 1:
+                self.add_error(key, "Choose one file for this document.")
+
+    def save_case(self, case_form):
+        # File storage doesn't participate in SQLite transactions. Roll back new
+        # paths on failure and retire replaced paths only after a successful commit.
+        with ExitStack() as cleanup:
+            with transaction.atomic():
+                case = case_form.save()
+                for kind, upload in self.cleaned_data.items():
+                    if not upload:
+                        continue
+                    document = case.documents.filter(kind=kind).first() or CaseDocument(case=case, kind=kind)
+                    document.retire_file()
+                    document.filename = upload.name
+                    document.content_type = upload.content_type
+                    document.size = upload.size
+                    document.file.save(upload.name, upload, save=False)
+                    cleanup.callback(document.file.storage.delete, document.file.name)
+                    document.save()
+            cleanup.pop_all()
+        return case
 
 
 class CaseForm(forms.ModelForm):

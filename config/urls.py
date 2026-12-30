@@ -18,6 +18,7 @@ urlpatterns = [
     path("cases/add/", case_views.case_form, name="case_add"),
     path("cases/<int:pk>/", case_views.case_detail, name="case_detail"),
     path("cases/<int:pk>/edit/", case_views.case_form, name="case_edit"),
+    path("cases/<int:pk>/documents/<int:document_id>/", case_views.case_document, name="case_document"),
     path("medical-service-providers", views.provider_list, name="provider_list"),
     path("medical-service-providers/", provider_redirect),
     path("providers/add/", views.provider_form, name="provider_add"),

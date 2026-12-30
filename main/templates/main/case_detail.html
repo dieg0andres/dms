@@ -52,5 +52,6 @@
                 <div><dt>Pre-suit demand sent date</dt><dd>{{ case.psd_sent_date|date:"M j, Y"|default:"—" }}</dd></div>
             </dl>
         </section>
+        {% include "main/case_documents.html" %}
     </article>
 {% endblock %}

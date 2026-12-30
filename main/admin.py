@@ -3,12 +3,13 @@ from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, Permission, User
 from django.db import models
-from django.utils.html import format_html_join
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 
 from config.admin import local_admin_preview
 
 from .forms import BaseCompanyNameFormSet, CaseForm
-from .models import Case, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .models import Case, CaseDocument, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
 
 
 class LocalPreviewMixin:
@@ -109,6 +110,50 @@ class CaseAdmin(DirectoryAdmin):
         if obj.provider_charge is None or obj.amount_paid is None:
             return None
         return f"${obj.balance:,.2f}"
+
+
+@admin.register(CaseDocument)
+class CaseDocumentAdmin(admin.ModelAdmin):
+    """Read-only index. Use the case form for validated uploads and replacements."""
+
+    list_display = ("case", "kind", "filename", "size", "uploaded_at", "download")
+    readonly_fields = (*list_display, "content_type")
+    fields = readonly_fields
+    ordering = ("-uploaded_at",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("case")
+
+    @admin.display(description="File")
+    def download(self, obj):
+        url = reverse("case_document", args=[obj.case_id, obj.pk])
+        return format_html('<a href="{}">Download</a>', url)
+
+    def has_module_permission(self, request):
+        return self.has_view_permission(request)
+
+    def has_view_permission(self, request, obj=None):
+        return local_admin_preview(request) or (
+            super().has_view_permission(request, obj)
+            and (request.user.has_perm("main.view_case") or request.user.has_perm("main.change_case"))
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        # The admin checks child permissions while confirming a parent case deletion.
+        return request.resolver_match.url_name in {"main_case_delete", "main_case_changelist"} and (
+            local_admin_preview(request) or request.user.has_perm("main.delete_case")
+        )
+
+    def lookup_allowed(self, lookup, value, request=None):
+        if lookup.split("__", 1)[0] == "file":
+            return False
+        return super().lookup_allowed(lookup, value, request)
 
 
 @admin.register(MedicalServiceProvider)

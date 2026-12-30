@@ -6,10 +6,13 @@
 {% block back_label %}{% if case %}{{ case.case_number }}{% elif can_view %}Cases{% else %}Dashboard{% endif %}{% endblock %}
 {% block body %}
     <div class="title-row"><h1>{% if case %}Edit {{ case.case_number }}{% else %}Add case{% endif %}</h1></div>
-    <form class="panel case-record" method="post" autocomplete="off">
+    <form class="panel case-record" method="post" enctype="multipart/form-data" autocomplete="off">
         {% csrf_token %}
-        {% if form.errors %}
-            <div class="notice error" role="alert">Review the highlighted fields.{{ form.non_field_errors }}</div>
+        {% if form.errors or uploads.errors %}
+            <div class="notice error" role="alert">
+                Review the highlighted fields. {{ form.non_field_errors }}{{ uploads.non_field_errors }}
+                {% if uploads.files %}No files were saved. <a href="#documents">Choose your files again</a> before saving.{% endif %}
+            </div>
         {% endif %}
         <section>
             <h2>Claim</h2>
@@ -80,6 +83,7 @@
                 {% include "main/case_field.html" with field=form.psd_sent_date optional=True %}
             </div>
         </section>
+        {% include "main/case_documents.html" %}
         <div class="actions">
             <a class="cancel" href="{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
             <button class="button" type="submit">{% if case %}Save changes{% else %}Save case{% endif %}</button>

@@ -3,6 +3,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import F, Q
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -11,8 +12,8 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from config.admin import local_admin_preview
 
-from .forms import CaseForm
-from .models import Case
+from .forms import CaseDocumentsForm, CaseForm
+from .models import Case, CaseDocument, DocumentKind
 
 
 def can_access(request, action):
@@ -40,6 +41,27 @@ def case_records():
         .filter(insurance_company__names__is_primary=True)
         .annotate(insurer_name=F("insurance_company__names__name"))
     )
+
+
+def document_slots(case, uploads=None):
+    saved = {doc.kind: doc for doc in case.documents.all()} if case else {}
+    return [
+        {"label": kind.label, "document": saved.get(kind), "field": uploads[kind] if uploads else None}
+        for kind in DocumentKind
+    ]
+
+
+@never_cache
+@require_safe
+def case_document(request, pk, document_id):
+    if denied := require_access(request, "view"):
+        return denied
+    document = get_object_or_404(CaseDocument, case_id=pk, pk=document_id)
+    try:
+        stream = document.file.open("rb")
+    except FileNotFoundError:
+        raise Http404("This document is unavailable.") from None
+    return FileResponse(stream, as_attachment=True, filename=document.filename, content_type=document.content_type)
 
 
 @never_cache
@@ -71,7 +93,7 @@ def case_detail(request, pk):
         return denied
     case = get_object_or_404(case_records(), pk=pk)
     return render(request, "main/case_detail.html", {
-        "case": case, "can_edit": can_access(request, "change"),
+        "case": case, "can_edit": can_access(request, "change"), "slots": document_slots(case),
     })
 
 
@@ -82,15 +104,22 @@ def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
         return denied
     case = get_object_or_404(Case, pk=pk) if pk is not None else None
-    form = CaseForm(request.POST if request.method == "POST" else None, instance=case, label_suffix="")
+    data = request.POST if request.method == "POST" else None
+    form = CaseForm(data, instance=case, label_suffix="")
+    uploads = CaseDocumentsForm(data, request.FILES or None, label_suffix="")
     can_view = can_access(request, "view")
-    if request.method == "POST" and form.is_valid():
-        saved = form.save()
-        action = "updated" if case else "created"
-        messages.success(request, f"{saved.case_number} was {action}.")
-        if can_view:
-            return redirect("case_detail", pk=saved.pk)
-        return redirect("case_add")
+    if data is not None and form.is_valid() and uploads.is_valid():
+        try:
+            saved = uploads.save_case(form)
+        except OSError:
+            uploads.add_error(None, "Could not store the documents. No changes were saved.")
+        else:
+            action = "updated" if case else "created"
+            messages.success(request, f"{saved.case_number} was {action}.")
+            if can_view:
+                return redirect("case_detail", pk=saved.pk)
+            return redirect("case_add")
     return render(request, "main/case_form.html", {
         "case": case, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
+        "uploads": uploads, "slots": document_slots(case, uploads),
     })

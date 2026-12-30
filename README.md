@@ -30,6 +30,31 @@ such as `DMS-000001` from the internal ID. The certified mail number and
 sent date can be entered independently. The generated date is reserved
 for future pre-suit demand letter generation.
 
+### Case documents
+
+Use **Documents** when adding or editing a case. The four optional slots
+are Assignment of benefits, CMS 1500, Ledger and Explanation of benefits.
+Each holds one PDF, JPEG or PNG up to 10 MB. The form checks the extension
+and file signature. It does not scan for malware. Selecting a replacement
+and saving the case retires the previous copy. There is no version history.
+Deleting a case in admin also removes its documents.
+
+Migration 0006 creates a document table. SQLite stores the case reference,
+document type, original filename, size, content type, upload timestamp and
+relative path. Files live under `case-documents/` beside the active SQLite
+database. For example, a saved ledger might have a path like
+`DMS-000001/ledger-<unique-id>.pdf`. Each download goes through case
+permissions. Keep this private directory outside static serving. Do not
+move or rename individual files. The documents index in admin also requires
+the document view permission outside the local preview.
+
+**Back up and restore the database and its case-documents folder together.**
+The existing SQLite snapshot helper alone does not include documents.
+Pause writes for a consistent copy and verify the referenced files before
+retiring any checkout with needed uploads. Both locations are ignored by Git.
+Before any deployment review backup coverage, directory access and the
+proxy request size limit for up to four files in one request.
+
 ### Medical service providers
 
 At `/medical-service-providers`, contact name, phone and email are optional
