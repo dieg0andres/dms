@@ -31,6 +31,6 @@ class DMSAdminSite(AdminSite):
         return view in {"index", "app_list", "jsi18n"} or view.startswith(
             (
                 "main_medicalserviceprovider_", "main_insurancecompany_",
-                "main_insurancecompanyname_", "auth_",
+                "main_insurancecompanyname_", "main_case_", "main_casedocument_", "auth_",
             )
         )

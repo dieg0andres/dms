@@ -1,0 +1,11 @@
+{% extends "main/base.html" %}
+{% load static %}
+{% block styles %}<link rel="stylesheet" href="{% static 'main/cases.css' %}">{% endblock %}
+{% block layout %}case-page{% endblock %}
+{% block content %}
+    <a class="back" href="{% block back_url %}{% url 'case_list' %}{% endblock %}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        {% block back_label %}Cases{% endblock %}
+    </a>
+    {% block body %}{% endblock %}
+{% endblock %}

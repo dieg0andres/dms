@@ -58,7 +58,6 @@ main { padding-block: clamp(2rem, 5vw, 3.5rem); overflow-wrap: anywhere; }
     background: #e2f5ee;
     margin-bottom: 1rem;
 }
-.dashboard-icon + h2 { margin-bottom: 1.5rem; }
 .dashboard-links {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -67,6 +66,7 @@ main { padding-block: clamp(2rem, 5vw, 3.5rem); overflow-wrap: anywhere; }
     margin-inline: auto;
 }
 .dashboard-links .button { white-space: normal; }
+.dashboard-links .button:first-child { grid-column: 1 / -1; }
 .empty p { margin: .5rem auto 1.6rem; font-size: .96rem; text-wrap: balance; }
 .button {
     background: var(--teal);
@@ -83,6 +83,7 @@ main { padding-block: clamp(2rem, 5vw, 3.5rem); overflow-wrap: anywhere; }
 .button.secondary { background: white; color: var(--ink); border-color: #bdcccc; }
 .button.secondary:hover, tbody tr:hover { background: #f7fbfa; }
 .notice { background: #ddf6e9; color: #125543; margin: 0 0 1.5rem; padding: .9rem 1.3rem; border-radius: 10px; }
+.notice.error { background: #feecee; color: var(--danger); }
 
 /* Directories */
 .search, .pagination { padding: 1.25rem 1.5rem; font-size: .9rem; gap: .85rem; }

@@ -1,7 +1,120 @@
+from contextlib import ExitStack
+from pathlib import Path
+
 from django import forms
 from django.db import transaction
+from django.db.models import Count, F, Window
+from django.db.models.functions import Lower
 
-from .models import InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .document_types import CONTENT_TYPES, matches_format
+from .models import Case, CaseDocument, DocumentKind, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+
+
+class DocumentUploadField(forms.FileField):
+    max_bytes = 10 * 1024 * 1024
+
+    def __init__(self, label):
+        super().__init__(
+            label=label, required=False, max_length=255,
+            widget=forms.FileInput(attrs={"accept": ",".join(CONTENT_TYPES)}),
+        )
+
+    def clean(self, data, initial=None):
+        upload = super().clean(data, initial)
+        if not upload:
+            return None
+        if upload.size > self.max_bytes:
+            raise forms.ValidationError("Choose a file no larger than 10 MB.")
+        name = upload.name.replace("\\", "/").split("/")[-1]
+        if not name.isprintable():
+            raise forms.ValidationError("Rename this file without special control characters.")
+        extension = Path(name).suffix.lower()
+        if extension not in CONTENT_TYPES or not matches_format(upload, extension):
+            raise forms.ValidationError(
+                "Choose a PDF, Word, single-file Pages, TXT, JPEG or PNG file with the matching extension."
+            )
+        upload.name = name
+        upload.content_type = CONTENT_TYPES[extension]
+        return upload
+
+
+class CaseDocumentsForm(forms.Form):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for kind in DocumentKind:
+            self.fields[kind.value] = DocumentUploadField(label=kind.label)
+
+    def clean(self):
+        super().clean()
+        for key in self.files:
+            if key not in self.fields:
+                raise forms.ValidationError("Use one of the four document fields.")
+            if len(self.files.getlist(key)) > 1:
+                self.add_error(key, "Choose one file for this document.")
+
+    def save_case(self, case_form):
+        # File storage doesn't participate in SQLite transactions. Roll back new
+        # paths on failure and retire replaced paths only after a successful commit.
+        with ExitStack() as cleanup:
+            with transaction.atomic():
+                case = case_form.save()
+                for kind, upload in self.cleaned_data.items():
+                    if not upload:
+                        continue
+                    document = case.documents.filter(kind=kind).first() or CaseDocument(case=case, kind=kind)
+                    document.retire_file()
+                    document.filename = upload.name
+                    document.content_type = upload.content_type
+                    document.size = upload.size
+                    document.file.save(upload.name, upload, save=False)
+                    cleanup.callback(document.file.storage.delete, document.file.name)
+                    document.save()
+            cleanup.pop_all()
+        return case
+
+
+class CaseForm(forms.ModelForm):
+    class Meta:
+        model = Case
+        fields = [
+            "provider", "insurance_company", "claim_number", "date_of_loss",
+            "patient_first_name", "patient_last_name", "patient_middle_name",
+            "policyholder_is_patient", "policyholder_first_name", "policyholder_last_name",
+            "policyholder_middle_name", "service_start", "service_end", "provider_charge",
+            "amount_paid", "tracking_number", "psd_sent_date",
+        ]
+        widgets = {
+            field: forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
+            for field in ("date_of_loss", "service_start", "service_end", "psd_sent_date")
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.fields:  # View-only admin forms have no editable fields.
+            return
+        provider = self.fields["provider"]
+        provider.queryset = (
+            MedicalServiceProvider.objects.annotate(
+                offices=Window(Count("pk"), partition_by=Lower("name")),
+            ).order_by(Lower("name"), "address", "pk")
+        )
+        provider.label_from_instance = self.provider_label
+        provider.empty_label = "Select a provider"
+        insurer = self.fields["insurance_company"]
+        insurer.queryset = (
+            InsuranceCompany.objects.filter(names__is_primary=True)
+            .annotate(primary_name=F("names__name")).order_by(Lower("primary_name"), "pk")
+        )
+        insurer.empty_label = "Select an insurance company"
+        insurer.label_from_instance = lambda company: company.primary_name
+        for field in ("provider_charge", "amount_paid"):
+            self.fields[field].widget.attrs.update(min="0", inputmode="decimal")
+
+    @staticmethod
+    def provider_label(provider):
+        if provider.offices > 1:
+            return f"{provider.name} — {provider.address} (#{provider.pk})"
+        return provider.name
 
 
 class ProviderForm(forms.ModelForm):

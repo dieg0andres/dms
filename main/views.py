@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
+from django.db.models.deletion import ProtectedError
 from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -60,8 +61,12 @@ def provider_form(request, pk=None):
 def provider_delete(request, pk):
     provider = get_object_or_404(MedicalServiceProvider, pk=pk)
     if request.method == "POST":
-        provider.delete()
-        messages.success(request, f"{provider.name} was deleted.")
+        try:
+            provider.delete()
+        except ProtectedError:
+            messages.error(request, "This provider is linked to a case and cannot be deleted.")
+        else:
+            messages.success(request, f"{provider.name} was deleted.")
         return redirect("provider_list")
     return render(request, "main/provider_delete.html", {"provider": provider})
 
@@ -110,7 +115,11 @@ def insurance_company_delete(request, pk):
     company = get_object_or_404(InsuranceCompany.objects.prefetch_related("names"), pk=pk)
     if request.method == "POST":
         label = str(company)
-        company.delete()
-        messages.success(request, f"{label} was deleted.")
+        try:
+            company.delete()
+        except ProtectedError:
+            messages.error(request, "This insurance company is linked to a case and cannot be deleted.")
+        else:
+            messages.success(request, f"{label} was deleted.")
         return redirect("insurance_company_list")
     return render(request, "main/insurance_company_delete.html", {"company": company})

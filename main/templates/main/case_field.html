@@ -1,0 +1,5 @@
+<div{% if full %} class="full"{% endif %}>
+    {{ field.label_tag }}{% if optional %} <span class="hint">(optional)</span>{% endif %}
+    {% if money %}<div class="money"><span aria-hidden="true">$</span>{{ field }}</div>{% else %}{{ field }}{% endif %}
+    {{ field.errors }}
+</div>

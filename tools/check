@@ -10,6 +10,6 @@ python manage.py migrate --check
 python manage.py test
 python .agents/skills/deploy-dms/scripts/test_sqlite_snapshot.py
 python tools/test_integrate.py
-for script in tools/{check,dev,task} ops/{deploy,install-nginx,manage,verify-webapp}; do
+for script in tools/{backup,check,dev,task} ops/{deploy,install-nginx,manage,verify-webapp}; do
     bash -n "$script"
 done

@@ -10,6 +10,9 @@
 *.sqlite3*
 *.db
 media/
+case-documents/
+prechange-*/
+.dms-backup-*/
 staticfiles/
 *.log
 # Python and editor files

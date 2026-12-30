@@ -5,10 +5,68 @@ SQLite database per environment.
 
 ## Directories
 
-The dashboard at `/` links to medical service providers, insurance companies
-and Django admin at `/admin/`. Both directories allow anyone who can reach
-them to add, edit and delete entries without signing in. Use test data
-while access is open.
+The dashboard at `/` links to cases, medical service providers, insurance
+companies and Django admin at `/admin/`. The provider and insurance company
+directories allow anyone who can reach them to add, edit and delete entries
+without signing in. Use test data while access is open.
+
+### Cases
+
+At `/cases`, add a case or open its number to review and edit it. Search by
+case number, patient, claim or policy number, provider or current primary
+insurance name. Case search uses POST to keep these terms out of the URL.
+Use the local loopback preview or sign in as staff with the appropriate
+case permissions. Deletion is available in Django admin.
+
+Each case links to one provider office and one insurance company. The case
+shows the linked provider name and follows changes to the insurer's primary
+name. A linked provider or insurer cannot be deleted. **Same as patient**
+keeps the policyholder name in sync. A single day of service uses equal start
+and end dates. Balance is the smaller of the provider charge and $10,000,
+less the amount paid, with a minimum of $0.
+
+Migration 0005 adds the Case table. SQLite generates a unique case number
+such as `DMS-000001` from the internal ID. The certified mail number and
+sent date can be entered independently. The generated date is reserved
+for future pre-suit demand letter generation.
+
+### Case documents
+
+Use **Documents** when adding or editing a case. The four optional slots
+are Assignment of benefits, CMS 1500, Ledger and Explanation of benefits.
+Each holds one file up to 10 MB. Supported formats are PDF, JPEG, PNG,
+Word (`.doc` and `.docx`), single-file Pages (`.pages`) and plain text
+(`.txt`). Save Pages packages as a single file before uploading. DMS checks
+format markers and preserves the original bytes. It does not scan for
+malware or convert files. Saving a replacement removes the previous copy.
+There is no version history. Deleting a case also removes its documents.
+
+Migration 0006 creates a document table. SQLite stores the case reference,
+document type, original filename, size, content type, upload timestamp and
+relative path. Files live under `case-documents/` beside the active SQLite
+database. For example, a saved ledger might have a path like
+`DMS-000001/ledger-<unique-id>.pdf`. Each download goes through case
+permissions. Keep this private directory outside static serving. Do not
+move or rename individual files. The documents index in admin also requires
+the document view permission outside the local preview. Migration 0007
+widens the content type field to fit the full Word document media type.
+
+### Database and document backups
+
+Run `./tools/backup` for the current local development checkout. This and
+the release procedure use the same [snapshot helper](.agents/skills/deploy-dms/scripts/sqlite_snapshot.py).
+It creates one private `prechange-*` directory beside the database with
+`db.sqlite3` and a complete `case-documents/` tree. An empty tree is valid
+before the first upload. Allow space for both. Run when nobody is editing
+cases because the helper reserves the SQLite writer slot while copying.
+It verifies the database, file copies and saved references before making
+the backup directory available.
+
+Keep both parts together when copying or restoring. A manual copy of just
+`db.sqlite3` omits attachments. A local snapshot is on the same disk and
+is ignored by Git. Preserve needed backups and uploads before retiring
+a worktree. Before deployment review storage access, off-host backups and
+the proxy request limit for four files in one request.
 
 ### Medical service providers
 

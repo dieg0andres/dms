@@ -54,7 +54,10 @@ on the VPS, fake history or infer that an empty plan covers a backfill.
 
 ## Back up immediately before the first write
 
-Confirm the release SHA, writer state, available space and approved plan.
+Confirm the release SHA, writer state, available space for both the database
+and the full case-documents folder, and the approved plan. Account for the
+SQLite writer reservation during copying in the maintenance plan. Do not
+modify the document folder independently while the backup is running.
 Use the [snapshot helper](../scripts/sqlite_snapshot.py) through the service
 environment, from the staged checkout. An earlier online copy never replaces
 this final backup. Capture each verified path and file identity in memory.
@@ -71,13 +74,16 @@ print(path, f"{info.st_dev}:{info.st_ino}:{info.st_ctime_ns}")') &&
   printf 'Verified DMS snapshot %s\n' "$record"
 ```
 
-Require exit zero and record the printed verified path. The helper reads the
-existing SQLite database through the online backup API, including committed
-WAL data. It checks the closed standalone copy for Django history, integrity
-and foreign keys before naming it `db.sqlite3` in a new private
-`/var/lib/dms/prechange-*` directory. A failed or unverified copy is unusable.
-Stop on failure. Never copy just the live database file. Keep the snapshot
-private on the VPS. Losing the disk would also lose this local snapshot.
+Require exit zero and record the printed verified directory. The helper
+reserves the SQLite writer slot while copying the database through the
+online backup API, including committed WAL data, and copying the entire
+private document tree. It verifies file checksums, Django history, database
+integrity, foreign keys and document paths and sizes. The final private
+`/var/lib/dms/prechange-*` directory contains both `db.sqlite3` and
+`case-documents/`. Before the first upload the latter can be empty.
+Only a complete verified pair is usable. Stop on a failed copy or lock
+failure. Keep the snapshot private on the VPS. Losing the disk would also
+lose this local snapshot.
 
 ## Apply, check and return to deployment
 
@@ -103,8 +109,10 @@ On any failure stop. Report the last successful step, current plan, paused
 writers, service health and snapshot path. Keep incompatible writers paused.
 Never automatically reverse a migration or overwrite the database. For
 separately approved recovery, verify a private isolated copy and matching
-code first, account for newer writes and preserve the current database with
-its WAL and sidecars before restoring.
+code first. Account for newer writes and preserve the current database with
+its WAL, sidecars and document folder before restoring. Restore the database
+and its matching document folder as a pair. Verify references and document
+downloads on the isolated copy before considering live recovery.
 
 ## Clean up after verification
 
@@ -114,6 +122,10 @@ The development phase is independent of Django's `DEBUG` setting, which
 must stay false on the VPS. Require `DEVELOPMENT_CLEANUP = True` and the
 complete, original array from this attempt. If the session or any record
 was lost, retain the copies and report why.
+
+If any snapshot contains documents, retain the whole batch and report the
+paths. These records identify only SQLite. Cleanup supports a database alone
+or a database with an empty private document folder.
 
 From the same verified checkout, run the
 [cleanup script](../scripts/cleanup_verified.sh). It rechecks the tested

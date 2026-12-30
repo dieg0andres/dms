@@ -1,0 +1,46 @@
+<section id="documents" aria-labelledby="documents-heading">
+    <div class="documents-heading">
+        <h2 id="documents-heading">Documents</h2>
+        {% if can_edit %}
+            <a href="{% url 'case_edit' case.pk %}#documents">Manage documents</a>
+        {% endif %}
+    </div>
+    {% if uploads %}
+        <p class="hint">One optional file per document, up to 10 MB. Choose a PDF, Word (.doc or .docx), Pages (single .pages file), plain text (.txt), JPEG or PNG. Saving a replacement removes the previous file.</p>
+    {% endif %}
+    {% for slot in slots %}
+        <div class="document-row">
+            <div class="document-info">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm0 0v6h6M8 13h8M8 17h5"/></svg>
+                <div>
+                    {% if slot.field %}{{ slot.field.label_tag }}{% else %}<strong>{{ slot.label }}</strong>{% endif %}
+                    {% if slot.document %}
+                        <div class="document-file">
+                            <a href="{% url 'case_document' case.pk slot.document.pk %}" download>{{ slot.document.filename }}</a>
+                            <span class="hint">{{ slot.document.size|filesizeformat }} · {{ slot.document.uploaded_at|date:"M j, Y" }}</span>
+                        </div>
+                    {% elif not slot.field %}
+                        <div class="hint">Not uploaded</div>
+                    {% endif %}
+                </div>
+            </div>
+            {% if slot.field %}
+                <div class="document-picker">
+                    {{ slot.field }}
+                    <label for="{{ slot.field.id_for_label }}" class="button secondary" hidden>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
+                        {% if slot.document %}Replace file{% else %}Choose file{% endif %}
+                    </label>
+                    <span class="selection" aria-live="polite"></span>
+                    <button class="clear-file" type="button" hidden>Clear selection</button>
+                    {{ slot.field.errors }}
+                </div>
+            {% elif slot.document %}
+                <a class="edit-link" href="{% url 'case_document' case.pk slot.document.pk %}" download aria-label="Download {{ slot.label }}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+                    Download
+                </a>
+            {% endif %}
+        </div>
+    {% endfor %}
+</section>

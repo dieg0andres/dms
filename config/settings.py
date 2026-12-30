@@ -100,6 +100,9 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = env('STATIC_ROOT', default=BASE_DIR / 'staticfiles')
 
+# This directory has no web route. Case permissions are checked on each download.
+MEDIA_ROOT = Path(DATABASES["default"]["NAME"]).resolve().parent / "case-documents"
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
