@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+unset SQLITE_PATH
+exec .venv/bin/python manage.py runserver "127.0.0.1:${1:-8010}"

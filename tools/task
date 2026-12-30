@@ -1,0 +1,41 @@
+#!/bin/bash
+# Run from the main checkout. With no task name, list the working folders.
+set -eu
+cd "$(dirname "$0")/.."
+if [ "$#" -eq 0 ]; then
+    exec git worktree list
+fi
+if [ "$#" -ne 1 ] || ! [[ "$1" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+    echo "Usage: ./tools/task [short-task-name]" >&2
+    exit 2
+fi
+if [ ! -d .git ] || [ "$(git branch --show-current)" != master ]; then
+    echo "Start new tasks from the main Mac checkout on master." >&2
+    exit 1
+fi
+if [ ! -f .venv/bin/activate ] || [ ! -x .venv/bin/python ]; then
+    echo "The main checkout needs its Python environment in .venv." >&2
+    exit 1
+fi
+
+branch="codex/$1"
+folder=".worktrees/$1"
+if [ -e "$folder" ] || [ -L "$folder" ] || git show-ref --verify --quiet "refs/heads/$branch"; then
+    echo "$branch or $folder already exists. Run ./tools/task to see current work." >&2
+    exit 1
+fi
+git worktree add --no-track -b "$branch" "$folder" master
+ln -s "$PWD/.venv" "$folder/.venv"
+
+# Give Django its required settings without copying the main .env or database.
+cd "$folder"
+unset SQLITE_PATH
+umask 077
+set -C
+: > db.sqlite3
+cat > .env <<EOF
+DJANGO_DEBUG=True
+DJANGO_SECRET_KEY=$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')
+EOF
+.venv/bin/python manage.py migrate --noinput
+printf 'Ready on %s\n  cd %s\n  source .venv/bin/activate\n' "$branch" "$folder"

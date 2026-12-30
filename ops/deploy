@@ -1,0 +1,26 @@
+#!/bin/bash
+# Run in the production checkout with the tested commit from the Mac.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ ! ${1:-} =~ ^[a-f0-9]{40}$ || $# != 1 ]]; then
+    echo 'Usage: ./ops/deploy FULL_COMMIT_SHA' >&2
+    exit 2
+fi
+if [[ ! -f /etc/dms.env || $(git branch --show-current) != master || -n $(git status --porcelain) ]]; then
+    echo 'Use a clean production checkout on master.' >&2
+    exit 1
+fi
+git fetch github master
+if [[ $(git rev-parse github/master) != "$1" ]]; then
+    echo 'The tested commit does not match github/master.' >&2
+    exit 1
+fi
+# Fast-forward to exactly the fetched commit, even if master moves meanwhile.
+git merge --ff-only "$1"
+test "$(git rev-parse HEAD)" = "$1"
+.venv/bin/python -m pip install --disable-pip-version-check -q -r requirements.txt
+./ops/manage check
+./ops/manage migrate --check || { echo 'Review migrations and back up SQLite before proceeding.' >&2; exit 1; }
+./ops/manage collectstatic --noinput
+systemctl restart dms
+exec ./ops/verify-webapp

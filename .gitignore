@@ -1,0 +1,21 @@
+# Local environments and private settings
+.venv
+.env
+.env.*
+!.env.example
+.worktrees/
+*.pem
+*.key
+# SQLite and runtime files
+*.sqlite3*
+*.db
+media/
+staticfiles/
+*.log
+# Python and editor files
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,19 @@
+[Unit]
+Description=DMS private Nginx
+After=tailscaled.service dms.service
+Wants=tailscaled.service dms.service
+StartLimitIntervalSec=0
+
+[Service]
+DynamicUser=yes
+RuntimeDirectory=dms-nginx
+ExecStart=/opt/dms-nginx/nginx -p /run/dms-nginx/ -e stderr -c /etc/dms-nginx.conf
+Restart=on-failure
+RestartSec=5
+SocketBindDeny=any
+SocketBindAllow=ipv4:tcp:8010
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source .venv/bin/activate
+unset SQLITE_PATH
+python -m pip check
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py migrate --check
+python manage.py test
+for script in tools/{check,dev,task} ops/{deploy,install-nginx,manage,verify-webapp}; do
+    bash -n "$script"
+done

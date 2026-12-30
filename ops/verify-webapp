@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+url="http://$(tailscale ip -4):8010"
+fetch() {
+    curl --noproxy '*' -fsS --max-time 4 "$url$1"
+}
+for attempt in {1..15}; do
+    pid=$(systemctl show dms -p MainPID --value)
+    if [[ $pid -gt 0 ]] && systemctl is-active --quiet dms-nginx &&
+        fetch / | grep -Fq '<h1>Hello World</h1>' &&
+        fetch /static/main/home.css | cmp -s - main/static/main/home.css; then
+        sleep 2
+        if [[ $(systemctl show dms -p MainPID --value) == "$pid" ]] && pgrep -P "$pid" >/dev/null; then
+            echo "DMS $(git rev-parse --short HEAD) verified at $url with Gunicorn and CSS."
+            exit 0
+        fi
+    fi
+    sleep 1
+done
+echo 'DMS verification failed. Check journalctl -u dms -u dms-nginx.' >&2
+exit 1

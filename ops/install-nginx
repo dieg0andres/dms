@@ -1,0 +1,13 @@
+#!/bin/bash
+# Extract the Ubuntu binary only. Never install or start the distro default site.
+set -eu
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+chown _apt "$work"
+apt-get download nginx
+dpkg-deb --extract nginx_*.deb package
+package/usr/sbin/nginx -v
+install -d /opt/dms-nginx
+install -m 755 package/usr/sbin/nginx /opt/dms-nginx/nginx.new
+mv /opt/dms-nginx/nginx.new /opt/dms-nginx/nginx

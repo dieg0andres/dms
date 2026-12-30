@@ -1,0 +1,21 @@
+[Unit]
+Description=DMS Gunicorn
+After=network.target
+
+[Service]
+User=dms
+WorkingDirectory=/opt/dms
+BindReadOnlyPaths=@CHECKOUT@:/opt/dms
+EnvironmentFile=/etc/dms.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/test -s /var/lib/dms/db.sqlite3
+ExecStart=/opt/dms/.venv/bin/python -m gunicorn config.wsgi:application --bind 127.0.0.1:18010 --workers 2
+Restart=on-failure
+RestartSec=5
+ProtectSystem=strict
+ReadWritePaths=/var/lib/dms
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
