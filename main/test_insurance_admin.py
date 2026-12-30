@@ -35,13 +35,14 @@ class InsuranceAdminTests(TestCase):
         index = client.get("/admin/")
         self.assertContains(index, listing)
         self.assertContains(index, self.url("changelist", model="insurancecompanyname"))
-        self.assertRedirects(client.post(self.url("add"), self.data), listing)
+        data = {**self.data, "department": "Claims & Appeals"}
+        self.assertRedirects(client.post(self.url("add"), data), listing)
         company = InsuranceCompany.objects.get()
         names = client.get(self.url("changelist", model="insurancecompanyname"))
         self.assertContains(names, "Example Mutual")
         self.assertContains(names, "Example &lt;Express&gt;")
         self.assertNotContains(names, "field-is_primary")
-        for query in ("EXM", "Example", "Express", "Mutual", "Street", "Rivera", "0103"):
+        for query in ("EXM", "Example", "Express", "Mutual", "Street", "Appeals", "Rivera", "0103"):
             with self.subTest(query=query):
                 page = client.get(listing, {"q": query})
                 self.assertEqual(page.context["cl"].result_count, 1)
@@ -49,6 +50,7 @@ class InsuranceAdminTests(TestCase):
                 self.assertNotContains(page, "Example Mutual")
                 self.assertNotContains(page, "Example &lt;Express&gt;")
                 self.assertContains(page, "EXM")
+                self.assertContains(page, "Claims &amp; Appeals")
                 self.assertContains(page, self.data["phone"])
 
         first, second = company.names.all()
@@ -76,6 +78,7 @@ class InsuranceAdminTests(TestCase):
         add = self.url("add")
         page = client.get(add)
         self.assertContains(page, 'name="short_name"')
+        self.assertContains(page, 'name="department"')
         inline = page.context["inline_admin_formsets"][0].formset
         self.assertNotIn("is_primary", inline.forms[0].fields)
         for fields in ({"contact_name": " "}, {"short_name": ""}, {"names-TOTAL_FORMS": 0}):

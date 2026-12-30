@@ -44,9 +44,24 @@ class InsuranceCompanyTests(TestCase):
         self.assertRedirects(self.client.post(self.add, data), self.listing)
         company = InsuranceCompany.objects.get(address="17 Main Road")
         self.assertEqual(company.contact_name, data["contact_name"])
+        self.assertEqual(company.department, "")
         self.assertEqual(company.phone, "")
         self.assertEqual(company.short_name, "Harbor")
         self.assertEqual(list(company.names.values_list("name", flat=True)), names)
+
+    def test_department_can_be_saved_searched_and_cleared(self):
+        data = self.form_data(self.names, self.rows)
+        department = "Claims & Appeals"
+        self.assertRedirects(self.client.post(self.edit, {**data, "department": department}), self.listing)
+        form = self.client.get(self.edit).context["form"]
+        self.assertFalse(form.fields["department"].required)
+        self.assertEqual(form["department"].value(), department)
+        result = self.client.get(self.listing, {"q": "appeals"})
+        self.assertContains(result, "Claims &amp; Appeals", count=1)
+        self.assertRedirects(self.client.post(self.edit, {**data, "department": ""}), self.listing)
+        self.company.refresh_from_db()
+        self.assertEqual(self.company.department, "")
+        self.assertContains(self.client.get(self.listing, {"q": "appeals"}), "No matching companies")
 
     def test_search_any_name_address_contact_or_phone_shows_only_short_name(self):
         other = InsuranceCompany.objects.create(short_name="HBR", address="17 Main Road", contact_name="Sam Lee")

@@ -144,7 +144,7 @@ class ProviderForm(forms.ModelForm):
 class InsuranceCompanyForm(forms.ModelForm):
     class Meta:
         model = InsuranceCompany
-        fields = ["short_name", "address", "contact_name", "phone"]
+        fields = ["short_name", "address", "department", "contact_name", "phone"]
         widgets = {
             "address": forms.Textarea(attrs={"rows": 3}),
             "phone": forms.TextInput(attrs={"type": "tel"}),

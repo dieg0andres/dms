@@ -109,10 +109,10 @@ digits, including leading zeros. Separate offices can share a tax ID.
 ### Insurance companies
 
 At `/insurance-companies`, enter a short name, at least one official company
-name, an address and a contact name. The phone number is optional. Use
+name, an address and a contact name. Department and phone number are optional. Use
 **Add another official name** to add more. The directory and case screens
 show the short name. The directory also finds matches by official name,
-address, contact or phone and lists each insurer once.
+address, department, contact or phone and lists each insurer once.
 
 Migration 0009 uses the previous display name for the initial short name
 and retains every existing name as an official name with its original ID.

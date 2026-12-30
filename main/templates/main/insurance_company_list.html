@@ -13,7 +13,7 @@
     <section class="panel" aria-label="Insurance company directory">
         {% if page or query %}
             <form class="search" role="search" action="{% url 'insurance_company_list' %}">
-                <input type="search" name="q" aria-label="Search by any company name, address, contact or phone" placeholder="Find a company" value="{{ query }}">
+                <input type="search" name="q" aria-label="Search by any company name, address, department, contact or phone" placeholder="Find a company" value="{{ query }}">
                 <button class="button secondary" type="submit">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
                     Search
@@ -43,6 +43,7 @@
                             <td data-label="Contact">
                                 <div>
                                     <strong>{{ company.contact_name|default:"—" }}</strong>
+                                    {% if company.department %}<div>{{ company.department }}</div>{% endif %}
                                     {% if company.phone %}<a href="tel:{{ company.phone }}">{{ company.phone }}</a>{% endif %}
                                 </div>
                             </td>

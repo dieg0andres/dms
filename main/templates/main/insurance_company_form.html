@@ -37,7 +37,7 @@
         </fieldset>
         {% for field in form %}
             {% if field.name != "short_name" %}
-                <div{% if field.name != "address" %} class="half"{% endif %}>
+                <div{% if field.name == "contact_name" or field.name == "phone" %} class="half"{% endif %}>
                     {{ field.label_tag }}{% if not field.field.required %} <span class="hint">(optional)</span>{% endif %}
                     {{ field }}
                     {{ field.errors }}

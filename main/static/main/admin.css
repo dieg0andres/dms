@@ -184,7 +184,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 .change-form .aligned label.required { color: var(--ink); }
 .change-form .aligned .form-row div.help { font-size: .85rem; margin-top: .35rem; }
 .change-form.model-medicalserviceprovider .aligned .field-contact_name label::after,
-.change-form .aligned :is(.field-phone, .field-email) label::after {
+.change-form .aligned :is(.field-department, .field-phone, .field-email) label::after {
     content: "(optional)";
     font-weight: 400;
     font-size: .85rem;

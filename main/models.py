@@ -63,6 +63,7 @@ class MedicalServiceProvider(models.Model):
 class InsuranceCompany(models.Model):
     short_name = models.CharField(max_length=200)
     address = models.TextField(max_length=500)
+    department = models.CharField(max_length=200, blank=True)
     contact_name = models.CharField(max_length=200)
     phone = models.CharField("Phone number", max_length=32, blank=True)
     created_at = models.DateTimeField("Date created", auto_now_add=True)

@@ -81,6 +81,7 @@ def insurance_company_list(request):
             Q(short_name__icontains=query)
             | Q(names__name__icontains=query)
             | Q(address__icontains=query)
+            | Q(department__icontains=query)
             | Q(contact_name__icontains=query)
             | Q(phone__icontains=query)
         ).distinct()

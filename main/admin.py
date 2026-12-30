@@ -207,8 +207,8 @@ class CompanyNameInline(LocalEditMixin, admin.TabularInline):
 @admin.register(InsuranceCompany)
 class InsuranceCompanyAdmin(DirectoryAdmin):
     list_display = ("short_name", "address", "contact", "created_at")
-    search_fields = ("short_name", "names__name", "address", "contact_name", "phone")
-    search_help_text = "Search by any company name, address, contact name or phone."
+    search_fields = ("short_name", "names__name", "address", "department", "contact_name", "phone")
+    search_help_text = "Search by any company name, address, department, contact name or phone."
     inlines = (CompanyNameInline,)
 
     def get_readonly_fields(self, request, obj=None):
@@ -222,7 +222,7 @@ class InsuranceCompanyAdmin(DirectoryAdmin):
 
     @admin.display(description="Contact", ordering="contact_name", empty_value="—")
     def contact(self, company):
-        details = (company.contact_name, company.phone)
+        details = (company.contact_name, company.department, company.phone)
         return format_html_join("", "<div>{}</div>", ((value,) for value in details if value)) or None
 
 
