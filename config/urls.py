@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import path
 from django.views.generic import RedirectView
 
-from main import case_views, views
+from main import case_views, demand_views, views
 
 provider_redirect = RedirectView.as_view(
     pattern_name="provider_list", query_string=True, http_method_names=["get", "head"],
@@ -13,6 +13,12 @@ company_redirect = RedirectView.as_view(
 
 urlpatterns = [
     path("", views.dashboard, name="home"),
+    path("document-templates/", demand_views.document_templates, name="document_templates"),
+    path("document-templates/<int:pk>/download/", demand_views.template_file, name="template_download"),
+    path("document-templates/<int:pk>/sample/", demand_views.template_file, {"sample": True}, name="template_sample"),
+    path("document-templates/<int:pk>/activate/", demand_views.activate, name="template_activate"),
+    path("cases/<int:pk>/letters/generate/", demand_views.generate, name="demand_generate"),
+    path("cases/<int:pk>/letters/<int:letter_id>/", demand_views.letter_file, name="demand_download"),
     path("cases", case_views.case_list, name="case_list"),
     path("cases/", RedirectView.as_view(pattern_name="case_list", http_method_names=["get", "head"])),
     path("cases/add/", case_views.case_form, name="case_add"),

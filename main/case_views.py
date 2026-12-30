@@ -10,14 +10,14 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 
-from config.admin import local_admin_preview
+from config.admin import local_preview
 
 from .forms import CaseDocumentsForm, CaseForm
-from .models import Case, CaseDocument, DocumentKind
+from .models import Case, CaseDocument, DemandTemplate, DocumentKind
 
 
 def can_access(request, action):
-    if local_admin_preview(request):
+    if local_preview(request):
         return True
     user = request.user
     return user.is_active and user.is_staff and (
@@ -93,6 +93,9 @@ def case_detail(request, pk):
         return denied
     case = get_object_or_404(case_records(), pk=pk)
     return render(request, "main/case_detail.html", {
+        "master": DemandTemplate.objects.filter(active=True).first(),
+        "letters": case.demand_letters.all(),
+        "insurer_names": case.insurance_company.names.order_by("-is_primary", "pk"),
         "case": case, "can_edit": can_access(request, "change"), "slots": document_slots(case),
     })
 

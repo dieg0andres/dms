@@ -8,7 +8,9 @@
         <span class="environment">{{ environment }}</span>
         {% if not admin_page %}
             <a class="admin-link" href="{% url 'admin:index' %}">Django admin
-        {% elif opts.model_name == "case" or opts.model_name == "casedocument" %}
+        {% elif opts.model_name == "demandtemplate" %}
+            <a class="admin-link" href="{% url 'document_templates' %}">Document templates
+        {% elif opts.model_name == "case" or opts.model_name == "casedocument" or opts.model_name == "demandletter" %}
             <a class="admin-link" href="{% url 'case_list' %}">Cases
         {% elif opts.model_name == "insurancecompany" or opts.model_name == "insurancecompanyname" %}
             <a class="admin-link" href="{% url 'insurance_company_list' %}">Insurance companies

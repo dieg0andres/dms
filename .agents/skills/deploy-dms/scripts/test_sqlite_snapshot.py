@@ -83,6 +83,20 @@ class SnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Missing case document"):
             helper.verify(path, standalone=True)
 
+    def test_master_and_letter_files_are_required_in_snapshots(self):
+        self.documents.mkdir()
+        for table in ("main_demandtemplate", "main_demandletter"):
+            with self.subTest(table=table):
+                name = f"{table}.docx"
+                with self.db:
+                    self.db.execute(f"CREATE TABLE {table}(file TEXT, size INTEGER)")
+                    self.db.execute(f"INSERT INTO {table} VALUES (?, 3)", (name,))
+                with self.assertRaisesRegex(RuntimeError, "Missing case document"):
+                    helper.snapshot(self.source)
+                (self.documents / name).write_bytes(b"doc")
+                path = helper.snapshot(self.source)
+                self.assertEqual((path.parent / "case-documents" / name).read_bytes(), b"doc")
+
     def test_missing_size_mismatched_and_unsafe_references_do_not_publish(self):
         document = self.add_document()
         document.write_bytes(b"short")

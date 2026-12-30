@@ -12,6 +12,7 @@ class ProviderRouteTests(TestCase):
         self.assertContains(response, "<h1>Dashboard</h1>")
         self.assertContains(response, f'href="{reverse("case_list")}"')
         self.assertContains(response, "Cases")
+        self.assertContains(response, reverse("document_templates"))
         self.assertContains(response, reverse("provider_list"))
         self.assertContains(response, f'href="{reverse("insurance_company_list")}"')
         self.assertContains(response, "Insurance companies")

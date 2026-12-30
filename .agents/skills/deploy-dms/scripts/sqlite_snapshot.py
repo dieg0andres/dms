@@ -73,9 +73,12 @@ def verify(path, *, standalone=False):
             raise RuntimeError("SQLite integrity check failed")
         if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise RuntimeError("SQLite foreign key check failed")
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='main_casedocument'").fetchone():
-            files = inventory(path.parent / DOCUMENTS)
-            for name, size in db.execute("SELECT file, size FROM main_casedocument"):
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        files = inventory(path.parent / DOCUMENTS)
+        for table in ("main_casedocument", "main_demandtemplate", "main_demandletter"):
+            if table not in tables:  # Backups before introduction of this document type.
+                continue
+            for name, size in db.execute(f"SELECT file, size FROM {table}"):
                 # Only look up known relative paths. Never open a path supplied by a DB row.
                 item = files.get(name)
                 if item is None or item[0] != size:

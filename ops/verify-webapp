@@ -10,6 +10,8 @@ for attempt in {1..15}; do
     if [[ $pid -gt 0 ]] && systemctl is-active --quiet dms-nginx &&
         home=$(fetch /) && [[ $home == *'<h1>Dashboard</h1>'* && $home == *'>Production<'* ]] &&
         [[ $home == *'href="/cases"'* && $home == *'href="/medical-service-providers"'* && $home == *'href="/insurance-companies"'* ]] &&
+        [[ $home == *'href="/document-templates/"'* ]] &&
+        fetch /static/main/demands.css | cmp -s - main/static/main/demands.css &&
         providers=$(fetch /medical-service-providers) &&
         [[ $providers == *'<h1>Medical service providers</h1>'* && $providers == *'>Production<'* ]] &&
         companies=$(fetch /insurance-companies) &&

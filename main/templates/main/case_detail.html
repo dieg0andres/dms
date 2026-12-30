@@ -1,4 +1,6 @@
 {% extends "main/case_base.html" %}
+{% load static tz %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/demands.css' %}">{% endblock %}
 {% block title %}{{ case.case_number }}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
 {% block body %}
@@ -44,13 +46,14 @@
                 <div><dt>Balance</dt><dd>${{ case.balance|floatformat:"2g" }}</dd></div>
             </dl>
         </section>
-        <section>
+        <section id="pre-suit-demand">
             <h2>Pre-suit demand</h2>
             <dl class="case-grid two">
                 <div class="full"><dt>Certified mail tracking number</dt><dd>{{ case.tracking_number|default:"—" }}</dd></div>
                 <div><dt>Pre-suit demand generated date</dt><dd>{{ case.psd_generated_date|date:"M j, Y"|default:"—" }}</dd></div>
                 <div><dt>Pre-suit demand sent date</dt><dd>{{ case.psd_sent_date|date:"M j, Y"|default:"—" }}</dd></div>
             </dl>
+            {% include "main/demand_letters.html" %}
         </section>
         {% include "main/case_documents.html" %}
     </article>

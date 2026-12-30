@@ -9,7 +9,10 @@ from django.utils.html import format_html, format_html_join
 from config.admin import local_admin_preview
 
 from .forms import BaseCompanyNameFormSet, CaseForm
-from .models import Case, CaseDocument, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .models import (
+    Case, CaseDocument, DemandLetter, DemandTemplate, InsuranceCompany,
+    InsuranceCompanyName, MedicalServiceProvider,
+)
 
 
 class LocalPreviewMixin:
@@ -263,3 +266,39 @@ class InsuranceCompanyNameAdmin(LocalPreviewMixin, admin.ModelAdmin):
         if view not in {"main_insurancecompany_delete", "main_insurancecompany_changelist"}:
             return False
         return local_admin_preview(request) or super().has_delete_permission(request, obj)
+
+
+class DemandArchiveAdmin(LocalPreviewMixin, admin.ModelAdmin):
+    # Master changes and letter creation go through the validated dashboard workflow.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(DemandTemplate)
+class DemandTemplateAdmin(DemandArchiveAdmin):
+    list_display = ("id", "filename", "active", "uploaded_at", "activated_at", "download")
+    readonly_fields = (*list_display, "size", "sha256")
+    fields = readonly_fields
+
+    @admin.display(description="Master")
+    def download(self, obj):
+        return format_html('<a href="{}">Download</a>', reverse("template_download", args=[obj.pk]))
+
+
+@admin.register(DemandLetter)
+class DemandLetterAdmin(DemandArchiveAdmin):
+    list_display = ("case", "template", "generated_at", "download")
+    list_select_related = ("case", "template")
+    readonly_fields = (*list_display, "size", "sha256")
+    fields = readonly_fields
+
+    @admin.display(description="Letter")
+    def download(self, obj):
+        url = reverse("demand_download", args=[obj.case_id, obj.pk])
+        return format_html('<a href="{}">Download</a>', url)

@@ -8,14 +8,17 @@ class DMSAdminConfig(AdminConfig):
     default_site = "config.admin.DMSAdminSite"
 
 
-def local_admin_preview(request):
+def local_preview(request):
     """Allow the account-free admin preview only on the development machine."""
     return (
         settings.DEBUG
-        and request.user.is_anonymous
         and request.META.get("REMOTE_ADDR") in {"127.0.0.1", "::1"}
         and split_domain_port(request.get_host())[0] in {"localhost", "127.0.0.1", "[::1]"}
     )
+
+
+def local_admin_preview(request):
+    return local_preview(request) and request.user.is_anonymous
 
 
 class DMSAdminSite(AdminSite):
@@ -31,6 +34,7 @@ class DMSAdminSite(AdminSite):
         return view in {"index", "app_list", "jsi18n"} or view.startswith(
             (
                 "main_medicalserviceprovider_", "main_insurancecompany_",
-                "main_insurancecompanyname_", "main_case_", "main_casedocument_", "auth_",
+                "main_insurancecompanyname_", "main_case_", "main_casedocument_",
+                "main_demandtemplate_", "main_demandletter_", "auth_",
             )
         )

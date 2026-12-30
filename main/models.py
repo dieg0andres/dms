@@ -242,3 +242,57 @@ class CaseDocument(models.Model):
 def remove_deleted_document(sender, instance, **kwargs):
     # Includes deletions that cascade from a case in Django admin.
     instance.retire_file()
+
+
+def template_path(version, filename):
+    return f"document-templates/pre-suit-demand/{uuid.uuid4().hex}.docx"
+
+
+def letter_path(letter, filename):
+    return f"{letter.case.case_number}/letters/{uuid.uuid4().hex}.docx"
+
+
+class DemandTemplate(models.Model):
+    # The auto-incrementing primary key is the version number of this single master.
+    filename = models.CharField(max_length=255)
+    file = models.FileField(
+        storage=FileSystemStorage(file_permissions_mode=0o600, directory_permissions_mode=0o700),
+        upload_to=template_path, max_length=200, editable=False,
+    )
+    size = models.PositiveIntegerField("Size in bytes")
+    sha256 = models.CharField(max_length=64, editable=False)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    activated_at = models.DateTimeField(null=True, editable=False)
+    active = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["active"], condition=models.Q(active=True),
+                                    name="one_active_demand_template"),
+        ]
+
+    def __str__(self):
+        return f"Pre-suit demand v{self.pk}"
+
+
+class DemandLetter(models.Model):
+    case = models.ForeignKey(Case, on_delete=models.PROTECT, related_name="demand_letters")
+    template = models.ForeignKey(DemandTemplate, on_delete=models.PROTECT, related_name="letters")
+    generated_at = models.DateTimeField(auto_now_add=True)
+    file = models.FileField(
+        storage=FileSystemStorage(file_permissions_mode=0o600, directory_permissions_mode=0o700),
+        upload_to=letter_path, max_length=200, editable=False,
+    )
+    size = models.PositiveIntegerField("Size in bytes")
+    sha256 = models.CharField(max_length=64, editable=False)
+
+    class Meta:
+        ordering = ["-pk"]
+
+    def __str__(self):
+        return f"{self.case} pre-suit demand #{self.pk}"
+
+    @property
+    def filename(self):
+        return f"{self.case.case_number}-PSD-{self.pk}-v{self.template_id}.docx"
