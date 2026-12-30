@@ -1,0 +1,21 @@
+#!/bin/bash
+# Local development only. The release helper has a separate production guard.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source .venv/bin/activate
+unset SQLITE_PATH
+python manage.py shell -v 0 -c '
+from pathlib import Path
+from runpy import run_path
+from django.conf import settings
+
+source = Path.cwd() / "db.sqlite3"
+db = settings.DATABASES["default"]
+if (not settings.DEBUG or db["ENGINE"] != "django.db.backends.sqlite3"
+    or Path(db["NAME"]) != source or source.resolve(strict=True) != source
+    or settings.MEDIA_ROOT != source.parent / "case-documents"):
+    raise SystemExit("Expected this development checkout and its local SQLite database.")
+snapshot = run_path(".agents/skills/deploy-dms/scripts/sqlite_snapshot.py")["snapshot"]
+path = snapshot(source)
+print(f"Verified development database and case documents in {path.parent}")
+'

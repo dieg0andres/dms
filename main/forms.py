@@ -6,22 +6,17 @@ from django.db import transaction
 from django.db.models import Count, F, Window
 from django.db.models.functions import Lower
 
+from .document_types import CONTENT_TYPES, matches_format
 from .models import Case, CaseDocument, DocumentKind, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
 
 
 class DocumentUploadField(forms.FileField):
     max_bytes = 10 * 1024 * 1024
-    formats = {
-        ".pdf": (b"%PDF-", "application/pdf"),
-        ".jpg": (b"\xff\xd8\xff", "image/jpeg"),
-        ".jpeg": (b"\xff\xd8\xff", "image/jpeg"),
-        ".png": (b"\x89PNG\r\n\x1a\n", "image/png"),
-    }
 
     def __init__(self, label):
         super().__init__(
             label=label, required=False, max_length=255,
-            widget=forms.FileInput(attrs={"accept": ",".join(self.formats)}),
+            widget=forms.FileInput(attrs={"accept": ",".join(CONTENT_TYPES)}),
         )
 
     def clean(self, data, initial=None):
@@ -33,14 +28,13 @@ class DocumentUploadField(forms.FileField):
         name = upload.name.replace("\\", "/").split("/")[-1]
         if not name.isprintable():
             raise forms.ValidationError("Rename this file without special control characters.")
-        # Match the file signature to its extension instead of trusting the browser's MIME type.
         extension = Path(name).suffix.lower()
-        header = upload.read(8)
-        upload.seek(0)
-        if extension not in self.formats or not header.startswith(self.formats[extension][0]):
-            raise forms.ValidationError("Choose a PDF, JPEG or PNG file with the matching extension.")
+        if extension not in CONTENT_TYPES or not matches_format(upload, extension):
+            raise forms.ValidationError(
+                "Choose a PDF, Word, single-file Pages, TXT, JPEG or PNG file with the matching extension."
+            )
         upload.name = name
-        upload.content_type = self.formats[extension][1]
+        upload.content_type = CONTENT_TYPES[extension]
         return upload
 
 

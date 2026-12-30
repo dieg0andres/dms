@@ -216,7 +216,7 @@ class CaseDocument(models.Model):
     case = models.ForeignKey(Case, related_name="documents", on_delete=models.CASCADE)
     kind = models.CharField("Document type", max_length=32, choices=DocumentKind)
     filename = models.CharField(max_length=255)
-    content_type = models.CharField(max_length=64)
+    content_type = models.CharField(max_length=128)
     size = models.PositiveIntegerField("Size in bytes")
     uploaded_at = models.DateTimeField(auto_now=True)
     file = models.FileField(

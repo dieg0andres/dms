@@ -1,6 +1,9 @@
+from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from django.contrib.auth.models import Permission, User
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -14,6 +17,14 @@ from .models import Case, CaseDocument, DocumentKind, InsuranceCompany, MedicalS
 
 def pdf(name="claim.pdf", body=b"Example"):
     return SimpleUploadedFile(name, b"%PDF-1.4\n" + body + b"\n%%EOF", "application/octet-stream")
+
+
+def package(*members):
+    stream = BytesIO()
+    with ZipFile(stream, "w") as archive:
+        for member in members:
+            archive.writestr(member, b"sample")
+    return stream.getvalue()
 
 
 @override_settings(DEBUG=True)
@@ -94,6 +105,72 @@ class CaseDocumentTests(TestCase):
             self.assertIn("no-store", response["Cache-Control"])
             self.assertEqual(b"".join(response.streaming_content), pdf(body=doc.kind.encode()).read())
             response.close()
+
+    def test_four_letter_formats_round_trip_without_conversion(self):
+        letters = {
+            "assignment_of_benefits": (
+                "Assignment.DOCX", package("[Content_Types].xml", "word/document.xml"),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            "cms_1500": (
+                "Letter.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "WordDocument\0".encode("utf-16-le"),
+                "application/msword",
+            ),
+            "ledger": ("Notas.TXT", "Payment received — gracias.\n".encode(), "text/plain"),
+            "explanation_of_benefits": (
+                "Benefits.pages", package("Index/Document.iwa", "Metadata/Properties.plist"),
+                "application/vnd.apple.pages",
+            ),
+        }
+        inputs = self.client.get(reverse("case_add"))
+        for field in inputs.context["uploads"].fields.values():
+            self.assertTrue({".doc", ".docx", ".txt", ".pages"} <= set(field.widget.attrs["accept"].split(",")))
+        case = self.create_case(**{
+            kind: SimpleUploadedFile(name, content, "application/octet-stream")
+            for kind, (name, content, _) in letters.items()
+        })
+        self.assertEqual(case.documents.count(), len(letters))
+        for doc in case.documents.all():
+            name, content, mime = letters[doc.kind]
+            doc.full_clean()
+            self.assertEqual(doc.filename, name)
+            self.assertEqual(Path(doc.file.name).suffix, Path(name).suffix.lower())
+            self.assertEqual(doc.size, len(content))
+            with closing(self.client.get(self.download_url(doc))) as response:
+                self.assertEqual(response["Content-Type"], mime)
+                self.assertEqual(response["Content-Disposition"], f'attachment; filename="{name}"')
+                self.assertEqual(b"".join(response.streaming_content), content)
+
+    def test_older_pages_and_windows_text_encodings(self):
+        for name, data in (
+            ("old.pages", package("Index.zip", "Metadata/Properties.plist")),
+            ("letter.txt", "Letter to José\r\n".encode("utf-16")),
+            ("letter.txt", "Balance – $100".encode("cp1252")),
+            ("letter.txt", "Sample".encode("utf-8-sig")),
+        ):
+            with self.subTest(name=name):
+                value = DocumentUploadField("Letter").clean(SimpleUploadedFile(name, data))
+                self.assertEqual(value.read(), data)
+
+    def test_incorrect_or_unsupported_letter_types_are_rejected(self):
+        word = package("[Content_Types].xml", "word/document.xml")
+        for name, data in (
+            ("generic.docx", package("example.txt")),
+            ("truncated.pages", b"PK\x03\x04abc"),
+            ("renamed.pages", word),
+            ("macro.docx", package("[Content_Types].xml", "word/document.xml", "word/vbaProject.bin")),
+            ("wrong.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1other"),
+            ("wrong.docx", package("Index/Document.iwa")),
+            ("wrong.txt", b"abc\x00def"), ("renamed.txt", word), ("renamed.txt", b"%PDF-1.4\n"),
+            ("macro.docm", word), ("folder.zip", package("Index/Document.iwa")),
+        ):
+            with self.subTest(name=name):
+                result = self.client.post(reverse("case_add"), {
+                    **self.data, "ledger": SimpleUploadedFile(name, data),
+                })
+                self.assertIn("ledger", result.context["uploads"].errors)
+        self.assertFalse(Case.objects.exists())
+        self.assertFalse(self.files())
 
     def test_larger_scan_keeps_permissions_and_original_bytes(self):
         # Force Django's temporary-file upload path as well as the in-memory path.

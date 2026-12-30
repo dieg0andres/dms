@@ -34,10 +34,12 @@ for future pre-suit demand letter generation.
 
 Use **Documents** when adding or editing a case. The four optional slots
 are Assignment of benefits, CMS 1500, Ledger and Explanation of benefits.
-Each holds one PDF, JPEG or PNG up to 10 MB. The form checks the extension
-and file signature. It does not scan for malware. Selecting a replacement
-and saving the case retires the previous copy. There is no version history.
-Deleting a case in admin also removes its documents.
+Each holds one file up to 10 MB. Supported formats are PDF, JPEG, PNG,
+Word (`.doc` and `.docx`), single-file Pages (`.pages`) and plain text
+(`.txt`). Save Pages packages as a single file before uploading. DMS checks
+format markers and preserves the original bytes. It does not scan for
+malware or convert files. Saving a replacement removes the previous copy.
+There is no version history. Deleting a case also removes its documents.
 
 Migration 0006 creates a document table. SQLite stores the case reference,
 document type, original filename, size, content type, upload timestamp and
@@ -46,14 +48,25 @@ database. For example, a saved ledger might have a path like
 `DMS-000001/ledger-<unique-id>.pdf`. Each download goes through case
 permissions. Keep this private directory outside static serving. Do not
 move or rename individual files. The documents index in admin also requires
-the document view permission outside the local preview.
+the document view permission outside the local preview. Migration 0007
+widens the content type field to fit the full Word document media type.
 
-**Back up and restore the database and its case-documents folder together.**
-The existing SQLite snapshot helper alone does not include documents.
-Pause writes for a consistent copy and verify the referenced files before
-retiring any checkout with needed uploads. Both locations are ignored by Git.
-Before any deployment review backup coverage, directory access and the
-proxy request size limit for up to four files in one request.
+### Database and document backups
+
+Run `./tools/backup` for the current local development checkout. This and
+the release procedure use the same [snapshot helper](.agents/skills/deploy-dms/scripts/sqlite_snapshot.py).
+It creates one private `prechange-*` directory beside the database with
+`db.sqlite3` and a complete `case-documents/` tree. An empty tree is valid
+before the first upload. Allow space for both. Run when nobody is editing
+cases because the helper reserves the SQLite writer slot while copying.
+It verifies the database, file copies and saved references before making
+the backup directory available.
+
+Keep both parts together when copying or restoring. A manual copy of just
+`db.sqlite3` omits attachments. A local snapshot is on the same disk and
+is ignored by Git. Preserve needed backups and uploads before retiring
+a worktree. Before deployment review storage access, off-host backups and
+the proxy request limit for four files in one request.
 
 ### Medical service providers
 
