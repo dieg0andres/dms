@@ -1,7 +1,53 @@
 from django import forms
 from django.db import transaction
+from django.db.models import Count, F, Window
+from django.db.models.functions import Lower
 
-from .models import InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .models import Case, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+
+
+class CaseForm(forms.ModelForm):
+    class Meta:
+        model = Case
+        fields = [
+            "provider", "insurance_company", "claim_number", "date_of_loss",
+            "patient_first_name", "patient_last_name", "patient_middle_name",
+            "policyholder_is_patient", "policyholder_first_name", "policyholder_last_name",
+            "policyholder_middle_name", "service_start", "service_end", "provider_charge",
+            "amount_paid", "tracking_number", "psd_sent_date",
+        ]
+        widgets = {
+            field: forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
+            for field in ("date_of_loss", "service_start", "service_end", "psd_sent_date")
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.fields:  # View-only admin forms have no editable fields.
+            return
+        provider = self.fields["provider"]
+        provider.queryset = (
+            MedicalServiceProvider.objects.annotate(
+                offices=Window(Count("pk"), partition_by=Lower("name")),
+            ).order_by(Lower("name"), "address", "pk")
+        )
+        provider.label_from_instance = self.provider_label
+        provider.empty_label = "Select a provider"
+        insurer = self.fields["insurance_company"]
+        insurer.queryset = (
+            InsuranceCompany.objects.filter(names__is_primary=True)
+            .annotate(primary_name=F("names__name")).order_by(Lower("primary_name"), "pk")
+        )
+        insurer.empty_label = "Select an insurance company"
+        insurer.label_from_instance = lambda company: company.primary_name
+        for field in ("provider_charge", "amount_paid"):
+            self.fields[field].widget.attrs.update(min="0", inputmode="decimal")
+
+    @staticmethod
+    def provider_label(provider):
+        if provider.offices > 1:
+            return f"{provider.name} — {provider.address} (#{provider.pk})"
+        return provider.name
 
 
 class ProviderForm(forms.ModelForm):

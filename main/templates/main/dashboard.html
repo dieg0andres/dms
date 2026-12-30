@@ -9,13 +9,16 @@
             <rect x="3" y="24" width="10" height="5" rx="2"/>
             <rect x="19" y="18" width="10" height="11" rx="2"/>
         </svg>
-        <h2>Coming soon</h2>
-        <nav class="dashboard-links" aria-label="Directories">
-            <a class="button" href="{% url 'provider_list' %}">
+        <nav class="dashboard-links" aria-label="Dashboard">
+            <a class="button" href="{% url 'case_list' %}">
+                Cases
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+            </a>
+            <a class="button secondary" href="{% url 'provider_list' %}">
                 Medical service providers
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
-            <a class="button" href="{% url 'insurance_company_list' %}">
+            <a class="button secondary" href="{% url 'insurance_company_list' %}">
                 Insurance companies
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>

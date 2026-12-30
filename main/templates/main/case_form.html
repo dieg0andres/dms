@@ -1,0 +1,89 @@
+{% extends "main/case_base.html" %}
+{% load static %}
+{% block title %}{% if case %}Edit {{ case.case_number }}{% else %}Add case{% endif %}{% endblock %}
+{% block layout %}case-page case-sheet{% endblock %}
+{% block back_url %}{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}{% endblock %}
+{% block back_label %}{% if case %}{{ case.case_number }}{% elif can_view %}Cases{% else %}Dashboard{% endif %}{% endblock %}
+{% block body %}
+    <div class="title-row"><h1>{% if case %}Edit {{ case.case_number }}{% else %}Add case{% endif %}</h1></div>
+    <form class="panel case-record" method="post" autocomplete="off">
+        {% csrf_token %}
+        {% if form.errors %}
+            <div class="notice error" role="alert">Review the highlighted fields.{{ form.non_field_errors }}</div>
+        {% endif %}
+        <section>
+            <h2>Claim</h2>
+            <div class="case-grid two">
+                <div>
+                    {{ form.provider.label_tag }}
+                    {{ form.provider }}
+                    {{ form.provider.errors }}
+                    {% if not form.provider.field.queryset.exists %}
+                        <a class="hint" href="{% url 'provider_add' %}">Add a provider first</a>
+                    {% endif %}
+                </div>
+                <div>
+                    {{ form.insurance_company.label_tag }}
+                    {{ form.insurance_company }}
+                    {{ form.insurance_company.errors }}
+                    {% if not form.insurance_company.field.queryset.exists %}
+                        <a class="hint" href="{% url 'insurance_company_add' %}">Add an insurance company first</a>
+                    {% endif %}
+                </div>
+                {% include "main/case_field.html" with field=form.claim_number %}
+                {% include "main/case_field.html" with field=form.date_of_loss %}
+            </div>
+        </section>
+        <section>
+            <fieldset>
+                <legend>Patient</legend>
+                <div class="case-grid three">
+                    {% include "main/case_field.html" with field=form.patient_first_name %}
+                    {% include "main/case_field.html" with field=form.patient_last_name %}
+                    {% include "main/case_field.html" with field=form.patient_middle_name optional=True %}
+                </div>
+            </fieldset>
+            <fieldset class="policyholder">
+                <legend>Policyholder</legend>
+                <label class="same-patient">{{ form.policyholder_is_patient }} Same as patient</label>
+                <div class="case-grid three" id="policyholder-name">
+                    {% include "main/case_field.html" with field=form.policyholder_first_name %}
+                    {% include "main/case_field.html" with field=form.policyholder_last_name %}
+                    {% include "main/case_field.html" with field=form.policyholder_middle_name optional=True %}
+                </div>
+            </fieldset>
+        </section>
+        <section>
+            <h2>Service and payment</h2>
+            <div class="case-grid two">
+                {% include "main/case_field.html" with field=form.service_start %}
+                {% include "main/case_field.html" with field=form.service_end %}
+            </div>
+            <div class="case-grid three">
+                {% include "main/case_field.html" with field=form.provider_charge money=True %}
+                {% include "main/case_field.html" with field=form.amount_paid money=True %}
+                <div>
+                    <label for="balance">Balance</label>
+                    <output id="balance" for="id_provider_charge id_amount_paid" data-cap="{{ charge_cap|stringformat:'f' }}">—</output>
+                </div>
+            </div>
+            <p class="hint">The balance uses up to ${{ charge_cap|floatformat:"0g" }} of the provider charge, minus the amount paid. It cannot fall below $0.</p>
+        </section>
+        <section>
+            <h2>Pre-suit demand</h2>
+            <div class="case-grid two">
+                {% include "main/case_field.html" with field=form.tracking_number optional=True full=True %}
+                <div>
+                    <span class="field-label">Pre-suit demand generated date</span>
+                    <div class="read-only">{{ case.psd_generated_date|date:"M j, Y"|default:"Not generated" }}</div>
+                </div>
+                {% include "main/case_field.html" with field=form.psd_sent_date optional=True %}
+            </div>
+        </section>
+        <div class="actions">
+            <a class="cancel" href="{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
+            <button class="button" type="submit">{% if case %}Save changes{% else %}Save case{% endif %}</button>
+        </div>
+    </form>
+    <script src="{% static 'main/cases.js' %}"></script>
+{% endblock %}

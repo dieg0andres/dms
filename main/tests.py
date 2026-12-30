@@ -5,12 +5,13 @@ from .models import MedicalServiceProvider
 
 
 class ProviderRouteTests(TestCase):
-    def test_root_is_a_dashboard_placeholder(self):
+    def test_root_links_to_cases_and_directories(self):
         with self.assertNumQueries(0):
             response = self.client.get("/")
         self.assertTemplateUsed(response, "main/dashboard.html")
         self.assertContains(response, "<h1>Dashboard</h1>")
-        self.assertContains(response, "Coming soon")
+        self.assertContains(response, f'href="{reverse("case_list")}"')
+        self.assertContains(response, "Cases")
         self.assertContains(response, reverse("provider_list"))
         self.assertContains(response, f'href="{reverse("insurance_company_list")}"')
         self.assertContains(response, "Insurance companies")

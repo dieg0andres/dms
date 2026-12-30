@@ -7,8 +7,8 @@ from django.utils.html import format_html_join
 
 from config.admin import local_admin_preview
 
-from .forms import BaseCompanyNameFormSet
-from .models import InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .forms import BaseCompanyNameFormSet, CaseForm
+from .models import Case, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
 
 
 class LocalPreviewMixin:
@@ -78,6 +78,37 @@ class DirectoryAdmin(LocalEditMixin, admin.ModelAdmin):
         if request.user.is_authenticated:
             return super().log_deletions(request, queryset)
         return []
+
+
+@admin.register(Case)
+class CaseAdmin(DirectoryAdmin):
+    form = CaseForm
+    list_display = ("case_number", "patient_name", "provider", "insurance_company", "balance", "created_at")
+    list_select_related = ("provider", "insurance_company")
+    search_fields = ("case_number",)
+    search_help_text = "Search by case number."
+    readonly_fields = ("case_number", "created_at", "updated_at", "balance", "psd_generated_date")
+    fieldsets = (
+        (None, {"fields": ("case_number", "created_at", "updated_at", "provider", "insurance_company",
+                           "claim_number", "date_of_loss")}),
+        ("Patient", {"fields": ("patient_first_name", "patient_last_name", "patient_middle_name")}),
+        ("Policyholder", {"fields": ("policyholder_is_patient", "policyholder_first_name",
+                                     "policyholder_last_name", "policyholder_middle_name")}),
+        ("Service and payment", {"fields": ("service_start", "service_end", "provider_charge",
+                                            "amount_paid", "balance")}),
+        ("Pre-suit demand", {"fields": ("tracking_number", "psd_generated_date", "psd_sent_date")}),
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related(
+            models.Prefetch("insurance_company__names", queryset=InsuranceCompanyName.objects.filter(is_primary=True))
+        )
+
+    @admin.display(description="Balance")
+    def balance(self, obj):
+        if obj.provider_charge is None or obj.amount_paid is None:
+            return None
+        return f"${obj.balance:,.2f}"
 
 
 @admin.register(MedicalServiceProvider)

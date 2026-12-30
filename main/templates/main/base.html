@@ -9,11 +9,12 @@
     <link rel="icon" href="{% static 'main/mark.svg' %}">
     <link rel="stylesheet" href="{% static 'main/site.css' %}">
     <link rel="stylesheet" href="{% static 'main/home.css' %}">
+    {% block styles %}{% endblock %}
 </head>
 <body>
     {% include "main/site_header.html" %}
     <main class="wrap {% block layout %}{% endblock %}">
-        {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+        {% for message in messages %}<p class="notice {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
         {% block content %}{% endblock %}
     </main>
 </body>

@@ -1,0 +1,56 @@
+{% extends "main/case_base.html" %}
+{% block title %}{{ case.case_number }}{% endblock %}
+{% block layout %}case-page case-sheet{% endblock %}
+{% block body %}
+    <div class="title-row">
+        <div>
+            <h1>{{ case.case_number }}</h1>
+            <div class="hint">Created {{ case.created_at|date:"M j, Y" }}</div>
+        </div>
+        {% if can_edit %}
+            <a class="button" href="{% url 'case_edit' case.pk %}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+                Edit case
+            </a>
+        {% endif %}
+    </div>
+    <article class="panel case-record">
+        <section>
+            <h2>Claim</h2>
+            <dl class="case-grid two">
+                <div>
+                    <dt>Medical service provider</dt>
+                    <dd><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.name }}</a></dd>
+                </div>
+                <div>
+                    <dt>Insurance company</dt>
+                    <dd><a href="{% url 'insurance_company_edit' case.insurance_company_id %}">{{ case.insurer_name }}</a></dd>
+                </div>
+                <div><dt>Patient</dt><dd>{{ case.patient_name }}</dd></div>
+                <div><dt>Policyholder</dt><dd>{{ case.policyholder_name }}{% if case.policyholder_is_patient %} <span class="hint">(same as patient)</span>{% endif %}</dd></div>
+                <div><dt>Claim / policy number</dt><dd>{{ case.claim_number }}</dd></div>
+                <div><dt>Date of loss</dt><dd>{{ case.date_of_loss|date:"M j, Y" }}</dd></div>
+            </dl>
+        </section>
+        <section>
+            <h2>Service and payment</h2>
+            <dl class="case-grid two">
+                <div><dt>Service start date</dt><dd>{{ case.service_start|date:"M j, Y" }}</dd></div>
+                <div><dt>Service end date</dt><dd>{{ case.service_end|date:"M j, Y" }}</dd></div>
+            </dl>
+            <dl class="case-grid three amounts">
+                <div><dt>Provider charge</dt><dd>${{ case.provider_charge|floatformat:"2g" }}</dd></div>
+                <div><dt>Amount paid</dt><dd>${{ case.amount_paid|floatformat:"2g" }}</dd></div>
+                <div><dt>Balance</dt><dd>${{ case.balance|floatformat:"2g" }}</dd></div>
+            </dl>
+        </section>
+        <section>
+            <h2>Pre-suit demand</h2>
+            <dl class="case-grid two">
+                <div class="full"><dt>Certified mail tracking number</dt><dd>{{ case.tracking_number|default:"—" }}</dd></div>
+                <div><dt>Pre-suit demand generated date</dt><dd>{{ case.psd_generated_date|date:"M j, Y"|default:"—" }}</dd></div>
+                <div><dt>Pre-suit demand sent date</dt><dd>{{ case.psd_sent_date|date:"M j, Y"|default:"—" }}</dd></div>
+            </dl>
+        </section>
+    </article>
+{% endblock %}

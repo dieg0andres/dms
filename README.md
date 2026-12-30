@@ -5,10 +5,30 @@ SQLite database per environment.
 
 ## Directories
 
-The dashboard at `/` links to medical service providers, insurance companies
-and Django admin at `/admin/`. Both directories allow anyone who can reach
-them to add, edit and delete entries without signing in. Use test data
-while access is open.
+The dashboard at `/` links to cases, medical service providers, insurance
+companies and Django admin at `/admin/`. The provider and insurance company
+directories allow anyone who can reach them to add, edit and delete entries
+without signing in. Use test data while access is open.
+
+### Cases
+
+At `/cases`, add a case or open its number to review and edit it. Search by
+case number, patient, claim or policy number, provider or current primary
+insurance name. Case search uses POST to keep these terms out of the URL.
+Use the local loopback preview or sign in as staff with the appropriate
+case permissions. Deletion is available in Django admin.
+
+Each case links to one provider office and one insurance company. The case
+shows the linked provider name and follows changes to the insurer's primary
+name. A linked provider or insurer cannot be deleted. **Same as patient**
+keeps the policyholder name in sync. A single day of service uses equal start
+and end dates. Balance is the smaller of the provider charge and $10,000,
+less the amount paid, with a minimum of $0.
+
+Migration 0005 adds the Case table. SQLite generates a unique case number
+such as `DMS-000001` from the internal ID. The certified mail number and
+sent date can be entered independently. The generated date is reserved
+for future pre-suit demand letter generation.
 
 ### Medical service providers
 
