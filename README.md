@@ -33,3 +33,18 @@ with the printed hash. This fetches and fast-forwards to that exact commit,
 checks migrations, collects static assets, restarts Gunicorn and checks the
 page and CSS through Nginx. It stops for pending migrations. Review changes
 to systemd and Nginx separately. Keep private settings and databases off Git.
+
+## Server maintenance
+
+The service account sees the checkout read-only at `/opt/dms` inside systemd.
+Use `./ops/manage` for management commands. Settings live in `/etc/dms.env`,
+SQLite in `/var/lib/dms/db.sqlite3`, and collected assets in `/var/www/dms`.
+The systemd unit uses the real checkout path in place of `@CHECKOUT@`.
+Nginx uses the server's Tailscale IPv4 address in place of `@TAILSCALE_IP@`
+in `/etc/dms-nginx.conf`. Only the private HTTP endpoint on port 8010 is
+configured. Revisit HTTPS and authentication before adding sensitive data.
+
+Ubuntu's Nginx binary is installed separately to avoid starting a default
+website. During patching, refresh the Ubuntu package index, run
+`./ops/install-nginx`, then `systemctl restart dms-nginx` and
+`./ops/verify-webapp`. Ordinary application releases leave Nginx running.

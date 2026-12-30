@@ -4,4 +4,4 @@ set -eu
 cd "$(dirname "$0")/.."
 exec systemd-run --quiet --wait --pipe --collect --uid=dms \
     --property="BindReadOnlyPaths=$PWD:/opt/dms" --property=WorkingDirectory=/opt/dms \
-    --property=EnvironmentFile=/etc/dms.env /opt/dms/.venv/bin/python -B manage.py "$@"
+    --property=EnvironmentFile=/etc/dms.env /usr/bin/env /opt/dms/.venv/bin/python -B manage.py "$@"
