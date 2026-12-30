@@ -3,6 +3,7 @@ Description=DMS Gunicorn
 After=network.target
 
 [Service]
+Type=notify
 User=dms
 WorkingDirectory=/opt/dms
 BindReadOnlyPaths=@CHECKOUT@:/opt/dms
