@@ -2,14 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source .venv/bin/activate
-unset SQLITE_PATH
+unset SQLITE_PATH DJANGO_SETTINGS_MODULE
 python -m pip check
+python tools/dev_data.py check
 python manage.py check
 python manage.py makemigrations --check --dry-run
-python manage.py migrate --check
 python manage.py test
 python .agents/skills/deploy-dms/scripts/test_sqlite_snapshot.py
 python tools/test_integrate.py
-for script in tools/{backup,check,dev,task} ops/{deploy,install-nginx,manage,verify-webapp}; do
+python tools/test_dev_data.py
+for script in tools/{backup,check,dev} ops/{deploy,install-nginx,manage,verify-webapp}; do
     bash -n "$script"
 done

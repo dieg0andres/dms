@@ -155,19 +155,51 @@ Run `./tools/check` before handoff and on the merged commit.
 
 ## Parallel development and local integration
 
-Use one worktree per task. From the main Mac checkout run `./tools/task`
-to see active folders, then `./tools/task greeting` for a new task. In
-`.worktrees/greeting` activate `.venv`, unset `SQLITE_PATH` and use a free
-preview port such as `./tools/dev 8011`. Each task gets a separate migrated
-SQLite database. Follow [AGENTS.md](AGENTS.md) to hand off work.
+Keep reusable fictional providers, insurers, cases and templates in the
+[main development preview](http://127.0.0.1:8010/) started with `./tools/dev`
+from Mac master. The main database and documents persist across restarts
+and task cleanup. They are private to this checkout. Git cannot recover
+them. Keep [paired backups](#database-and-document-backups) of work you value.
+
+| From the main checkout | Result |
+| --- | --- |
+| `./tools/task` | List current worktrees. |
+| `./tools/task greeting` | Create a branch from committed master with a verified copy of the current development database and documents. |
+| `./tools/task --empty setup-test` | Create a migrated task without any copied records or documents, for fresh-install testing. |
+
+Every task has a fresh local secret, a private SQLite file and its own
+`case-documents/` directory, including any copied uploads, templates and
+letters. Avoid edits while copying. If a copy fails, check the source and
+retry. A reservation may temporarily block creation. Check
+`./tools/integrate status` and let the owner finish.
+
+In `.worktrees/greeting` activate `.venv`, unset `SQLITE_PATH` and run
+`./tools/dev 8011` on a free port. The preview checks its local database,
+document references and migration status before starting. Use this preview
+for experiments. The task sees a snapshot from creation time. Neither later edits nor Git
+merges synchronize records or files. For example, merging a new payments
+table preserves master's cases and leaves test payments in the task.
+Save any wanted task-only records or files separately before cleanup.
+Follow [AGENTS.md](AGENTS.md) to hand off work.
 
 Use [integrate-dms](.agents/skills/integrate-dms/SKILL.md) to review and merge
 one selected task on the Mac. `./tools/integrate status` shows reservations.
 The integrator reconciles newer master commits and competing migrations in
 the task first. From main, `./tools/integrate start greeting` reserves the
 reviewed pair of commits and prints a token. With that token,
-`./tools/integrate merge "$token"` checks the task, fetches GitHub, advances
-master by fast-forward and checks the result. Retire only completed work.
+`./tools/integrate merge "$token"` checks the task, fetches GitHub, checks
+master's current database and advances master by fast-forward.
+
+Keep writes to master paused while applying migrations. For pending
+migrations the integrator saves a verified `prechange-*` database and
+document backup, rehearses on a temporary copy of that backup, then runs
+the migrations on master's own database. Allow disk space for both copies.
+It checks existing DMS record IDs, database integrity, foreign keys and
+file references. Review intentional data conversions separately. With no
+pending migrations, no migration backup is needed. The final checks run
+on the merged commit. On failure retain the backup and worktree and follow
+the [recovery instructions](.agents/skills/integrate-dms/SKILL.md#3-reserve-and-merge).
+Retire only completed work.
 Run `./tools/integrate finish "$token"` when done or safely stopped.
 No integration command publishes or deploys.
 

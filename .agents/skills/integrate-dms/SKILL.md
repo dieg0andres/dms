@@ -10,6 +10,12 @@ the main checkout on `master`. A status or review request ends with findings.
 A local integration grants no permission to publish, deploy, restart or change
 production data. Use [deploy-dms](../deploy-dms/SKILL.md) for those releases.
 
+Treat the Mac master's `db.sqlite3` and `case-documents/` as one persistent
+set of synthetic development data. New tasks normally start from a verified
+copy of both. `./tools/task --empty short-name` is for fresh-install work.
+The copies diverge immediately. Only code and migration files go through
+Git. Never replace master with a task's database or documents.
+
 ## 1. Review the handoff
 
 In the main Mac checkout activate `.venv`, unset `SQLITE_PATH`, and use the
@@ -45,9 +51,12 @@ For integration verify the `github` remote is `dieg0andres/dms`. Fetch
 master...github/master`. Local-only commits can stay. Report divergence
 before resolving it. If only behind, review incoming commits and
 use `./tools/integrate start-release` to reserve an authorized update.
-Reconfirm both heads, then `git merge --ff-only --no-overwrite-ignore "$remote_sha"`
-for the reviewed remote SHA. Verify it with `./tools/check`, finish the reservation
-and restart the review. Never merge a remote branch blindly.
+Review its database impact as below. With writes paused, require
+`python tools/dev_data.py check` to pass on the current master. Reconfirm
+both heads, then `git merge --ff-only --no-overwrite-ignore "$remote_sha"`
+for the reviewed remote SHA. Recheck HEAD, run `python tools/dev_data.py migrate`
+for the protected local migration step below and verify with `./tools/check`.
+Finish the reservation and restart the review. Never merge a remote branch blindly.
 
 - If the tip is already in master, report that and skip the merge. Do not
   infer the worktree is abandoned.
@@ -77,7 +86,12 @@ Never blindly run `makemigrations --merge`, fake migration history or rewrite
 a migration already in use. Commit any fixes and repeat both checks until
 the graph is consistent. Review and apply intended changes only to the
 task's own disposable database. Test the combined result with `./tools/check`.
-Report the database impact separately from production approval.
+An up-to-date task can report an empty plan while master still needs the
+new migrations. Review all incoming operations, including data conversions.
+Test both populated and empty databases. Migrations must be safe to run
+on separate copies without external effects. Resolve any risk of losing
+records, fields or files before advancing master. Report local database
+impact separately from production approval.
 
 ## 3. Reserve and merge
 
@@ -91,24 +105,39 @@ Return to the main checkout and recheck both hashes. Use the
 Compare the printed master and task hashes with the reviewed pair. Keep the
 printed token for this operation as `token`. If the reservation is busy, leave
 it alone. If the hashes changed, finish your reservation and review again.
-Only for the intended local integration run
+Pause edits to master's data while migrating. Allow space for a backup
+and a temporary rehearsal copy. Only for the intended local integration run
 
 ```sh
 ./tools/integrate merge "$token"
 ```
 
-The helper refuses stale or dirty checkouts, requires a fast-forward,
-runs the task checks, refreshes GitHub and rechecks both heads. It advances
-only to the reserved commit, then runs `./tools/check` on main. Require a
-clean `master` at that exact SHA with passing checks. Record the verified SHA.
+The helper refuses stale or dirty checkouts, checks the task, refreshes
+GitHub and checks the current master for invalid data or pending migrations.
+It rechecks both heads, fast-forwards to the reviewed commit, confirms the
+SHA and runs the [local migration helper](../../../tools/dev_data.py).
+
+- With no pending operations it skips the backup and migration.
+- With pending operations it prints the plan and retains a verified
+  `prechange-*` backup of both parts. It rehearses on a temporary copy,
+  then applies the migrations to master's existing database. It checks
+  migration status, existing DMS record IDs, SQLite integrity, foreign
+  keys and document references on both runs. Check expected field values
+  and file behavior separately, especially after a data migration.
+- Require `./tools/check` to pass on clean master at the reserved SHA.
+  Record that hash, applied migrations and any retained backup path.
 
 If a check fails, inspect HEAD first. Before a fast-forward, leave master
-alone. After a fast-forward, do **not** merge again. New migrations can
-make the main checkout's `migrate --check` fail. Verify the effective path
-is the main Mac checkout's own SQLite file, review `migrate --plan`, protect
-any needed local data and apply only intended local migrations. Rerun
-`./tools/check` on the unchanged SHA. For code corrections use an isolated
-task. Never publish, clean up or claim success after a failed check.
+alone. After a fast-forward, do **not** merge again. A failed rehearsal
+leaves the database unmigrated. A failed live migration can leave partial
+changes. Preserve the backup, worktree and live pair. Keep writes paused,
+verify local paths, review `python manage.py migrate --plan` and inspect
+what actually ran. Never restore, reset, fake history or retry blindly.
+For a reviewed recovery with pending operations, use
+`python tools/dev_data.py migrate` under the reservation. Verify the
+result against the original backup and rerun `./tools/check` on that SHA.
+For code corrections use an isolated task. Never publish, clean up or
+claim success after a failed check.
 
 ## 4. Retire only completed work and release the reservation
 
@@ -116,8 +145,10 @@ After verifying the merge, clean up the selected task only if finished and
 handed off. Reconfirm branch, exact tip, ancestry, no active preview or owner,
 and clean tracked and untracked state. Inspect ignored paths with
 `git -C "$folder" status --short --ignored`. Git can remove ignored files.
-Preserve needed fixtures, media and local databases first. Leave uncertain
-or active worktrees for review. Never sweep every merged branch.
+Confirm the task copy and its experiments are disposable. Preserve wanted
+fixtures, files and paired backups outside the retiring worktree first.
+Any requested import into master is separate work. Leave uncertain or
+active worktrees for review. Never sweep every merged branch.
 
 ```sh
 git worktree remove "$folder" && git branch -d "codex/$task"

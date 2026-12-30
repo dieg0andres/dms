@@ -1,41 +1,82 @@
-#!/bin/bash
-# Run from the main checkout. With no task name, list the working folders.
-set -eu
-cd "$(dirname "$0")/.."
-if [ "$#" -eq 0 ]; then
-    exec git worktree list
-fi
-if [ "$#" -ne 1 ] || ! [[ "$1" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
-    echo "Usage: ./tools/task [short-task-name]" >&2
-    exit 2
-fi
-if [ ! -d .git ] || [ "$(git branch --show-current)" != master ]; then
-    echo "Start new tasks from the main Mac checkout on master." >&2
-    exit 1
-fi
-if [ ! -f .venv/bin/activate ] || [ ! -x .venv/bin/python ]; then
-    echo "The main checkout needs its Python environment in .venv." >&2
-    exit 1
-fi
+#!/usr/bin/env python3
+"""Create a private task from committed local master and its development data."""
 
-branch="codex/$1"
-folder=".worktrees/$1"
-if [ -e "$folder" ] || [ -L "$folder" ] || git show-ref --verify --quiet "refs/heads/$branch"; then
-    echo "$branch or $folder already exists. Run ./tools/task to see current work." >&2
-    exit 1
-fi
-git worktree add --no-track -b "$branch" "$folder" master
-ln -s "$PWD/.venv" "$folder/.venv"
+import argparse
+import fcntl
+import os
+import re
+import secrets
+import subprocess
+import tempfile
+from pathlib import Path
 
-# Give Django its required settings without copying the main .env or database.
-cd "$folder"
-unset SQLITE_PATH
-umask 077
-set -C
-: > db.sqlite3
-cat > .env <<EOF
-DJANGO_DEBUG=True
-DJANGO_SECRET_KEY=$(.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))')
-EOF
-.venv/bin/python manage.py migrate --noinput
-printf 'Ready on %s\n  cd %s\n  source .venv/bin/activate\n' "$branch" "$folder"
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def create(name, empty):
+    folder = Path(".worktrees") / name
+    branch = f"codex/{name}"
+    if folder.parent.is_symlink() or folder.exists() or folder.is_symlink() or git("branch", "--list", branch):
+        raise SystemExit(f"Check {branch} and {folder}. Run ./tools/task to see current work.")
+
+    # Don't let an integration advance master between the snapshot and checkout.
+    with open(".git/dms-integration", "a+") as lock, tempfile.TemporaryDirectory(
+        prefix=".dms-backup-", dir="."
+    ) as work:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit("Integration in progress. Retry after it finishes.")
+        lock.seek(0)
+        if lock.read():
+            raise SystemExit("Master is reserved. Check ./tools/integrate status and retry later.")
+
+        staging = Path(work).resolve() / "pending"
+        if not empty:
+            print("Copying development data and documents from local master.", flush=True)
+            subprocess.run([".venv/bin/python", "tools/dev_data.py", "copy", staging], check=True)
+
+        git("worktree", "add", "--no-track", "-b", branch, str(folder), "master")
+        (folder / ".venv").symlink_to(Path.cwd() / ".venv")
+        with (folder / ".env").open("x") as settings:
+            settings.write(f"DJANGO_DEBUG=True\nDJANGO_SECRET_KEY={secrets.token_hex(32)}\n")
+        if empty:
+            (folder / "db.sqlite3").touch(exist_ok=False)
+            (folder / "case-documents").mkdir()
+        else:
+            for item in ("db.sqlite3", "case-documents"):
+                target = folder / item
+                if target.exists() or target.is_symlink():
+                    raise SystemExit(f"Refusing to overwrite {target}.")
+                (staging / item).rename(target)
+
+    subprocess.run([".venv/bin/python", "tools/dev_data.py", "init-task"], cwd=folder, check=True)
+    print(f"Ready on {branch}\n  cd {folder}\n  source .venv/bin/activate\n  unset SQLITE_PATH")
+
+
+def main():
+    os.chdir(Path(__file__).resolve().parents[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--empty", action="store_true", help="Start with no development records or files.")
+    parser.add_argument("name", nargs="?", help="Short task name. Omit to list worktrees.")
+    args = parser.parse_args()
+    if args.name is None and not args.empty:
+        os.execlp("git", "git", "worktree", "list")
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", args.name or ""):
+        parser.error("Supply a short task name using lowercase letters, digits and single hyphens.")
+    if not Path(".git").is_dir() or git("branch", "--show-current") != "master":
+        raise SystemExit("Start new tasks from the main Mac checkout on master.")
+    if not Path(".venv/bin/activate").is_file() or not os.access(".venv/bin/python", os.X_OK):
+        raise SystemExit("The main checkout needs its Python environment in .venv.")
+    os.environ.pop("SQLITE_PATH", None)
+    os.umask(0o077)
+    create(args.name, args.empty)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.returncode)

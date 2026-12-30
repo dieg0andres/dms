@@ -26,9 +26,19 @@ class IntegrationTests(unittest.TestCase):
         self.git("init", "-b", "master")
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.invalid")
-        (self.repo / ".gitignore").write_text(".worktrees/\n.local\n.main-check-fails\n")
+        (self.repo / ".gitignore").write_text(".worktrees/\n.local\n.main-check-fails\n.venv/\n")
         check = self.repo / "tools" / "check"
         check.parent.mkdir()
+        python = self.repo / ".venv" / "bin" / "python"
+        python.parent.mkdir(parents=True)
+        python.symlink_to(sys.executable)
+        check.with_name("dev_data.py").write_text("""import os, sys
+assert "SQLITE_PATH" not in os.environ
+with open(os.environ["TEST_LOG"], "a") as log:
+    print(sys.argv[1], file=log)
+if os.environ.get("FAIL_DATA") == sys.argv[1]:
+    sys.exit(1)
+""")
         check.write_text("""#!/bin/sh
 set -eu
 test -z "${SQLITE_PATH:-}"
@@ -69,7 +79,7 @@ test ! -f .main-check-fails
     def test_verified_fast_forward_does_not_publish_or_remove_task(self):
         token = self.reserve("start", "sample")
         self.tool("merge", token)
-        self.assertEqual(self.log.read_text().splitlines(), [str(self.task), str(self.repo)])
+        self.assertEqual(self.log.read_text().splitlines(), [str(self.task), "check", "migrate", str(self.repo)])
         self.assertEqual(self.git("rev-parse", "HEAD"), self.tip)
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.remote), self.base)
         self.assertTrue(self.task.is_dir())
@@ -126,15 +136,31 @@ test ! -f .main-check-fails
         self.git("commit", "-m", "track ignored path", cwd=self.task)
         token = self.reserve("start", "sample")
         self.tool("merge", token, success=False)
-        self.assertEqual(self.log.read_text().splitlines(), [str(self.task)])
+        self.assertEqual(self.log.read_text().splitlines(), [str(self.task), "check"])
         self.assertEqual((self.repo / ".local").read_text(), "keep")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
+
+    def test_existing_data_problem_blocks_fast_forward(self):
+        self.env["FAIL_DATA"] = "check"
+        token = self.reserve("start", "sample")
+        self.tool("merge", token, success=False)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.base)
+        self.assertEqual(self.log.read_text().splitlines(), [str(self.task), "check"])
+
+    def test_failed_migration_stops_after_fast_forward_with_reservation(self):
+        self.env["FAIL_DATA"] = "migrate"
+        token = self.reserve("start", "sample")
+        self.tool("merge", token, success=False)
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.tip)
+        self.assertEqual(self.log.read_text().splitlines(), [str(self.task), "check", "migrate"])
+        self.tool("start-release", success=False)
+        self.tool("finish", token)
 
     def test_failed_main_check_preserves_task_and_reservation(self):
         (self.repo / ".main-check-fails").touch()
         token = self.reserve("start", "sample")
         self.tool("merge", token, success=False)
-        self.assertEqual(self.log.read_text().splitlines(), [str(self.task), str(self.repo)])
+        self.assertEqual(self.log.read_text().splitlines(), [str(self.task), "check", "migrate", str(self.repo)])
         self.assertEqual(self.git("rev-parse", "HEAD"), self.tip)
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.task), self.tip)
         self.tool("merge", token, success=False)

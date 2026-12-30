@@ -1,5 +1,6 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-unset SQLITE_PATH
+unset SQLITE_PATH DJANGO_SETTINGS_MODULE
+.venv/bin/python tools/dev_data.py check
 exec .venv/bin/python manage.py runserver "127.0.0.1:${1:-8010}"

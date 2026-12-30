@@ -121,20 +121,24 @@ def copy_database(source, pending):
             live.backup(copy, pages=256, progress=check_time)
 
 
+def copy_pair(source, staging):
+    """Create and verify a private database and document pair in a new directory."""
+    staging.mkdir(mode=0o700)
+    # DMS saves the case row before writing any uploads. Reserve the writer
+    # slot on a separate connection so both copies see one stable set.
+    # mode=rw never creates a missing database. Closing releases the lock.
+    with closing(sqlite3.connect(source.as_uri() + "?mode=rw", uri=True, timeout=3)) as guard:
+        guard.execute("BEGIN IMMEDIATE")
+        copy_database(source, staging / "db.sqlite3")
+        copy_documents(source.parent / DOCUMENTS, staging / DOCUMENTS)
+    verify(staging / "db.sqlite3", standalone=True)
+
+
 def snapshot(source):
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     with tempfile.TemporaryDirectory(prefix=".dms-backup-", dir=source.parent) as work:
         staging = Path(work) / "pending"
-        staging.mkdir(mode=0o700)
-        # DMS saves the case row before writing any uploads. Reserve the writer
-        # slot on a separate connection so both copies see one stable set.
-        # mode=rw never creates a missing database. Closing releases the lock.
-        with closing(sqlite3.connect(source.as_uri() + "?mode=rw", uri=True, timeout=3)) as guard:
-            guard.execute("BEGIN IMMEDIATE")
-            copy_database(source, staging / "db.sqlite3")
-            copy_documents(source.parent / DOCUMENTS, staging / DOCUMENTS)
-
-        verify(staging / "db.sqlite3", standalone=True)
+        copy_pair(source, staging)
         # The final directory only becomes visible once both parts pass.
         suffix = Path(work).name.removeprefix(".dms-backup-")
         directory = source.parent / f"prechange-{stamp}-{suffix}"
