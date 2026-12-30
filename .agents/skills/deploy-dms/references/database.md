@@ -7,6 +7,16 @@ and restart when Django sees no pending migrations. It cannot detect one-time
 data work. This staging procedure requires a side-effect-free install and
 Django startup.
 
+## Track backups for one deployment
+
+In the verified VPS Bash session, initialize `dms_snapshots=()` once per
+attempt before any backup. Use the [backup command](#back-up-immediately-before-the-first-write)
+for every snapshot. Take any extra online copy from the verified original
+checkout before pausing DMS. Take the final one from the staged checkout.
+Keep the same shell through final verification. A retry starts with an
+empty array, even for the same SHA. Never recover paths by searching the
+server, guessing names or copying records from a previous run.
+
 ## Stage the approved code without starting it
 
 Record the original SHA, affected writers and which services were running.
@@ -46,12 +56,19 @@ on the VPS, fake history or infer that an empty plan covers a backfill.
 
 Confirm the release SHA, writer state, available space and approved plan.
 Use the [snapshot helper](../scripts/sqlite_snapshot.py) through the service
-environment, from the staged checkout.
+environment, from the staged checkout. An earlier online copy never replaces
+this final backup. Capture each verified path and file identity in memory.
 
-```sh
-./ops/manage shell -v 0 -c '
+```bash
+record=$(./ops/manage shell -v 0 -c '
 from runpy import run_path
-run_path(".agents/skills/deploy-dms/scripts/sqlite_snapshot.py")["backup"]()'
+helper = run_path(".agents/skills/deploy-dms/scripts/sqlite_snapshot.py")
+path = helper["snapshot"](helper["production_database"]())
+info = path.stat()
+print(path, f"{info.st_dev}:{info.st_ino}:{info.st_ctime_ns}")') &&
+  test -n "$record" &&
+  dms_snapshots+=("$record") &&
+  printf 'Verified DMS snapshot %s\n' "$record"
 ```
 
 Require exit zero and record the printed verified path. The helper reads the
@@ -88,3 +105,27 @@ Never automatically reverse a migration or overwrite the database. For
 separately approved recovery, verify a private isolated copy and matching
 code first, account for newer writes and preserve the current database with
 its WAL and sidecars before restoring.
+
+## Clean up after verification
+
+Run this automatically only at [step 5](../SKILL.md#5-finish-the-verified-release)
+for a fully verified development deployment that applied migrations.
+The development phase is independent of Django's `DEBUG` setting, which
+must stay false on the VPS. Require `DEVELOPMENT_CLEANUP = True` and the
+complete, original array from this attempt. If the session or any record
+was lost, retain the copies and report why.
+
+From the same verified checkout, run the
+[cleanup script](../scripts/cleanup_verified.sh). It rechecks the tested
+SHA, migrations and site, then passes only the recorded snapshots to the
+service account. Never pass a wildcard or a list from an earlier release.
+
+```bash
+bash .agents/skills/deploy-dms/scripts/cleanup_verified.sh "${sha:?}" "${dms_snapshots[@]}"
+```
+
+Require exit zero, one removal per recorded path and a successful live
+database check. On any error, stop and check which paths remain. Report
+incomplete cleanup separately from deployment health. Leave remaining
+copies alone. Never repeat a migration, restart, or broaden deletion to
+fix cleanup.

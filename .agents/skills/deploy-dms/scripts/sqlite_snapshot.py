@@ -1,8 +1,10 @@
-"""Run through ops/manage on the verified DMS checkout. Never applies changes."""
+"""Manage private release snapshots through ops/manage. Never write to the live database."""
 
 import os
 import pwd
+import re
 import sqlite3
+import stat
 import tempfile
 import time
 from contextlib import closing
@@ -10,6 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 DATABASE = Path("/var/lib/dms/db.sqlite3")
+# DMS currently uses test data on the VPS. Disable before accepting real data.
+DEVELOPMENT_CLEANUP = True
 
 
 def production_database():
@@ -68,3 +72,54 @@ def backup():
 def check_live():
     verify(production_database())
     print("DMS integrity and foreign keys verified")
+
+
+def _checked_snapshot(source, record):
+    """Match the exact path and file identity captured at backup time."""
+    name, identity = record.rstrip("\n").split()
+    path = Path(name)
+    folder = path.parent
+    if (
+        folder.parent != source.parent
+        or not re.fullmatch(r"prechange-[0-9]{8}T[0-9]{6}Z-[a-z0-9_]{8}", folder.name)
+        or path.name != "db.sqlite3"
+        or path.resolve(strict=True) != path
+    ):
+        raise ValueError("Unexpected DMS snapshot path")
+    directory = folder.stat()
+    info = path.stat()
+    if (
+        identity != f"{info.st_dev}:{info.st_ino}:{info.st_ctime_ns}"
+        or not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or path.samefile(source)
+        or info.st_uid != os.geteuid()
+        or directory.st_uid != os.geteuid()
+        or stat.S_IMODE(info.st_mode) != 0o600
+        or stat.S_IMODE(directory.st_mode) != 0o700
+        or list(folder.iterdir()) != [path]
+    ):
+        raise ValueError(f"Snapshot or directory changed. Keeping {path}")
+    return path
+
+
+def cleanup_verified_release(records):
+    """Only the deploy skill calls this after all release checks have passed."""
+    if not DEVELOPMENT_CLEANUP:
+        raise RuntimeError("Development snapshot cleanup is disabled")
+    source = production_database()
+    verify(source)
+    # Validate the complete batch before removing the first backup.
+    records = list(records)
+    paths = [_checked_snapshot(source, record) for record in records]
+    if not paths or len(set(paths)) != len(paths):
+        raise ValueError("Missing or duplicate release snapshot records")
+    for path in paths:
+        verify(path, standalone=True)
+    # Integrity scans can take time. Recheck identity just before each unlink.
+    for record in records:
+        path = _checked_snapshot(source, record)
+        path.unlink()
+        path.parent.rmdir()
+        print(f"Removed verified release snapshot {path}", flush=True)
+    check_live()

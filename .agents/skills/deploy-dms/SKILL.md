@@ -80,7 +80,8 @@ files. Determine the impact yourself. Never ask the user to classify it.
   backup or migration command that applies changes.
 - **Migration or one-time data work.** Before publishing for deployment,
   explain the operations, affected data, risks, downtime, writers to pause,
-  verification and recovery. Obtain explicit approval for that scope.
+  verification, recovery and whether step 5 will remove the backups.
+  Obtain explicit approval for the database work.
   Honor approval already given for the same release and work.
 - **Unclear or unexpected results.** Investigate before publishing or
   deploying. Stop if unresolved, including unrelated pending migrations.
@@ -134,15 +135,34 @@ process before any write. Never infer a pending migration from exit status alone
 Require a clean VPS `master` at the tested SHA. Confirm the
 [service, page and asset checks](references/hostinger.md#verify-the-result),
 plus changed behavior and permissions with read-only requests. Resume any
-other paused writers only as agreed. Report Mac, GitHub and VPS hashes,
-database decision, backup path and applied work if any, dependencies,
-static collection, restart, checks and remaining work. Release your reservation
-with `./tools/integrate finish "$token"` on the Mac once verification is complete.
+other paused writers only as agreed. Finish any client-side checks before
+closing the VPS session. A successful `ops/deploy` alone is insufficient.
+
+## 5. Finish the verified release
+
+DMS is currently in development with test data on Hostinger. After **all**
+database and deployment checks pass, automatically
+[remove this run's pre-migration backups](references/database.md#clean-up-after-verification)
+before releasing the reservation. Include any verified pre-staging copy
+from this migration run. Honor requests to keep backups and any required
+tool confirmations.
+
+Keep backups if the release failed, was interrupted, or verification is
+uncertain. Skip cleanup for releases without migrations, including data-only
+work. Before real data enters DMS, disable `DEVELOPMENT_CLEANUP` in the
+[snapshot helper](scripts/sqlite_snapshot.py). If real data is present or
+the project phase is unclear, retain backups even if the switch is still on.
+
+Report Mac, GitHub and VPS hashes, database work, each backup path and
+whether it was removed or retained, dependencies, static collection,
+restart, checks and remaining work. Finish your reservation on the Mac
+with `./tools/integrate finish "$token"`.
 
 ## If interrupted or unsuccessful
 
-Stop and inspect actual state before any retry. Maintain the reservation
-while release work is in flight. At a safe stop finish your own reservation.
+Stop and preserve remaining snapshots. Inspect actual state before any retry.
+Maintain the reservation while release work is in flight. At a safe stop
+finish your own reservation.
 For an interrupted session follow [coordination recovery](../integrate-dms/SKILL.md#interrupted-coordination).
 Reconnect through the same verified route. Compare HEAD, dependencies,
 migration history, data work, static files, service PIDs and page results.
