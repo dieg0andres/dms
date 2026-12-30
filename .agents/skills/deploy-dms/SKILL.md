@@ -37,11 +37,10 @@ git rev-list --left-right --count master...github/master
 git log --oneline github/master..master
 ```
 
-Review **all** outgoing commits for scope. If only behind, fast-forward
-for an authorized integration and reassess. If both sides have commits,
-report the divergence. For a requested merge check the selected worktree,
-diff and `git merge-tree --write-tree master codex/TASK` first. Resolve
-conflicts with the user on the Mac. Leave other tasks alone.
+Review **all** outgoing commits for scope. Report divergence. For an
+authorized local merge or fast-forward use [integrate-dms](../integrate-dms/SKILL.md)
+first and restart this review against the verified result. Leave other
+tasks alone.
 
 Activate `.venv`, unset `SQLITE_PATH` and run [./tools/check](../../../tools/check)
 on the clean integrated commit. Reuse a passing result for the exact same
@@ -89,17 +88,29 @@ files. Determine the impact yourself. Never ask the user to classify it.
 
 ## 3. Publish the tested commit
 
-Reconfirm the clean Mac branch, remote, exact approved range and passing SHA.
-Run `git push github master` only for requested publication of unpublished
-commits. In every case verify GitHub's full SHA independently.
+Run `./tools/integrate start-release` in the main checkout. If another
+agent holds the reservation, wait for its owner. Keep the returned token
+as `token` through verification. Reconfirm the clean branch, remote,
+approved range and that the reserved master SHA equals the tested `sha`.
+Stop and reassess on drift. Only for requested publication of unpublished
+commits, use the full tested SHA as the source so a concurrent commit
+cannot slip into the push.
+
+```sh
+test "$(git rev-parse HEAD)" = "${sha:?missing tested SHA}" &&
+  git push github "${sha:?}:refs/heads/master"
+```
+
+Verify GitHub's SHA independently.
 
 ```sh
 git ls-remote github refs/heads/master
 ```
 
-Require the remote hash to equal `sha`. For a GitHub-only request, report
-the result and stop. For a deployment recheck the VPS identity, branch,
-remote, clean tree, starting hash and live services. Stop if anything drifted.
+Require the remote hash to equal `sha`. For a GitHub-only request, finish
+the reservation, report the result and stop. For a deployment recheck the
+VPS identity, branch, remote, clean tree, starting hash and live services.
+Stop if anything drifted.
 Set `sha` in the VPS shell to the exact tested full hash.
 
 ## 4. Deploy once and verify
@@ -125,13 +136,17 @@ Require a clean VPS `master` at the tested SHA. Confirm the
 plus changed behavior and permissions with read-only requests. Resume any
 other paused writers only as agreed. Report Mac, GitHub and VPS hashes,
 database decision, backup path and applied work if any, dependencies,
-static collection, restart, checks and remaining work.
+static collection, restart, checks and remaining work. Release your reservation
+with `./tools/integrate finish "$token"` on the Mac once verification is complete.
 
 ## If interrupted or unsuccessful
 
-Stop and inspect actual state before any retry. Reconnect through the same
-verified route. Compare HEAD, dependencies, migration history, data work,
-static files, service PIDs and page results. Report partial changes and
+Stop and inspect actual state before any retry. Maintain the reservation
+while release work is in flight. At a safe stop finish your own reservation.
+For an interrupted session follow [coordination recovery](../integrate-dms/SKILL.md#interrupted-coordination).
+Reconnect through the same verified route. Compare HEAD, dependencies,
+migration history, data work, static files, service PIDs and page results.
+Report partial changes and
 paused writers. A running old process can coexist with updated files.
 Never repeat a data operation blindly. For code recovery propose a tested
 forward fix or revert commit through the same workflow. Database recovery

@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Coordinate local DMS integrations and releases from the main Mac checkout."""
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+ROOT = Path.cwd()
+STATE = ROOT / ".git" / "dms-integration"
+
+
+def stop(reason):
+    raise SystemExit(reason)
+
+
+def git(*args, cwd=ROOT):
+    return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+
+def run(*cmd, cwd=ROOT):
+    subprocess.run(cmd, cwd=cwd, check=True)
+
+
+def clean_head(folder, branch):
+    if folder.resolve() != folder or not (folder / ".git").exists():
+        stop(f"Missing or redirected worktree at {folder}")
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir", cwd=folder)
+    if Path(common).resolve() != ROOT / ".git" or git("branch", "--show-current", cwd=folder) != branch:
+        stop(f"Expected the DMS {branch} checkout at {folder}")
+    if git("status", "--porcelain", "--untracked-files=all", cwd=folder):
+        stop(f"Uncommitted changes on {branch}. Preserve them and stop.")
+    metadata = Path(git("rev-parse", "--absolute-git-dir", cwd=folder))
+    for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-apply", "rebase-merge"):
+        if (metadata / marker).exists():
+            stop(f"Git operation in progress on {branch}")
+    return git("rev-parse", "HEAD", cwd=folder)
+
+
+def heads(task):
+    base = clean_head(ROOT, "master")
+    if task is None:
+        return base, None
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", task):
+        stop("Use the short name created by ./tools/task")
+    tip = clean_head(ROOT / ".worktrees" / task, f"codex/{task}")
+    return base, tip
+
+
+def require_unchanged(state):
+    if heads(state["task"]) != (state["base"], state["tip"]):
+        stop("A reviewed commit moved. Reassess the new range before integrating.")
+
+
+def merge(state):
+    task, base, tip = state["task"], state["base"], state["tip"]
+    if task is None:
+        stop("A release reservation cannot merge a task.")
+    require_unchanged(state)
+    if base == tip:
+        stop("No new commits to merge.")
+    run("git", "merge-tree", "--write-tree", base, tip)
+    if git("merge-base", base, tip) != base:
+        stop("The task must include current master. Reconcile in the task worktree first.")
+
+    # Check the combined code and migration graph before moving master.
+    run("./tools/check", cwd=ROOT / ".worktrees" / task)
+    run("git", "fetch", "github", "master")
+    remote = git("rev-parse", "refs/remotes/github/master")
+    if git("rev-parse", "FETCH_HEAD") != remote or git("merge-base", base, remote) != remote:
+        stop("github/master is ahead, divergent or inconsistent. Reassess before merging.")
+    require_unchanged(state)
+    run("git", "merge", "--ff-only", "--no-overwrite-ignore", tip)
+    print(f"Local master advanced to {tip}. Checking the main checkout.", flush=True)
+    run("./tools/check")
+    if clean_head(ROOT, "master") != tip:
+        stop("Local master moved during checks. Do not clean up or release.")
+    print(f"Verified local master {tip}")
+
+
+def describe(state):
+    if not state:
+        return "No integration or release reserved."
+    label = f"codex/{state['task']} at {state['tip']}" if state["task"] else "release"
+    return f"Reserved for {label} from master {state['base']} since {state['since']}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status")
+    start = commands.add_parser("start")
+    start.add_argument("task", help="short name from ./tools/task")
+    commands.add_parser("start-release")
+    for name in ("merge", "finish"):
+        commands.add_parser(name).add_argument("token")
+    args = parser.parse_args()
+    if not (ROOT / ".git").is_dir() or Path(git("rev-parse", "--show-toplevel")) != ROOT:
+        stop("Run from the main DMS checkout.")
+    read_only = args.command == "status"
+    if read_only and not STATE.exists():
+        print(describe(None))
+        return
+    os.environ.pop("SQLITE_PATH", None)
+    # Keep the same inode for flock. The reservation survives separate Codex
+    # commands and the OS lock protects each transition, including the merge.
+    with STATE.open("r" if read_only else "a+") as handle:
+        try:
+            lock = fcntl.LOCK_SH if read_only else fcntl.LOCK_EX
+            fcntl.flock(handle, lock | fcntl.LOCK_NB)
+        except BlockingIOError:
+            stop("Another integration command is running.")
+        handle.seek(0)
+        raw = handle.read()
+        state = json.loads(raw) if raw else None
+        if read_only:
+            print(describe(state))
+        elif args.command in ("start", "start-release"):
+            if state:
+                stop(describe(state))
+            task = getattr(args, "task", None)
+            base, tip = heads(task)
+            state = dict(task=task, base=base, tip=tip, token=secrets.token_hex(12),
+                         since=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            json.dump(state, handle)
+            print(describe(state))
+            print("Reservation token:", state["token"])
+        elif not state or state["token"] != args.token:
+            stop("No matching reservation. Check ./tools/integrate status.")
+        elif args.command == "finish":
+            handle.truncate(0)
+            print("Reservation released.")
+        else:
+            merge(state)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)

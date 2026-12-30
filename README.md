@@ -60,8 +60,25 @@ python manage.py migrate
 
 Templates live in `main/templates/main/` and `templates/admin/`. Both use
 styles from `main/static/main/`.
-Run `./tools/check` before release. For parallel work, `./tools/task greeting`
-creates a worktree with its own database. Run `./tools/dev 8011` there.
+Run `./tools/check` before handoff and on the merged commit.
+
+## Parallel development and local integration
+
+Use one worktree per task. From the main Mac checkout run `./tools/task`
+to see active folders, then `./tools/task greeting` for a new task. In
+`.worktrees/greeting` activate `.venv`, unset `SQLITE_PATH` and use a free
+preview port such as `./tools/dev 8011`. Each task gets a separate migrated
+SQLite database. Follow [AGENTS.md](AGENTS.md) to hand off work.
+
+Use [integrate-dms](.agents/skills/integrate-dms/SKILL.md) to review and merge
+one selected task on the Mac. `./tools/integrate status` shows reservations.
+The integrator reconciles newer master commits and competing migrations in
+the task first. From main, `./tools/integrate start greeting` reserves the
+reviewed pair of commits and prints a token. With that token,
+`./tools/integrate merge "$token"` checks the task, fetches GitHub, advances
+master by fast-forward and checks the result. Retire only completed work.
+Run `./tools/integrate finish "$token"` when done or safely stopped.
+No integration command publishes or deploys.
 
 ## Release
 
@@ -71,13 +88,12 @@ commit with its migration history before publishing. Migrations and one-time
 data changes need separate approval. For a GitHub-only push, stop after
 verifying the remote hash.
 
-From the clean Mac checkout on `master`, verify the remote `github` and run
-
-```sh
-./tools/check && git rev-parse HEAD && git push github master && git ls-remote github refs/heads/master
-```
-
-Require both hashes to match. For approved database work, first follow the
+Reserve the release with `./tools/integrate start-release` from main and
+compare its commit with the tested, approved full SHA. For authorized
+publication use the [pinned push](.agents/skills/deploy-dms/SKILL.md#3-publish-the-tested-commit).
+Verify `git ls-remote github refs/heads/master` returns the same hash.
+Keep the reservation through verification, then finish it as above.
+For approved database work, first follow the
 [staging, backup and migration procedure](.agents/skills/deploy-dms/references/database.md).
 From the configured server checkout, run `./ops/deploy FULL_COMMIT_SHA`
 with the tested hash. This fetches and fast-forwards to that exact commit,
