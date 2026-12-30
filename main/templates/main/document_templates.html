@@ -18,7 +18,7 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 12h8M8 16h6"/></svg>
                     <div>
                         <strong>{{ active.filename }}</strong>
-                        <div class="hint">{{ active.size|filesizeformat }} · {{ fields|length }} fields · Active since {{ active.activated_at|timezone:"America/New_York"|date:"M j, Y" }}</div>
+                        <div class="hint">{{ active.size|filesizeformat }} · Active since {{ active.activated_at|timezone:"America/New_York"|date:"M j, Y" }}</div>
                     </div>
                 </div>
                 <div class="demand-actions">
@@ -43,10 +43,11 @@
                 <button class="button secondary" type="submit">Upload draft</button>
             </form>
             <details>
-                <summary>View {{ fields|length }} required fields</summary>
+                <summary>View {{ fields|length }} required fields and 1 optional field</summary>
                 <ul class="field-key">
                     {% for field in fields %}<li>[{{ field }}]</li>{% endfor %}
                 </ul>
+                <p class="hint">Optional field <code>[DEPARTMENT, if available]</code> goes between the contact and address. The line stays blank if the insurer has no department.</p>
             </details>
         </section>
         <section>

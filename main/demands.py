@@ -9,7 +9,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
-from .demand_docx import MAX_DOCX_SIZE, TemplateError, fill_template, validate_template
+from .demand_docx import DEPARTMENT_FIELD, MAX_DOCX_SIZE, TemplateError, fill_template, validate_template
 from .models import Case, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
 
 
@@ -29,6 +29,7 @@ def case_values(case, names, today):
         "DATE": f"{today:%B} {today.day}, {today.year}",
         "INSURANCE COMPANY NAMES": "\n".join(names),
         "INSURANCE COMPANY CONTACT NAME": case.insurance_company.contact_name,
+        DEPARTMENT_FIELD: case.insurance_company.department.strip(),
         "INSURANCE COMPANY ADDRESS": case.insurance_company.address,
         "POLICY HOLDER LAST NAME, FIRST NAME": holder,
         "CLAIM / POLICY NUMBER": case.claim_number,
@@ -48,8 +49,10 @@ def sample_values():
     # Unsaved instances use the same balance calculation and formatting as a live case.
     sample = Case(
         provider=MedicalServiceProvider(name="Sample Medical Center", tax_id="000000000"),
-        insurance_company=InsuranceCompany(short_name="Sample", contact_name="Sample Claims Team",
-                                           address="100 Example Avenue\nSample City, FL 00000"),
+        insurance_company=InsuranceCompany(
+            short_name="Sample", contact_name="Sample Claims Team", department="PIP Benefits",
+            address="100 Example Avenue\nSample City, FL 00000",
+        ),
         patient_first_name="Jamie", patient_last_name="Example", policyholder_is_patient=True,
         claim_number="SAMPLE-123", service_start=date(2026, 2, 2), service_end=date(2026, 2, 9),
         provider_charge=Decimal("1500.00"), amount_paid=Decimal("400.00"),

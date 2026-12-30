@@ -40,7 +40,10 @@ Existing case access checks still apply outside local development.
 1. Download the active master, edit a copy in Word and save as `.docx`.
    For an empty installation, start with a master from the business.
 2. Upload a draft up to 10 MB. DMS checks the Word package and all 15
-   required bracketed fields listed on the page. Fields can repeat, span
+   required bracketed fields listed on the page. Optionally put
+   `[DEPARTMENT, if available]` on its own line between the insurer contact
+   and address. It prints the insurer's current department or leaves the line
+   blank. Earlier templates without this field still work. Fields can repeat, span
    formatting runs and contain extra spaces. Use trusted files. This check
    does not scan for malware or verify the letter's legal language.
 3. Download the sample Word letter with fictional data. Activate the draft

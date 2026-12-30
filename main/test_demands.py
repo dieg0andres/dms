@@ -102,6 +102,29 @@ class DemandTests(TestCase):
         self.assertEqual(DemandTemplate.objects.count(), 1)
         self.assertEqual(len(list(self.root.rglob("*.docx"))), 1)
 
+    def test_optional_department_uses_current_insurer_and_keeps_saved_letter(self):
+        field = "[DEPARTMENT, if available]"
+        self.assertContains(self.client.get(self.page), field)
+        version = self.master(ALL.replace("[INSURANCE COMPANY ADDRESS]", field + "|[INSURANCE COMPANY ADDRESS]"))
+        sample = self.client.get(reverse("template_sample", args=[version.pk]))
+        self.assertIn("PIP Benefits|100 Example Avenue", text(sample.content))
+
+        self.insurer.department = "Claims & Appeals"
+        self.insurer.save()
+        self.assertContains(self.generate(version), "Nothing was sent")
+        first = DemandLetter.objects.get()
+        original = read_document(first)
+        self.assertIn("Example Claims Claims & Appeals|1 & 2 Way", text(original))
+
+        for empty in ("", "   "):
+            self.insurer.department = empty
+            self.insurer.save()
+            self.assertContains(self.generate(version), "Nothing was sent")
+            updated = text(read_document(DemandLetter.objects.latest("pk")))
+            self.assertIn("Example Claims |1 & 2 Way", updated)
+            self.assertNotIn(field, updated)
+        self.assertEqual(read_document(first), original)
+
     def test_generate_from_current_case_keep_original_and_do_not_send(self):
         v1 = self.master(ALL + " [MEDICAL SERVICE PROVIDER NAME ]")
         result = self.generate(v1)

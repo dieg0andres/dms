@@ -43,6 +43,21 @@ def sample_docx(text=None, *, body=None, extra=None):
 
 
 class DemandDocxTests(TestCase):
+    def test_optional_department_preserves_its_line_and_run_formatting(self):
+        source = sample_docx(body=f"""
+            <w:p><w:r><w:t>{ALL}</w:t></w:r></w:p>
+            <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>[DEPART</w:t></w:r>
+                 <w:r><w:t>MENT,   if available]</w:t></w:r></w:p>
+            <w:p><w:r><w:t>[INSURANCE COMPANY ADDRESS]</w:t></w:r></w:p>""")
+        validate_template(source)
+        for extra, expected in (({}, ""), ({"DEPARTMENT, IF AVAILABLE": "Claims & Appeals"}, "Claims & Appeals")):
+            with self.subTest(expected=expected), ZipFile(BytesIO(fill_template(source, VALUES | extra))) as doc:
+                paragraphs = ET.fromstring(doc.read("word/document.xml")).findall(".//{*}p")
+                self.assertEqual(len(paragraphs), 3)
+                self.assertIsNotNone(paragraphs[1].find(".//{*}b"))
+                self.assertEqual("".join(t.text or "" for t in paragraphs[1].findall(".//{*}t")), expected)
+                self.assertEqual(paragraphs[2].find(".//{*}t").text, VALUES["INSURANCE COMPANY ADDRESS"])
+
     def test_fill_splits_repeats_and_line_breaks_preserving_styles_and_literals(self):
         body = f"""
             <w:p><w:r><w:t>{ALL}</w:t></w:r></w:p>
