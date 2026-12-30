@@ -6,7 +6,7 @@ from .models import MedicalServiceProvider
 class ProviderForm(forms.ModelForm):
     class Meta:
         model = MedicalServiceProvider
-        fields = ["name", "address", "tax_id", "phone", "email"]
+        fields = ["name", "address", "tax_id", "contact_name", "phone", "email"]
         labels = {"name": "Provider name"}
         widgets = {
             "address": forms.Textarea(attrs={"rows": 3}),

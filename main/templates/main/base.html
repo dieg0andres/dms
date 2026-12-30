@@ -7,22 +7,11 @@
     <meta name="robots" content="noindex, nofollow">
     <title>{% block title %}Medical service providers{% endblock %} | DMS</title>
     <link rel="icon" href="{% static 'main/mark.svg' %}">
+    <link rel="stylesheet" href="{% static 'main/site.css' %}">
     <link rel="stylesheet" href="{% static 'main/home.css' %}">
 </head>
 <body>
-    <header class="site-header">
-        <nav class="wrap" aria-label="Main">
-            <a class="brand" href="{% url 'provider_list' %}">
-                <img src="{% static 'main/mark.svg' %}" width="38" height="38" alt="">
-                DMS<span>Demand Management System</span>
-            </a>
-            {% if environment %}<span class="environment">{{ environment }}</span>{% endif %}
-            <a class="admin-link" href="{% url 'admin:index' %}">
-                Django admin
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
-            </a>
-        </nav>
-    </header>
+    {% include "main/site_header.html" %}
     <main class="wrap {% block layout %}{% endblock %}">
         {% for message in messages %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
         {% block content %}{% endblock %}

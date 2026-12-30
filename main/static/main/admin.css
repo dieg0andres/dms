@@ -1,24 +1,283 @@
-:root, html[data-theme] {
-    --header-bg: #123940;
-    --accent: #fff;
-    --breadcrumbs-bg: #0e6059;
-    --breadcrumbs-fg: #cdf3e6;
-    --breadcrumbs-link-fg: white;
-    --primary: #08786b;
-    --button-bg: #08786b;
-    --default-button-bg: #0e6059;
-    --button-hover-bg: #08504b;
-    --default-button-hover-bg: #08504b;
-    --object-tools-bg: #08786b;
-    --object-tools-hover-bg: #0e6059;
+/* Use the same light palette and page width as the provider directory. */
+:root {
+    color-scheme: light;
+    --font-family-primary: system-ui, sans-serif;
+    --body-fg: var(--ink);
+    --body-loud-color: var(--ink);
+    --body-quiet-color: var(--muted);
+    --body-medium-color: var(--muted);
+    --primary: var(--teal);
+    --secondary: var(--teal);
+    --link-fg: #066d62;
+    --link-hover-color: #074e46;
+    --hairline-color: var(--line);
+    --border-color: #bdcccc;
+    --darkened-bg: #f6f9f9;
+    --selected-bg: #edf6f3;
+    --selected-row: #e2f5ee;
+    --button-hover-bg: #065e54;
+    --default-button-bg: var(--teal);
+    --default-button-hover-bg: #065e54;
+    --object-tools-bg: var(--teal);
+    --object-tools-hover-bg: #065e54;
+    --delete-button-bg: var(--danger);
+    --message-success-bg: #ddf6e9;
 }
-html[data-theme="light"] {
-    --link-fg: #076a60;
-    --link-hover-color: #104949;
-    --selected-row: #e0f5ed;
+body, #container { background: var(--canvas); }
+body { font-size: .95rem; }
+#user-tools {
+    width: min(1120px, 90%);
+    margin: .8rem auto 0;
+    text-align: right;
+    letter-spacing: normal;
+    text-transform: none;
 }
-#site-name { font-weight: 600; letter-spacing: -.02em; }
-.field-masked_tax_id { white-space: nowrap; }
+#user-tools .theme-toggle { display: none; }
+#user-tools a, #logout-form button { color: var(--link-fg); }
+div.breadcrumbs {
+    background: transparent;
+    color: var(--muted);
+    width: min(1120px, 90%);
+    margin: 1.8rem auto 0;
+    padding: 0;
+    font-size: .9rem;
+}
+div.breadcrumbs a { color: var(--link-fg); font-weight: 550; }
+#content, .dashboard #content {
+    box-sizing: border-box;
+    margin: 0 auto;
+    width: min(1120px, 90%);
+    max-width: none;
+    padding: 1.5rem 0 3rem;
+}
+.dashboard #content { padding-top: clamp(2rem, 5vw, 3.5rem); }
+#content h1 {
+    margin: 0 0 1.6rem;
+    font-size: clamp(1.65rem, 3.5vw, 2.15rem);
+    font-weight: 650;
+    letter-spacing: -.034em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+#content h2 { overflow-wrap: anywhere; }
+#content-main { float: none; display: flow-root; }
+ul.messagelist { margin: 1rem auto 0; width: min(1120px, 90%); }
+ul.messagelist li { border-radius: 10px; }
+a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 3px solid #40bba4;
+    outline-offset: 2px;
+}
 
-#result_list .field-name { min-width: 9rem; }
-#result_list .field-address { min-width: 9rem; white-space: pre-line; }
+/* Keep the native administration tables, controls and permission checks. */
+.dashboard .module, .changelist-form-container, #changelist-filter,
+.change-form #content-main > form, .login #content-main, #content-related,
+.delete-confirmation #content, .delete-selected-confirmation #content {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--panel-shadow);
+    overflow: hidden;
+}
+.dashboard #content-main { display: flex; flex-direction: column; gap: 1.5rem; }
+.dashboard #content-main .module { margin: 0; }
+.dashboard .app-main { order: -1; }
+.dashboard .module caption, #changelist-filter h2, #content-related .module h2 {
+    padding: 1.15rem 1.5rem;
+    text-transform: none;
+    letter-spacing: -.015em;
+    font-size: 1.08rem;
+    font-weight: 650;
+    background: var(--darkened-bg);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+}
+.dashboard .module caption a { color: inherit; }
+.dashboard .module table td a { font-weight: 550; }
+#content-related { float: none; clear: both; margin: 1.5rem 0 0; width: auto; }
+#content-related .module { border: none; margin: 0; }
+table tbody tr:nth-child(even) { background: white; }
+table tbody tr:hover { background: #f7fbfa; }
+tbody td, tbody th {
+    padding: 1.15rem .85rem;
+    vertical-align: middle;
+    font-size: .9rem;
+    line-height: 1.5;
+}
+tbody th a { font-size: .98rem; font-weight: 650; }
+.dashboard tbody th { padding-left: 1.5rem; }
+.dashboard tbody td:last-child { padding-right: 1.5rem; }
+tbody tr:last-child > * { border-bottom: 0; }
+#result_list .field-address { white-space: pre-line; }
+#result_list .field-masked_tax_id { white-space: nowrap; }
+#result_list :is(.field-address, .field-name, .field-contact) { overflow-wrap: anywhere; min-width: 8rem; }
+#result_list .field-contact > div:first-child:not(:only-child) { font-weight: 600; }
+#changelist { background: transparent; }
+#changelist table thead th {
+    background: var(--darkened-bg);
+    font-size: .82rem;
+    text-transform: none;
+    font-weight: 600;
+    padding: .6rem .5rem;
+    color: #445e64;
+}
+#changelist .actions, #changelist .paginator, #toolbar {
+    margin: 0;
+    box-sizing: border-box;
+    padding: 1rem 1.25rem;
+    background: white;
+}
+#toolbar { border-top: none; }
+#changelist .paginator { border-bottom: none; }
+#toolbar form #searchbar, #toolbar form input[type=submit], #changelist .actions select,
+#changelist .actions .button {
+    height: auto;
+    font-size: .92rem;
+    padding: .6rem .75rem;
+    border-radius: 8px;
+    box-shadow: none;
+    background: white;
+    color: var(--ink);
+    border: 1px solid var(--border-color);
+    line-height: 1.4;
+    box-sizing: border-box;
+}
+#toolbar form input[type=submit], #changelist .actions .button { font-weight: 600; }
+#toolbar form #searchbar { width: min(24rem, 60%); min-width: 0; }
+#changelist-search > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#changelist-search .quiet { width: auto; }
+#changelist-search br { display: none; }
+#changelist-search div.help { margin-top: .5rem; font-size: .82rem; }
+#changelist-filter { margin-left: 1.5rem; }
+#changelist-filter h2 { font-size: .98rem; padding: .95rem 1rem; }
+#changelist-filter h3 { font-weight: 600; }
+#changelist-filter li.selected { border-color: var(--teal); }
+#changelist-filter li.selected a { color: var(--link-fg); }
+
+/* Match the provider form spacing and action buttons. */
+.button, input[type=submit], input[type=button], .submit-row input,
+.object-tools a:link, .object-tools a:visited, .submit-row a.deletelink, .submit-row a.closelink {
+    border-radius: 9px;
+    padding: .7rem 1.15rem;
+    font: 600 .92rem/1.4 system-ui, sans-serif;
+    text-transform: none;
+    letter-spacing: normal;
+    height: auto;
+}
+.object-tools { margin-top: -4.3rem; }
+.object-tools li { height: auto; }
+.object-tools a.addlink { padding-right: 2.25rem; background-position: right 1rem center; }
+.change-form #content, .delete-confirmation #content, .delete-selected-confirmation #content {
+    max-width: 780px;
+}
+.change-form #content-main > form, .login #content-main,
+.delete-confirmation #content, .delete-selected-confirmation #content {
+    box-sizing: border-box;
+    padding: clamp(1.25rem, 4vw, 2rem);
+}
+.change-form fieldset.module { margin-bottom: 0; }
+.change-form .form-row { padding: 0 0 1.1rem; border: none; }
+.change-form label, .login label { font-weight: 600; font-size: .92rem; }
+.change-form .aligned .flex-container { flex-wrap: wrap; }
+.change-form .aligned label.required { color: var(--ink); }
+.change-form .aligned .form-row div.help { font-size: .85rem; margin-top: .35rem; }
+.change-form .aligned :is(.field-contact_name, .field-phone, .field-email) label::after {
+    content: "(optional)";
+    font-weight: 400;
+    font-size: .85rem;
+    padding-left: .3rem;
+    vertical-align: baseline;
+}
+.change-form .aligned label:not(.vCheckboxLabel) { width: 100%; padding: 0 0 .35rem; }
+.change-form .aligned :is(.help, .readonly), .change-form .aligned div.help, .change-form .aligned p.help {
+    margin-left: 0;
+    padding-left: 0;
+}
+.change-form input:not([type=checkbox],[type=radio],[type=submit],[type=button],[type=hidden]),
+.change-form textarea, .login .form-row input {
+    border-radius: 8px;
+    padding: .6rem .8rem;
+    font-size: 1rem;
+    line-height: 1.5;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.submit-row input[type=submit]:not(.default), .submit-row a.closelink {
+    background: white; border: 1px solid var(--border-color); color: var(--ink);
+}
+.submit-row input[type=submit]:not(.default):hover, .submit-row a.closelink:hover { background: var(--darkened-bg); }
+.submit-row input.default { text-transform: none; }
+.submit-row { padding: 1.4rem 0 0; border: none; border-top: 1px solid var(--line); background: white; margin: 0; }
+.delete-confirmation #content, .delete-selected-confirmation #content { margin-top: 2rem; }
+.login #container { background: var(--canvas); max-width: none; width: 100%; margin: 0; border: 0; border-radius: 0; min-width: 0; }
+.login #content { max-width: 460px; padding: 3rem 0; }
+@media (max-width: 1024px) {
+    .object-tools { float: none; margin: 0 0 1.25rem; }
+    .object-tools li { margin: 0; }
+    #changelist-filter { margin-left: .8rem; }
+    #toolbar form #searchbar { flex: 1; margin: 0; }
+    #changelist-search .quiet { flex-basis: 100%; margin-left: 0; }
+}
+@media (max-width: 767px) {
+    #changelist-filter { margin: 1rem 0 0; flex: none; }
+    #changelist .actions label, #changelist .actions select { min-width: 0; align-items: center; }
+    #changelist .actions .button { margin-right: 0; }
+    .change-form .aligned .form-row > div { width: 100%; }
+    body.login { padding: 0; }
+    .dashboard .module caption, .dashboard tbody th, .dashboard tbody td { padding: 1rem .7rem; }
+    .dashboard .module table td a { padding-right: 0; }
+    #toolbar, #changelist .actions { padding: .9rem; }
+    .change-form #content h1 { margin-bottom: 1rem; }
+}
+
+/* Keep the native sort links and selection controls above compact records. */
+@media (max-width: 960px) {
+    #result_list, #result_list :is(thead, tbody) { display: block; }
+    #result_list thead tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        background: var(--darkened-bg);
+        padding: .4rem .65rem;
+    }
+    #changelist #result_list thead th { padding: .2rem; border: none; }
+    #result_list thead th:not(.sortable, .action-checkbox-column) { display: none; }
+    #result_list tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: .55rem;
+        padding: 1rem;
+        border-top: 1px solid var(--line);
+    }
+    #changelist #result_list tbody :is(th, td) {
+        padding: 0;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        border: 0;
+    }
+    #result_list .action-checkbox { grid-area: 1 / 2; }
+    #changelist #result_list tbody td.field-address { white-space: pre-line; }
+    #result_list tbody td:not(.action-checkbox) { grid-column: 1 / -1; }
+    #changelist #result_list tbody td:is(.field-address, .field-contact, .field-masked_tax_id, .field-created_at) {
+        padding-left: 6.7rem;
+        position: relative;
+    }
+    #result_list tbody td::before { color: var(--muted); position: absolute; left: 0; }
+    #result_list .field-address::before { content: "Address"; }
+    #result_list .field-contact::before { content: "Contact"; }
+    #result_list .field-masked_tax_id::before { content: "Tax ID"; }
+    #result_list .field-created_at::before { content: "Date created"; }
+    .model-user #result_list tbody td::before,
+    .model-permission #result_list tbody td::before {
+        position: static;
+        display: inline-block;
+        width: 6.7rem;
+    }
+    #result_list .field-email::before { content: "Email"; }
+    #result_list .field-first_name::before { content: "First name"; }
+    #result_list .field-last_name::before { content: "Last name"; }
+    #result_list .field-is_staff::before { content: "Staff"; }
+    #result_list .field-content_type::before { content: "Content type"; }
+    #result_list .field-codename::before { content: "Codename"; }
+}

@@ -1,0 +1,6 @@
+{% extends "admin/index.html" %}
+
+{% block coltype %}colM{% endblock %}
+{% block sidebar %}
+    {% if user.is_authenticated %}{{ block.super }}{% endif %}
+{% endblock %}

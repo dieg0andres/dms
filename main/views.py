@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -12,6 +11,11 @@ from .forms import ProviderForm
 from .models import MedicalServiceProvider
 
 
+@require_safe
+def dashboard(request):
+    return render(request, "main/dashboard.html")
+
+
 @never_cache
 @require_safe
 def provider_list(request):
@@ -21,12 +25,12 @@ def provider_list(request):
         providers = providers.filter(
             Q(name__icontains=query)
             | Q(address__icontains=query)
+            | Q(contact_name__icontains=query)
             | Q(phone__icontains=query)
             | Q(email__icontains=query)
         )
     page = Paginator(providers, 25).get_page(request.GET.get("page"))
     return render(request, "main/provider_list.html", {
-        "environment": "Development" if settings.DEBUG else "Production",
         "page": page,
         "query": query,
     })

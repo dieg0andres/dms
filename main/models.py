@@ -17,6 +17,7 @@ class MedicalServiceProvider(models.Model):
     tax_id = models.CharField(
         "Tax ID", max_length=11, help_text="Nine digits, with or without hyphens."
     )
+    contact_name = models.CharField(max_length=200, blank=True)
     phone = models.CharField(max_length=32, blank=True)
     email = models.EmailField(blank=True)
     created_at = models.DateTimeField("Date created", auto_now_add=True)

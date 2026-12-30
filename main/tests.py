@@ -5,15 +5,27 @@ from .models import MedicalServiceProvider
 
 
 class ProviderRouteTests(TestCase):
-    def test_directory_redirects_keep_search_and_pagination(self):
+    def test_root_is_a_dashboard_placeholder(self):
+        with self.assertNumQueries(0):
+            response = self.client.get("/")
+        self.assertTemplateUsed(response, "main/dashboard.html")
+        self.assertContains(response, "<h1>Dashboard</h1>")
+        self.assertContains(response, "Coming soon")
+        self.assertContains(response, reverse("provider_list"))
+        self.assertContains(response, reverse("admin:index"))
+        self.assertContains(response, "Production")
+        self.assertContains(response, "/static/main/site.css")
+        self.assertNotContains(response, reverse("provider_add"))
+        self.assertEqual(self.client.head("/").status_code, 200)
+        self.assertEqual(self.client.post("/").status_code, 405)
+
+    def test_trailing_slash_redirect_keeps_search_and_pagination(self):
         directory = "/medical-service-providers"
         self.assertEqual(reverse("provider_list"), directory)
-        for path in ("/", directory + "/"):
-            with self.subTest(path=path):
-                response = self.client.get(path + "?q=North+Clinic&page=2")
-                self.assertRedirects(response, directory + "?q=North+Clinic&page=2")
-                self.assertEqual(self.client.head(path)["Location"], directory)
-                self.assertEqual(self.client.post(path).status_code, 405)
+        response = self.client.get(directory + "/?q=North+Clinic&page=2")
+        self.assertRedirects(response, directory + "?q=North+Clinic&page=2")
+        self.assertEqual(self.client.head(directory + "/")["Location"], directory)
+        self.assertEqual(self.client.post(directory + "/").status_code, 405)
 
     def test_production_directory(self):
         response = self.client.get(reverse("provider_list"))

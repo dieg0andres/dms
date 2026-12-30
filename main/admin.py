@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group, Permission, User
 from django.db import models
+from django.utils.html import format_html_join
 
 from config.admin import local_admin_preview
 
@@ -49,13 +50,18 @@ class PermissionAdmin(LocalPreviewMixin, admin.ModelAdmin):
 
 @admin.register(MedicalServiceProvider)
 class MedicalServiceProviderAdmin(LocalPreviewMixin, admin.ModelAdmin):
-    list_display = ("name", "address", "masked_tax_id", "created_at", "phone", "email")
-    search_fields = ("name", "address", "phone", "email")
-    search_help_text = "Search by name, address, phone or email."
+    list_display = ("name", "address", "contact", "masked_tax_id", "created_at")
+    search_fields = ("name", "address", "contact_name", "phone", "email")
+    search_help_text = "Search by provider, address, contact name, phone or email."
     readonly_fields = ("masked_tax_id", "created_at", "updated_at")
     formfield_overrides = {
         models.TextField: {"widget": forms.Textarea(attrs={"rows": 3, "cols": 40})},
     }
+
+    @admin.display(description="Contact", ordering="contact_name", empty_value="—")
+    def contact(self, provider):
+        details = (provider.contact_name, provider.phone, provider.email)
+        return format_html_join("", "<div>{}</div>", ((value,) for value in details if value)) or None
 
     @admin.display(description="Tax ID")
     def masked_tax_id(self, provider):
@@ -63,7 +69,10 @@ class MedicalServiceProviderAdmin(LocalPreviewMixin, admin.ModelAdmin):
 
     def get_fields(self, request, obj=None):
         can_edit = obj is None or self.has_change_permission(request, obj)
-        fields = ["name", "address", "tax_id" if can_edit else "masked_tax_id", "phone", "email"]
+        fields = [
+            "name", "address", "tax_id" if can_edit else "masked_tax_id",
+            "contact_name", "phone", "email",
+        ]
         if obj is not None:
             fields.extend(["created_at", "updated_at"])
         return fields

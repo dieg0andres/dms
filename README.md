@@ -5,11 +5,13 @@ SQLite database per environment.
 
 ## Medical service providers
 
-The searchable directory lives at `/medical-service-providers`. The root
-URL redirects there and keeps search and page parameters.
-Anyone who can reach the directory can add,
-edit and delete providers without signing in. Use test data while access
-is open. The directory shows only the last four digits of a saved tax ID.
+The dashboard placeholder at `/` links to the provider directory at
+`/medical-service-providers` and Django admin at `/admin/`. Contact name,
+phone and email are optional and searchable in both interfaces.
+
+Anyone who can reach the directory can add, edit and delete providers
+without signing in. Use test data while access is open. The directory
+shows only the last four digits of a saved tax ID.
 Leave the tax ID blank on edit to keep it. The database stores all nine
 digits, including leading zeros. Separate offices can share a tax ID.
 
@@ -23,7 +25,7 @@ corresponding view, add, change and delete permissions.
 
 ## Develop
 
-Run `./tools/dev` and visit http://127.0.0.1:8010/medical-service-providers.
+Run `./tools/dev` and visit http://127.0.0.1:8010/.
 For a new checkout, first run
 
 ```sh
@@ -34,7 +36,8 @@ python -m pip install -r requirements.txt
 python manage.py migrate
 ```
 
-Templates and styles live in `main/templates/main/` and `main/static/main/`.
+Templates live in `main/templates/main/` and `templates/admin/`. Both use
+styles from `main/static/main/`.
 Run `./tools/check` before release. For parallel work, `./tools/task greeting`
 creates a worktree with its own database. Run `./tools/dev 8011` there.
 

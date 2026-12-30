@@ -131,6 +131,23 @@ class ProviderTests(TestCase):
         self.assertFalse(LogEntry.objects.exists())
 
     @override_settings(DEBUG=True)
+    def test_admin_pages_share_the_directory_header_and_styles(self):
+        client = Client(HTTP_HOST="localhost")
+        for url in (
+            reverse("admin:index"),
+            self.admin_url("changelist"),
+            self.admin_url("add"),
+            reverse("admin:auth_permission_changelist"),
+        ):
+            with self.subTest(url=url):
+                response = client.get(url)
+                self.assertTemplateUsed(response, "main/site_header.html")
+                self.assertContains(response, "/static/main/site.css")
+                self.assertContains(response, "/static/main/admin.css")
+                self.assertContains(response, reverse("provider_list"))
+                self.assertContains(response, "Development")
+
+    @override_settings(DEBUG=True)
     def test_local_dashboard_shows_providers_and_permission_settings_together(self):
         client = Client(HTTP_HOST="localhost", REMOTE_ADDR="127.0.0.1")
         index = client.get("/admin/")

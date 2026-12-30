@@ -1,0 +1,75 @@
+:root {
+    --ink: #122f38;
+    --teal: #08786b;
+    --muted: #586d75;
+    --line: #dce5e5;
+    --danger: #b02c36;
+    --canvas: #f5f8f8;
+    --panel-shadow: 0 2px 5px #122f3805, 0 8px 26px #122f3803;
+}
+
+.wrap { width: min(1120px, 90%); margin-inline: auto; }
+.site-header { font: 1rem/1.5 system-ui, sans-serif; background: white; border-bottom: 1px solid var(--line); }
+.site-header nav, .site-header .brand {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+}
+.site-header nav { min-height: 76px; }
+.site-header a { text-decoration: none; font-weight: 550; }
+.site-header .admin-link:hover { text-decoration: underline; }
+.site-header svg {
+    width: 1.15em;
+    height: 1.15em;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+.site-header .brand {
+    color: var(--ink);
+    margin-right: auto;
+    font-size: 1.4rem;
+    font-weight: 750;
+    letter-spacing: -.04em;
+    gap: .65rem;
+}
+.brand:hover { text-decoration: none; }
+.brand span {
+    border-left: 1px solid var(--line);
+    padding-left: 1rem;
+    margin-left: .35rem;
+    letter-spacing: normal;
+    color: var(--muted);
+    font-size: .9rem;
+    font-weight: 500;
+}
+.environment { font-size: .82rem; color: var(--muted); }
+.environment::before {
+    content: "";
+    display: inline-block;
+    width: .48rem;
+    height: .48rem;
+    margin: 0 .5rem .08rem 0;
+    border-radius: 50%;
+    background: #139978;
+}
+.site-header .admin-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+}
+.site-header .admin-link { color: var(--ink); font-size: .875rem; }
+.environment + .admin-link { border-left: 1px solid var(--line); padding-left: 1.5rem; }
+@media (max-width: 900px) {
+    .brand span { display: none; }
+}
+@media (max-width: 650px) {
+    .site-header nav { min-height: 66px; gap: .85rem; }
+    .site-header .brand { gap: .4rem; font-size: 1.18rem; }
+    .brand img { width: 32px; height: 32px; }
+    .environment { display: none; }
+    .environment + .admin-link { border: 0; padding: 0; }
+}

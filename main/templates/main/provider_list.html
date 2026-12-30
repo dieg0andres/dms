@@ -13,7 +13,7 @@
     <section class="panel" aria-label="Provider directory">
         {% if page or query %}
             <form class="search" role="search" action="{% url 'provider_list' %}">
-                <input type="search" name="q" aria-label="Search by name, address, phone or email" placeholder="Find a provider" value="{{ query }}">
+                <input type="search" name="q" aria-label="Search by provider, address, contact name, phone or email" placeholder="Find a provider" value="{{ query }}">
                 <button class="button secondary" type="submit">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
                     Search
@@ -43,9 +43,10 @@
                         <td data-label="Address"><div>{{ provider.address|linebreaksbr }}</div></td>
                         <td data-label="Contact">
                             <div>
+                                {% if provider.contact_name %}<strong>{{ provider.contact_name }}</strong>{% endif %}
                                 {% if provider.phone %}<a href="tel:{{ provider.phone }}">{{ provider.phone }}</a>{% endif %}
                                 {% if provider.email %}<a href="mailto:{{ provider.email }}">{{ provider.email }}</a>{% endif %}
-                                {% if not provider.phone and not provider.email %}—{% endif %}
+                                {% if not provider.contact_name and not provider.phone and not provider.email %}—{% endif %}
                             </div>
                         </td>
                         <td data-label="Tax ID">{{ provider.masked_tax_id }}</td>

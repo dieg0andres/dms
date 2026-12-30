@@ -1,0 +1,14 @@
+{% load static %}
+<header class="site-header">
+    <nav class="wrap" aria-label="Main">
+        <a class="brand" href="{% url 'home' %}">
+            <img src="{% static 'main/mark.svg' %}" width="38" height="38" alt="">
+            DMS<span>Demand Management System</span>
+        </a>
+        <span class="environment">{{ environment }}</span>
+        <a class="admin-link" href="{% if admin_page %}{% url 'provider_list' %}{% else %}{% url 'admin:index' %}{% endif %}">
+            {% if admin_page %}Provider directory{% else %}Django admin{% endif %}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+        </a>
+    </nav>
+</header>

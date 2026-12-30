@@ -1,15 +1,17 @@
 {% extends "admin/base_site.html" %}
 {% load static %}
 
-{% block extrastyle %}
+{% block dark-mode-vars %}{% endblock %}
+{% block responsive %}
     {{ block.super }}
+    <link rel="icon" href="{% static 'main/mark.svg' %}">
+    <link rel="stylesheet" href="{% static 'main/site.css' %}">
     <link rel="stylesheet" href="{% static 'main/admin.css' %}">
 {% endblock %}
 
-{% block usertools %}
-    {% if user.is_anonymous and has_permission %}
-        <div id="user-tools"><a href="{% url 'provider_list' %}">Provider directory</a></div>
-    {% else %}
-        {{ block.super }}
+{% block header %}
+    {% include "main/site_header.html" with admin_page=True %}
+    {% if user.is_authenticated and has_permission %}
+        {% block usertools %}{{ block.super }}{% endblock %}
     {% endif %}
 {% endblock %}

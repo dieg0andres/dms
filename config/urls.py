@@ -9,7 +9,7 @@ provider_redirect = RedirectView.as_view(
 )
 
 urlpatterns = [
-    path("", provider_redirect, name="home"),
+    path("", views.dashboard, name="home"),
     path("medical-service-providers", views.provider_list, name="provider_list"),
     path("medical-service-providers/", provider_redirect),
     path("providers/add/", views.provider_form, name="provider_add"),

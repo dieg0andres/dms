@@ -21,6 +21,8 @@ def local_admin_preview(request):
 class DMSAdminSite(AdminSite):
     site_header = "DMS administration"
     site_title = "DMS admin"
+    index_title = "Administration"
+    enable_nav_sidebar = False
 
     def has_permission(self, request):
         if not local_admin_preview(request):
