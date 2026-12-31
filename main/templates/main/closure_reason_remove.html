@@ -1,0 +1,21 @@
+{% extends "main/base.html" %}
+{% block title %}Remove closure reason{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <h1>{% if used %}Retire{% else %}Delete{% endif %} closure reason?</h1>
+    <form method="post" class="panel editor">
+        {% csrf_token %}
+        <div>
+            <h2>{{ reason.name }}</h2>
+            {% if used %}
+                <p>This reason has been used. Retiring it keeps past closures intact and removes it from future choices. You can restore it later.</p>
+            {% else %}
+                <p>This will permanently delete the unused reason from the shared list.</p>
+            {% endif %}
+        </div>
+        <div class="actions">
+            <a class="cancel" href="{% url 'closure_reasons' %}">Cancel</a>
+            <button class="button destructive" type="submit">{% if used %}Retire{% else %}Delete{% endif %} reason</button>
+        </div>
+    </form>
+{% endblock %}

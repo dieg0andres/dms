@@ -101,7 +101,7 @@ if (deleteDialog) {
             }
             stale = response.status === 404 || response.status === 409;
             if (stale) {
-                error.textContent = "This document was replaced or removed. Reload the case to see the current files.";
+                error.textContent = "The case or document changed. Reload the case to see its status and current files.";
             } else if (response.redirected || response.status === 403) {
                 error.textContent = "Check your case editing access and reload the page.";
             } else {

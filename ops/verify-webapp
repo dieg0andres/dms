@@ -11,6 +11,7 @@ for attempt in {1..15}; do
         home=$(fetch /) && [[ $home == *'<h1>Dashboard</h1>'* && $home == *'>Production<'* ]] &&
         [[ $home == *'href="/cases"'* && $home == *'href="/medical-service-providers"'* && $home == *'href="/insurance-companies"'* ]] &&
         [[ $home == *'href="/lawyers"'* && $home == *'href="/document-templates/"'* ]] &&
+        [[ $home == *'href="/case-closure-reasons"'* ]] &&
         lawyers=$(fetch /lawyers) &&
         [[ $lawyers == *'<h1>Lawyers</h1>'* && $lawyers == *'>Production<'* ]] &&
         fetch /static/main/demands.css | cmp -s - main/static/main/demands.css &&
@@ -22,6 +23,7 @@ for attempt in {1..15}; do
         fetch /static/main/site.css | cmp -s - main/static/main/site.css &&
         fetch /static/main/cases.css | cmp -s - main/static/main/cases.css &&
         fetch /static/main/cases.js | cmp -s - main/static/main/cases.js &&
+        fetch /static/main/case_status.js | cmp -s - main/static/main/case_status.js &&
         fetch /static/main/tables.css | cmp -s - main/static/main/tables.css &&
         fetch /static/main/tables.js | cmp -s - main/static/main/tables.js &&
         fetch /static/main/admin.css | cmp -s - main/static/main/admin.css &&

@@ -24,10 +24,23 @@
 {% block search_input %}
     <input type="search" name="q" aria-label="Find a case by number, patient, claim, provider or insurer" placeholder="Find a case" value="{{ query }}">
 {% endblock %}
+{% block table_options %}
+    <input type="hidden" name="status" value="{{ filters.status }}">
+    <div class="case-tabs" role="group" aria-label="Case status">
+        {% for value, label in filters.statuses %}
+            <button type="submit" name="show_status" value="{{ value }}"
+                    aria-pressed="{% if filters.status == value %}true{% else %}false{% endif %}">{{ label }}</button>
+        {% endfor %}
+    </div>
+{% endblock %}
+{% block show_all_url %}{% url 'case_list' %}?status=all{% endblock %}
 {% block rows %}
     {% for case in page %}
         <tr>
-            <th scope="row"><a href="{% url 'case_detail' case.pk %}">{{ case.patient_name }}</a></th>
+            <th scope="row">
+                <a href="{% url 'case_detail' case.pk %}">{{ case.patient_name }}</a>
+                <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span>
+            </th>
             <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.name }}</a></td>
             <td data-label="Insurer">{{ case.insurance_company.short_name }}</td>
             <td data-label="Date of loss">{{ case.date_of_loss|date:"M j, Y" }}</td>

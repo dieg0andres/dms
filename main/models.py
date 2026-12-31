@@ -6,15 +6,16 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
 from django.db.models.functions import Length, Lower, Trim
 from django.db.models.lookups import GreaterThan
-from django.db.models.signals import post_delete
+from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 from .letter_filenames import demand_letter_filename
 
@@ -161,7 +162,46 @@ class InsuranceCompanyPersonalContact(DirectoryContact):
         ]
 
 
+class ClosureReason(models.Model):
+    name = models.CharField("Reason", max_length=150)
+    retired = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "case closure reason"
+        ordering = [Lower("name"), "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                Lower(Trim("name")), name="unique_closure_reason",
+                violation_error_message="This reason already exists. Check the retired reasons, too.",
+            ),
+            models.CheckConstraint(
+                condition=GreaterThan(Length(Trim("name")), 0), name="nonempty_closure_reason",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        self.name = self.name.strip()
+        if self.name.casefold() == "other":
+            raise ValidationError({"name": "Other is reserved for a one-time explanation."})
+
+
+class CaseConflict(PermissionDenied):
+    """The case is no longer in the state required for this operation."""
+
+
+def actor_name(user):
+    return user.get_username() if user and user.is_authenticated else ""
+
+
 class Case(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        CLOSED = "closed", "Closed"
+
     CHARGE_CAP = Decimal("10000.00")
 
     # SQLite assigns the ID and formats its public reference in the same insert.
@@ -174,6 +214,7 @@ class Case(models.Model):
     )
     created_at = models.DateTimeField("Date created", auto_now_add=True)
     updated_at = models.DateTimeField("Last updated", auto_now=True)
+    status = models.CharField(max_length=6, choices=Status, default=Status.ACTIVE, editable=False, db_index=True)
     provider = models.ForeignKey(
         MedicalServiceProvider, verbose_name="Medical service provider",
         related_name="cases", on_delete=models.PROTECT,
@@ -208,6 +249,7 @@ class Case(models.Model):
     class Meta:
         ordering = ["-pk"]
         constraints = [
+            models.CheckConstraint(condition=models.Q(status__in=["active", "closed"]), name="valid_case_status"),
             models.CheckConstraint(
                 condition=models.Q(service_end__gte=models.F("service_start")),
                 name="case_valid_service_range",
@@ -226,6 +268,63 @@ class Case(models.Model):
 
     def __str__(self):
         return self.case_number if self.pk else "New case"
+
+    @property
+    def is_closed(self):
+        return self.status == self.Status.CLOSED
+
+    @classmethod
+    def update_active(cls, pk, **changes):
+        # Take the SQLite writer slot and check the status in the same statement.
+        # A page opened before closure cannot overwrite it with a stale instance.
+        if not cls.objects.filter(pk=pk, status=cls.Status.ACTIVE).update(**changes):
+            if not cls.objects.filter(pk=pk).exists():
+                raise cls.DoesNotExist
+            raise CaseConflict("This case is closed. Reopen it before making changes.")
+
+    @transaction.atomic
+    def save(self, *args, actor=None, **kwargs):
+        adding = self._state.adding
+        if not adding:
+            if self.is_closed:
+                raise CaseConflict("Reopen this case before making changes.")
+            self.update_active(self.pk, status=self.Status.ACTIVE)
+        self.status = self.Status.ACTIVE
+        super().save(*args, **kwargs)
+        if adding:
+            self.history.create(action=CaseHistory.Action.CREATED, occurred_at=self.created_at, actor=actor_name(actor))
+
+    @transaction.atomic
+    def close(self, *, actor, reason, other_reason, comment):
+        now = timezone.now()
+        self.update_active(self.pk, status=self.Status.CLOSED, updated_at=now)
+        if reason is not None:
+            if reason.pk is None:
+                reason.full_clean()
+                reason.save()
+            elif not ClosureReason.objects.filter(pk=reason.pk, name=reason.name, retired=False).exists():
+                raise ValidationError("The selected reason changed. Choose a reason again.")
+        elif not other_reason.strip():
+            raise ValidationError("Enter a reason for closing this case.")
+        self.refresh_from_db()
+        self.history.create(
+            action=CaseHistory.Action.CLOSED, occurred_at=now, actor=actor_name(actor),
+            reason=reason, reason_text=reason.name if reason else other_reason.strip(),
+            comment=comment, balance=self.balance,
+        )
+
+    @transaction.atomic
+    def reopen(self, *, actor, closure_id, comment):
+        now = timezone.now()
+        changed = Case.objects.filter(pk=self.pk, status=self.Status.CLOSED).update(
+            status=self.Status.ACTIVE, updated_at=now,
+        )
+        # A confirmation from a previous close/reopen cycle must not apply to a new closure.
+        if not changed or self.history.first().pk != closure_id:
+            raise CaseConflict("The case status has changed. Review the current case and try again.")
+        self.history.create(action=CaseHistory.Action.REOPENED, occurred_at=now, actor=actor_name(actor), comment=comment)
+        self.status = self.Status.ACTIVE
+        self.updated_at = now
 
     @property
     def patient_name(self):
@@ -259,6 +358,47 @@ class Case(models.Model):
                     errors[field] = "Enter the policyholder’s name or select Same as patient."
         if errors:
             raise ValidationError(errors)
+
+
+@receiver(pre_delete, sender=Case)
+def keep_closed_case(sender, instance, **kwargs):
+    # Also covers a stale admin bulk deletion confirmation.
+    Case.update_active(instance.pk, status=Case.Status.ACTIVE)
+
+
+class CaseHistory(models.Model):
+    class Action(models.TextChoices):
+        CREATED = "created", "Created"
+        CLOSED = "closed", "Closed"
+        REOPENED = "reopened", "Reopened"
+
+    case = models.ForeignKey(Case, related_name="history", on_delete=models.CASCADE)
+    action = models.CharField(max_length=8, choices=Action)
+    occurred_at = models.DateTimeField(db_index=True)
+    # Snapshot names so account and directory changes cannot rewrite past reports.
+    actor = models.CharField(max_length=150, blank=True)
+    reason = models.ForeignKey(ClosureReason, null=True, blank=True, related_name="closures", on_delete=models.PROTECT)
+    reason_text = models.TextField(blank=True)
+    comment = models.TextField(blank=True)
+    balance = models.DecimalField("Balance at closure", max_digits=12, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = "case history"
+        ordering = ["-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["case"], condition=models.Q(action="created"), name="one_case_creation"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(action="closed", balance__isnull=False, balance__gte=0) & ~models.Q(reason_text="")
+                    | models.Q(action__in=["created", "reopened"], balance__isnull=True,
+                               reason__isnull=True, reason_text="")
+                ),
+                name="valid_case_history",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.case} — {self.get_action_display()}"
 
 
 class DocumentKind(models.TextChoices):
@@ -308,7 +448,7 @@ class CaseDocument(models.Model):
                 row = CaseDocument.objects.filter(case_id=self.case_id, pk=self.pk)
                 # Claim this exact upload before deleting it. Clearing the path
                 # prevents post_delete from scheduling a second removal.
-                if not row.filter(file=name).update(file=""):
+                if not row.filter(file=name, case__status=Case.Status.ACTIVE).update(file=""):
                     raise CaseDocument.DoesNotExist
                 row.delete()
                 try:

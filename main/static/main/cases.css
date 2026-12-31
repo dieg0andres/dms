@@ -106,7 +106,7 @@
     cursor: pointer;
 }
 .delete-document:hover { text-decoration: underline; }
-#delete-document-dialog {
+#delete-document-dialog, .status-dialog {
     width: min(90%, 30rem);
     padding: 1.75rem;
     color: var(--ink);
@@ -115,7 +115,7 @@
     box-shadow: 0 12px 42px #122f382b;
     overflow-wrap: anywhere;
 }
-#delete-document-dialog::backdrop { background: #122f3866; }
+#delete-document-dialog::backdrop, .status-dialog::backdrop { background: #122f3866; }
 #delete-document-dialog .delete-details {
     display: grid;
     gap: .25rem;
@@ -134,4 +134,111 @@
     .document-row { align-items: start; flex-direction: column; gap: .55rem; }
     .document-row .edit-link, .document-picker { margin-left: 2.1rem; }
     .document-picker { text-align: left; max-width: calc(100% - 2.1rem); }
+}
+
+/* Case status and activity */
+.case-tabs {
+    display: flex;
+    gap: .2rem;
+    width: fit-content;
+    background: #edf3f4;
+    border-radius: 10px;
+    padding: .24rem;
+    margin: 0 1.5rem 1.2rem;
+}
+.case-tabs button {
+    font: 600 .89rem/1.4 system-ui, sans-serif;
+    color: #405c65;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    padding: .45rem 1.1rem;
+    cursor: pointer;
+}
+.case-tabs button:hover { background: white; }
+.case-tabs button[aria-pressed="true"] { background: var(--teal); color: white; }
+.case-status {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .15rem .6rem;
+    background: #edf3f4;
+    color: #405c65;
+    border-radius: 1rem;
+    font: 600 .8rem/1.5 system-ui, sans-serif;
+    letter-spacing: normal;
+    vertical-align: middle;
+}
+.case-status::before { content: ""; width: .42rem; height: .42rem; border-radius: 50%; background: currentColor; }
+.case-status.active { background: #ddf6e9; color: #14624e; }
+.case-list .case-status { display: flex; width: fit-content; margin-top: .35rem; }
+.closure-summary { background: #f6f9fa; }
+.case-history { margin: 0; padding: 0; list-style: none; }
+.case-history li { position: relative; padding: 0 0 1.35rem 1.4rem; }
+.case-history li:last-child { padding-bottom: 0; }
+.case-history li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: .29rem;
+    top: .7rem;
+    height: 100%;
+    border-left: 2px solid var(--line);
+}
+.case-history li::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: .43rem;
+    width: .7rem;
+    height: .7rem;
+    border-radius: 50%;
+    background: #91a9ac;
+}
+.case-history li:first-child::after { background: var(--teal); }
+.case-history .case-comments { margin: .3rem 0 0; font-size: .94rem; }
+.event-heading { display: flex; gap: .15rem .85rem; align-items: baseline; flex-wrap: wrap; }
+.event-heading span { font-size: .87rem; color: var(--muted); }
+.button.close-case { margin-right: auto; }
+.status-dialog { width: min(92%, 32rem); max-height: 92dvh; scroll-padding-bottom: 6rem; }
+.case-record .status-dialog { padding-bottom: 0; }
+.status-dialog h2 { font-size: 1.35rem; margin-bottom: .25rem; }
+.status-dialog h2 + p { margin: 0 0 1rem; color: var(--muted); }
+.close-balance {
+    display: flex;
+    gap: .5rem;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 9px;
+    background: var(--canvas);
+    padding: .75rem 1rem;
+    font-size: .92rem;
+}
+.close-balance strong { font-size: 1.1rem; color: var(--teal); font-variant-numeric: tabular-nums; }
+.status-dialog fieldset { margin-top: 1.15rem; }
+.status-dialog legend { font-size: 1rem; margin-bottom: .45rem; }
+.reason-options { display: grid; gap: .1rem; padding: .35rem; }
+.reason-options label { display: flex; align-items: center; gap: .65rem; cursor: pointer; font-weight: 500; padding-block: .25rem; }
+.reason-options label:last-child { color: var(--teal); font-weight: 650; }
+.reason-options input { accent-color: var(--teal); flex: none; width: 1rem; height: 1rem; margin: 0; }
+.status-dialog fieldset > div:not(.reason-options) { margin-top: .85rem; }
+.status-dialog input[type=text], .status-dialog textarea { margin-top: .25rem; }
+.status-dialog .actions { gap: .8rem; padding: 1.2rem 0 0; margin-top: 1.35rem; }
+.status-dialog fieldset .actions { position: sticky; bottom: 0; background: white; padding-block: 1rem; }
+
+/* Shared closure reasons */
+.reason-editor + section, .reason-row + .reason-row { border-top: 1px solid var(--line); }
+.reason-editor .actions { padding: 0; border: 0; }
+.reason-row { display: flex; gap: 1rem; align-items: center; padding-block: .9rem; }
+.reason-row strong { font-weight: 550; margin-right: auto; }
+.reason-row a { font-size: .9rem; }
+.reason-row .remove-reason { color: var(--danger); }
+@media (max-width: 650px) {
+    .case-tabs { margin-inline: 1.2rem; width: auto; }
+    .case-tabs button { flex: 1; padding-inline: .3rem; }
+    .button.close-case { width: 100%; }
+    .status-dialog { padding: 1.2rem; }
+    .status-dialog .actions { gap: .6rem; }
+    .status-dialog .button { flex: 1; padding-inline: .5rem; }
+    .reason-row { gap: .8rem; }
 }

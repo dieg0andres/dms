@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import path
 from django.views.generic import RedirectView
 
-from main import case_views, demand_views, lawyer_views, views
+from main import case_views, closure_views, demand_views, lawyer_views, views
 
 provider_redirect = RedirectView.as_view(
     pattern_name="provider_list", query_string=True, http_method_names=["get", "head"],
@@ -29,9 +29,14 @@ urlpatterns = [
     path("cases/add/", case_views.case_form, name="case_add"),
     path("cases/<int:pk>/", case_views.case_detail, name="case_detail"),
     path("cases/<int:pk>/edit/", case_views.case_form, name="case_edit"),
+    path("cases/<int:pk>/reopen/", case_views.case_reopen, name="case_reopen"),
     path("cases/<int:pk>/documents/<int:document_id>/", case_views.case_document, name="case_document"),
     path("cases/<int:pk>/documents/<int:document_id>/delete/", case_views.case_document_delete,
          name="case_document_delete"),
+    path("case-closure-reasons", closure_views.reasons, name="closure_reasons"),
+    path("case-closure-reasons/<int:pk>/edit/", closure_views.reasons, name="closure_reason_edit"),
+    path("case-closure-reasons/<int:pk>/remove/", closure_views.remove_reason, name="closure_reason_remove"),
+    path("case-closure-reasons/<int:pk>/restore/", closure_views.restore_reason, name="closure_reason_restore"),
     path("medical-service-providers", views.provider_list, name="provider_list"),
     path("medical-service-providers/", provider_redirect),
     path("providers/add/", views.provider_form, name="provider_add"),

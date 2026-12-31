@@ -8,9 +8,10 @@
     <div class="title-row"><h1>{% if case %}Edit {{ case.case_number }}{% else %}Add case{% endif %}</h1></div>
     <form class="panel case-record" method="post" enctype="multipart/form-data" autocomplete="off">
         {% csrf_token %}
-        {% if form.errors or uploads.errors %}
+        {% if form.errors or uploads.errors or closure.errors %}
             <div class="notice error" role="alert">
                 Review the highlighted fields. {{ form.non_field_errors }}{{ uploads.non_field_errors }}
+                {% if closure.errors %}Check the reason under Close Case.{% endif %}
                 {% if uploads.files %}No files were saved. <a href="#documents">Choose your files again</a> before saving.{% endif %}
             </div>
         {% endif %}
@@ -90,9 +91,49 @@
         </section>
         {% include "main/case_documents.html" %}
         <div class="actions">
+            {% if case %}
+                <button type="button" class="button secondary close-case" aria-haspopup="dialog" data-open-status>Close Case</button>
+            {% endif %}
             <a class="cancel" href="{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
             <button class="button" type="submit">{% if case %}Save changes{% else %}Save case{% endif %}</button>
         </div>
+        {% if case %}
+            <dialog class="status-dialog" aria-labelledby="close-title"
+                    {% if closure.errors and not form.errors and not uploads.errors and not uploads.files %}data-show-errors{% endif %}>
+                <h2 id="close-title">Close Case</h2>
+                <p>{{ case.case_number }} · <span id="close-patient">{{ case.patient_name }}</span></p>
+                <div class="close-balance">Outstanding balance <strong id="close-balance"></strong></div>
+                <p class="hint">This saves your changes and closes the case today (Eastern time). Reopen it to make further changes.</p>
+                <fieldset disabled>
+                    <legend>{{ closure.reason.label }}</legend>
+                    <input type="hidden" name="action" value="close">
+                    {{ closure.non_field_errors }}
+                    {{ closure.reason.errors }}
+                    <div class="reason-options">
+                        {% for option in closure.reason %}
+                            <label>{{ option.tag }} {{ option.choice_label }}</label>
+                        {% endfor %}
+                    </div>
+                    <div data-choice="other" hidden>
+                        {{ closure.other_reason.label_tag }}
+                        {{ closure.other_reason }}
+                        {{ closure.other_reason.errors }}
+                        <div class="hint">Only this case will use this explanation.</div>
+                    </div>
+                    <div data-choice="new" hidden>
+                        {{ closure.new_reason.label_tag }}
+                        {{ closure.new_reason }}
+                        {{ closure.new_reason.errors }}
+                        <div class="hint">This reason will be available for all cases.</div>
+                    </div>
+                    {% include "main/case_field.html" with field=closure.comment optional=True %}
+                    <div class="actions">
+                        <button type="button" class="button secondary" data-cancel-status>Cancel</button>
+                        <button type="submit" class="button">Close Case</button>
+                    </div>
+                </fieldset>
+            </dialog>
+        {% endif %}
     </form>
     {% if case %}
         <dialog id="delete-document-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
@@ -109,4 +150,5 @@
         </dialog>
     {% endif %}
     <script src="{% static 'main/cases.js' %}"></script>
+    {% if case %}<script src="{% static 'main/case_status.js' %}"></script>{% endif %}
 {% endblock %}

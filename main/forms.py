@@ -9,7 +9,7 @@ from django.db.models.functions import Lower
 
 from .document_types import CONTENT_TYPES, matches_format
 from .models import (
-    Case, CaseDocument, DocumentKind, InsuranceCompany, InsuranceCompanyName,
+    Case, CaseDocument, ClosureReason, DocumentKind, InsuranceCompany, InsuranceCompanyName,
     InsuranceCompanyPersonalContact, MedicalServiceProvider, MedicalServiceProviderContact,
 )
 
@@ -56,12 +56,13 @@ class CaseDocumentsForm(forms.Form):
             if len(self.files.getlist(key)) > 1:
                 self.add_error(key, "Choose one file for this document.")
 
-    def save_case(self, case_form):
+    def save_case(self, case_form, *, actor, closure=None):
         # File storage doesn't participate in SQLite transactions. Roll back new
         # paths on failure and retire replaced paths only after a successful commit.
         with ExitStack() as cleanup:
             with transaction.atomic():
-                case = case_form.save()
+                case = case_form.save(commit=False)
+                case.save(actor=actor)
                 for kind, upload in self.cleaned_data.items():
                     if not upload:
                         continue
@@ -73,6 +74,8 @@ class CaseDocumentsForm(forms.Form):
                     document.file.save(upload.name, upload, save=False)
                     cleanup.callback(document.file.storage.delete, document.file.name)
                     document.save()
+                if closure:
+                    case.close(actor=actor, **closure.cleaned_data)
             cleanup.pop_all()
         return case
 
@@ -121,6 +124,55 @@ class CaseForm(forms.ModelForm):
         insurer.empty_label = "Select an insurance company"
         for field in ("provider_charge", "amount_paid"):
             self.fields[field].widget.attrs.update(min="0", inputmode="decimal")
+
+
+class ClosureReasonForm(forms.ModelForm):
+    class Meta:
+        model = ClosureReason
+        fields = ["name"]
+
+
+class CloseCaseForm(forms.Form):
+    reason = forms.ChoiceField(
+        label="Reason for closing", widget=forms.RadioSelect,
+        error_messages={"required": "Choose a reason for closing.", "invalid_choice": "Choose an available reason."},
+    )
+    other_reason = forms.CharField(label="Explain why you’re closing this case", required=False,
+                                   widget=forms.Textarea(attrs={"rows": 2}))
+    new_reason = forms.CharField(label="New reason", required=False, max_length=150)
+    comment = forms.CharField(label="Additional comments", required=False, widget=forms.Textarea(attrs={"rows": 2}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.reasons = {str(r.pk): r for r in ClosureReason.objects.filter(retired=False)}
+        self.fields["reason"].choices = [
+            *((key, reason.name) for key, reason in self.reasons.items()),
+            ("other", "Other"), ("new", "Add new reason"),
+        ]
+
+    def clean(self):
+        values = super().clean()
+        choice = values.get("reason")
+        name = values.pop("new_reason", "")
+        if choice == "new":
+            form = ClosureReasonForm({"name": name})
+            if not form.is_valid():
+                for errors in form.errors.values():
+                    self.add_error("new_reason", errors)
+            else:
+                values["reason"] = form.instance
+        elif choice == "other":
+            values["reason"] = None
+            if not values.get("other_reason"):
+                self.add_error("other_reason", "Enter a reason for this case.")
+        elif choice:
+            values["reason"] = self.reasons[choice]
+        return values
+
+
+class ReopenCaseForm(forms.Form):
+    closure_id = forms.IntegerField(min_value=1, widget=forms.HiddenInput)
+    comment = forms.CharField(label="Reopening comment", required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
 
 class ProviderForm(forms.ModelForm):

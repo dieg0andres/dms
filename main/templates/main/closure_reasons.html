@@ -1,0 +1,62 @@
+{% extends "main/case_base.html" %}
+{% block title %}Case closure reasons{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block back_url %}{% if reason %}{% url 'closure_reasons' %}{% else %}{% url 'home' %}{% endif %}{% endblock %}
+{% block back_label %}{% if reason %}Case closure reasons{% else %}Dashboard{% endif %}{% endblock %}
+{% block body %}
+    <h1>{% if reason %}Edit closure reason{% else %}Case closure reasons{% endif %}</h1>
+    <div class="panel case-record">
+        {% if can_edit %}
+            <form method="post" class="editor reason-editor">
+                {% csrf_token %}
+                <div>
+                    <label for="{{ form.name.id_for_label }}">{% if reason %}Reason{% else %}New reason{% endif %}</label>
+                    {{ form.name }}
+                    {{ form.name.errors }}{{ form.non_field_errors }}
+                    {% if reason %}
+                        <div class="hint">Past closures keep the wording recorded at the time.</div>
+                    {% else %}
+                        <div class="hint">These reasons are shared across all cases. Use Other for a one-time explanation.</div>
+                    {% endif %}
+                </div>
+                <div class="actions">
+                    {% if reason %}<a class="cancel" href="{% url 'closure_reasons' %}">Cancel</a>{% endif %}
+                    <button class="button" type="submit">{% if reason %}Save changes{% else %}Add reason{% endif %}</button>
+                </div>
+            </form>
+        {% endif %}
+        {% if not reason %}
+            <section>
+                <h2>Available reasons</h2>
+                {% for item in available %}
+                    <div class="reason-row">
+                        <strong>{{ item.name }}</strong>
+                        {% if can_edit %}
+                            <a href="{% url 'closure_reason_edit' item.pk %}" aria-label="Edit {{ item.name }}">Edit</a>
+                            <a class="remove-reason" href="{% url 'closure_reason_remove' item.pk %}" aria-label="Remove {{ item.name }}">Remove</a>
+                        {% endif %}
+                    </div>
+                {% empty %}
+                    <p class="hint">No shared reasons yet. Other is always available.</p>
+                {% endfor %}
+            </section>
+            {% if retired %}
+                <section>
+                    <h2>Retired reasons</h2>
+                    <p class="hint">These remain in case history and are hidden when closing a case.</p>
+                    {% for item in retired %}
+                        <div class="reason-row">
+                            <strong>{{ item.name }}</strong>
+                            {% if can_edit %}
+                                <form method="post" action="{% url 'closure_reason_restore' item.pk %}">
+                                    {% csrf_token %}
+                                    <button class="button secondary" type="submit" aria-label="Restore {{ item.name }}">Restore</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </section>
+            {% endif %}
+        {% endif %}
+    </div>
+{% endblock %}

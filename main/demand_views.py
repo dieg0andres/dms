@@ -12,7 +12,7 @@ from .demand_docx import FIELDS, TemplateError, fill_template
 from .demand_files import letter_pdf
 from .demand_pdf import PDFConversionError
 from .demands import activate_template, delete_letter, generate_letter, read_document, sample_values, upload_template
-from .models import Case, DemandLetter, DemandTemplate
+from .models import Case, CaseConflict, DemandLetter, DemandTemplate
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -88,7 +88,7 @@ def generate(request, pk):
         letter = generate_letter(pk, request.POST.get("version"))
     except Case.DoesNotExist:
         raise Http404("This case is unavailable.") from None
-    except TemplateError as exc:
+    except (CaseConflict, TemplateError) as exc:
         messages.error(request, str(exc), extra_tags="demand")
     except OSError:
         messages.error(request, "Could not read the master or save the letter. No letter was created.",
@@ -127,13 +127,16 @@ def letter_delete(request, pk, letter_id):
         return denied
     letter = get_object_or_404(DemandLetter.objects.select_related("case"), case_id=pk, pk=letter_id)
     back = reverse("case_detail", args=[pk]) + "#pre-suit-demand"
+    if letter.case.is_closed:
+        messages.error(request, "Reopen this case before deleting a letter.", extra_tags="demand")
+        return redirect(back)
     if request.method != "POST":
         return render(request, "main/demand_letter_delete.html", {"letter": letter, "back": back})
     try:
         delete_letter(letter)
     except DemandLetter.DoesNotExist:
         raise Http404("This saved letter is unavailable.") from None
-    except TemplateError as exc:
+    except (CaseConflict, TemplateError) as exc:
         messages.error(request, str(exc), extra_tags="demand")
     except (OSError, DatabaseError):
         messages.error(request, "Could not delete the saved letter. Please try again.", extra_tags="demand")

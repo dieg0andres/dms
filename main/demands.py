@@ -85,7 +85,7 @@ def generate_letter(case_id, expected_version):
     try:
         with transaction.atomic():
             # Take the SQLite writer slot before reading the current case and master.
-            Case.objects.filter(pk=case_id).update(psd_generated_date=today)
+            Case.update_active(case_id, psd_generated_date=today)
             case = Case.objects.select_related("insurance_company", "provider").get(pk=case_id)
             version = DemandTemplate.objects.filter(active=True).first()
             if not version or str(version.pk) != expected_version:
@@ -112,14 +112,13 @@ def delete_letter(letter):
         with transaction.atomic(durable=True):
             # Acquire the writer slot before fetching the file names. The PDF
             # may have finished since the confirmation page or POST lookup.
-            case = Case.objects.filter(pk=letter.case_id)
-            case.update(psd_generated_date=None)
+            Case.update_active(letter.case_id, psd_generated_date=None)
             letters = DemandLetter.objects.filter(case_id=letter.case_id)
             current = letters.get(pk=letter.pk, file=letter.file.name)
             current.delete()
             latest = letters.order_by("-generated_at", "-pk").values_list("generated_at", flat=True).first()
             if latest:
-                case.update(psd_generated_date=letter_date(latest))
+                Case.objects.filter(pk=letter.case_id).update(psd_generated_date=letter_date(latest))
 
             for field, pdf in ((current.file, False), (current.pdf_file, True)):
                 if not field:

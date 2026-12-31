@@ -35,7 +35,7 @@ class DMSAdminSite(AdminSite):
             (
                 "main_medicalserviceprovider_", "main_medicalserviceprovidercontact_",
                 "main_insurancecompany_", "main_insurancecompanyname_", "main_insurancecompanypersonalcontact_",
-                "main_case_", "main_casedocument_",
+                "main_case_", "main_casedocument_", "main_casehistory_", "main_closurereason_",
                 "main_demandtemplate_", "main_demandletter_", "auth_",
                 "main_lawyer_",
             )

@@ -1,10 +1,11 @@
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -12,8 +13,8 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from config.admin import local_preview
 
 from .case_filters import CaseFilters
-from .forms import CaseDocumentsForm, CaseForm
-from .models import Case, CaseDocument, DemandTemplate, DocumentKind
+from .forms import CaseDocumentsForm, CaseForm, CloseCaseForm, ReopenCaseForm
+from .models import Case, CaseConflict, CaseDocument, DemandTemplate, DocumentKind
 
 
 def can_access(request, action):
@@ -79,10 +80,14 @@ def case_document_delete(request, pk, document_id):
 @never_cache
 @sensitive_post_parameters()
 @require_http_methods(["GET", "HEAD", "POST"])
+@timezone.override("America/New_York")
 def case_list(request):
     if denied := require_access(request, "view"):
         return denied
-    context = CaseFilters(request.POST).context(case_records())
+    data = request.POST if request.method == "POST" else {"status": request.GET.get("status")}
+    context = CaseFilters(data).context(case_records())
+    # Keep the status controls available even if every case has been closed.
+    context["show_table"] = context["show_table"] or Case.objects.exists()
     return render(request, "main/case_list.html", {**context, "can_add": can_access(request, "add")})
 
 
@@ -92,11 +97,35 @@ def case_detail(request, pk):
     if denied := require_access(request, "view"):
         return denied
     case = get_object_or_404(case_records(), pk=pk)
+    history = list(case.history.all())
+    can_change = can_access(request, "change")
+    closure = history[0] if case.is_closed else None
     return render(request, "main/case_detail.html", {
         "master": DemandTemplate.objects.filter(active=True).first(),
         "letters": case.demand_letters.all(),
-        "case": case, "can_edit": can_access(request, "change"), "slots": document_slots(case),
+        "case": case, "can_edit": can_change and not case.is_closed, "slots": document_slots(case),
+        "history": history, "closure": closure,
+        "reopen": ReopenCaseForm(initial={"closure_id": closure.pk}, label_suffix="") if can_change and closure else None,
     })
+
+
+@never_cache
+@sensitive_post_parameters()
+@require_POST
+def case_reopen(request, pk):
+    if denied := require_access(request, "change"):
+        return denied
+    case = get_object_or_404(Case, pk=pk)
+    form = ReopenCaseForm(request.POST)
+    if request.POST.get("confirm") == "yes" and form.is_valid():
+        try:
+            case.reopen(actor=request.user, **form.cleaned_data)
+        except CaseConflict as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"{case.case_number} was reopened.")
+            return redirect("case_edit", pk=pk)
+    return redirect("case_detail", pk=pk)
 
 
 @never_cache
@@ -106,22 +135,32 @@ def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
         return denied
     case = get_object_or_404(Case, pk=pk) if pk is not None else None
+    if case and case.is_closed:
+        messages.error(request, "This case is closed. Reopen it before making changes.")
+        return redirect("case_detail", pk=pk)
     data = request.POST if request.method == "POST" else None
+    closing = case is not None and request.POST.get("action") == "close"
+    closure = CloseCaseForm(data if closing else None, label_suffix="") if case else None
     form = CaseForm(data, instance=case, label_suffix="")
     uploads = CaseDocumentsForm(data, request.FILES or None, label_suffix="")
     can_view = can_access(request, "view")
-    if data is not None and form.is_valid() and uploads.is_valid():
+    if data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid()):
         try:
-            saved = uploads.save_case(form)
+            saved = uploads.save_case(form, actor=request.user, closure=closure if closing else None)
+        except CaseConflict as exc:
+            messages.error(request, str(exc))
+            return redirect("case_detail", pk=pk)
+        except ValidationError as exc:
+            (closure if closing else form).add_error(None, exc.messages)
         except OSError:
             uploads.add_error(None, "Could not store the documents. No changes were saved.")
         else:
-            action = "updated" if case else "created"
+            action = "closed" if closing else "updated" if case else "created"
             messages.success(request, f"{saved.case_number} was {action}.")
             if can_view:
                 return redirect("case_detail", pk=saved.pk)
             return redirect("case_add")
     return render(request, "main/case_form.html", {
         "case": case, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
-        "uploads": uploads, "slots": document_slots(case, uploads),
+        "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
     })

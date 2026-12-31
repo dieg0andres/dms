@@ -5,8 +5,9 @@ SQLite database per environment.
 
 ## Directories
 
-The dashboard at `/` links to cases, medical service providers, insurance
-companies, lawyers, document templates and Django admin at `/admin/`.
+The dashboard at `/` links to cases, case closure reasons, medical service
+providers, insurance companies, lawyers, document templates and Django admin
+at `/admin/`.
 The provider, insurance company and lawyer directories
 allow anyone who can reach them to add, edit and delete entries
 without signing in. Use test data while access is open.
@@ -31,7 +32,7 @@ At `/cases`, add a case or open the patient’s name to review and edit it.
 Cases start in newest-first order. Case numbers stay on individual records.
 Search by case number, patient, claim or policy number, provider or insurer short name.
 Use the local loopback preview or sign in as staff with the appropriate
-case permissions. Deletion is available in Django admin.
+case permissions. Active cases can be deleted in Django admin.
 
 Each case links to one provider office and one insurance company. The case
 shows the linked provider name and the insurer’s current short name.
@@ -47,6 +48,43 @@ Migration 0005 adds the Case table. SQLite generates a unique case number
 such as `DMS-000001` from the internal ID. The certified mail number and
 sent date can be entered independently. Case details show the date of the
 latest saved pre-suit demand letter.
+
+### Closing and reopening cases
+
+New cases start **Active**. The case list opens on Active, with **Closed**
+and **All** available alongside it. The selection carries through searches,
+column filters, sorting and pagination. Case creation and status dates on
+these screens use Eastern time.
+
+Case editors can select **Close Case** at the bottom of the edit page.
+Select a shared reason, add a new shared reason, or choose **Other** and
+enter a one-time explanation. Comments are optional. The dialog shows the
+balance after pending edits. A balance above zero is allowed. Confirming
+saves the edits, selected files and closure together. DMS records the
+current time automatically. Canceling returns to the unsaved form.
+
+Closed cases are read-only, including in Django admin. Attached documents
+and saved demand letters remain available for download and saved letters
+can still be printed. Reopen before changing a case, managing uploads,
+generating or deleting a letter, or deleting the case. On the case page,
+**Reopen Case** allows an optional comment. **No** leaves the case closed.
+**Yes** returns it to Active and opens the edit form.
+
+**Case history** shows creation, closures and reopenings, newest first.
+It records the timestamp, username when signed in, and any status comment.
+Each closure preserves its original reason wording and balance. The history
+stays with the case through future edits and reopenings. Deleting an active
+case in admin also deletes its history.
+
+Use **Case closure reasons** at `/case-closure-reasons` to manage the shared
+list. Case viewers can read it and case editors can add, rename and remove
+reasons. Removing an unused reason deletes it. Removing a used reason
+retires it from future selections until restored. **Other** is always
+available and never adds its explanation to the shared list.
+
+Migration 0018 marks every existing case Active, records one Created entry
+at its original creation time and installs six editable starting reasons.
+It leaves existing case documents and letters in place.
 
 ### Pre-suit demand master template
 
@@ -117,7 +155,7 @@ missing PDF from the verified Word file. A lock on the Word file keeps
 concurrent requests from converting the same letter twice. The backup
 helper checks both files when a PDF has been saved.
 
-Case editors can use **Delete** beside either download and confirm the
+On active cases, editors can use **Delete** beside either download and confirm the
 filename, generation time and template version. DMS permanently removes
 the saved Word file, its PDF and the letter's database record. Deleting
 during conversion prevents the pending PDF from being saved.

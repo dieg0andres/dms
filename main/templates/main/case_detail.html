@@ -1,22 +1,40 @@
 {% extends "main/case_base.html" %}
-{% load static %}
+{% load static tz %}
 {% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/demands.css' %}">{% endblock %}
 {% block title %}{{ case.case_number }}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
+{% block back_url %}{% url 'case_list' %}{% if case.is_closed %}?status=closed{% endif %}{% endblock %}
 {% block body %}
     <div class="title-row">
         <div>
-            <h1>{{ case.case_number }}</h1>
-            <div class="hint">Created {{ case.created_at|date:"M j, Y" }}</div>
+            <h1>{{ case.case_number }} <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span></h1>
+            <div class="hint">Created {{ case.created_at|timezone:"America/New_York"|date:"M j, Y" }}</div>
         </div>
         {% if can_edit %}
             <a class="button" href="{% url 'case_edit' case.pk %}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
                 Edit case
             </a>
+        {% elif reopen %}
+            <button type="button" class="button" aria-haspopup="dialog" data-open-status>Reopen Case</button>
         {% endif %}
     </div>
     <article class="panel case-record">
+        {% if closure %}
+            <section class="closure-summary">
+                <h2>Closed {{ closure.occurred_at|timezone:"America/New_York"|date:"M j, Y" }}</h2>
+                <dl class="case-grid two">
+                    <div>
+                        <dt>Closure reason</dt>
+                        <dd class="case-comments">{% if not closure.reason_id %}Other · {% endif %}{{ closure.reason_text }}</dd>
+                    </div>
+                    <div><dt>Balance at closure</dt><dd>${{ closure.balance|floatformat:"2g" }}</dd></div>
+                    {% if closure.comment %}
+                        <div class="full"><dt>Closure comments</dt><dd class="case-comments">{{ closure.comment }}</dd></div>
+                    {% endif %}
+                </dl>
+            </section>
+        {% endif %}
         <section>
             <h2>Claim</h2>
             <dl class="case-grid two">
@@ -67,5 +85,39 @@
             {% include "main/demand_letters.html" %}
         </section>
         {% include "main/case_documents.html" %}
+        <section id="case-history">
+            <h2>Case history</h2>
+            <ol class="case-history">
+                {% for event in history %}
+                    <li>
+                        <div class="event-heading">
+                            <strong>{{ event.get_action_display }}</strong>
+                            <span>{{ event.occurred_at|timezone:"America/New_York"|date:"M j, Y · g:i a" }} ET{% if event.actor %} · {{ event.actor }}{% endif %}</span>
+                        </div>
+                        {% if event.action == "closed" %}
+                            <div class="case-comments">{% if not event.reason_id %}Other · {% endif %}{{ event.reason_text }}</div>
+                            <div class="hint">Balance at closure · ${{ event.balance|floatformat:"2g" }}</div>
+                        {% endif %}
+                        {% if event.comment %}<p class="case-comments">{{ event.comment }}</p>{% endif %}
+                    </li>
+                {% endfor %}
+            </ol>
+        </section>
     </article>
+    {% if reopen %}
+        <dialog class="status-dialog" aria-labelledby="reopen-title">
+            <form method="post" action="{% url 'case_reopen' case.pk %}" autocomplete="off">
+                {% csrf_token %}
+                {{ reopen.closure_id }}
+                <h2 id="reopen-title">Are you sure you want to reopen this case?</h2>
+                <p>{{ case.case_number }} · {{ case.patient_name }}</p>
+                {% include "main/case_field.html" with field=reopen.comment optional=True %}
+                <div class="actions">
+                    <button type="button" class="button secondary" data-cancel-status autofocus>No</button>
+                    <button type="submit" class="button" name="confirm" value="yes">Yes</button>
+                </div>
+            </form>
+        </dialog>
+        <script src="{% static 'main/case_status.js' %}"></script>
+    {% endif %}
 {% endblock %}

@@ -15,6 +15,7 @@ def amount_filter(label):
 class CaseFilters(TableFilters):
     singular, plural = "case", "cases"
     default_order = "-created"
+    statuses = [*Case.Status.choices, ("all", "All")]
     columns = {
         "patient": Column("Patient", "patient_sort", ("patient",)),
         "provider": Column("Provider", "provider_sort", ("provider_id", "provider")),
@@ -34,7 +35,14 @@ class CaseFilters(TableFilters):
     balance_min = amount_filter("Minimum ($)")
     balance_max = amount_filter("Maximum ($)")
 
+    def __init__(self, data):
+        super().__init__(data)
+        status = data.get("show_status", data.get("status"))
+        self.status = status if status in dict(self.statuses) else Case.Status.ACTIVE
+
     def filter_rows(self, cases, query):
+        if self.status != "all":
+            cases = cases.filter(status=self.status)
         for term in query.split(maxsplit=7):
             cases = cases.filter(
                 Q(case_number__icontains=term) | Q(claim_number__icontains=term)

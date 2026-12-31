@@ -10,7 +10,7 @@ from config.admin import local_admin_preview
 
 from .forms import BaseCompanyNameFormSet, BaseContactFormSet, CaseForm
 from .models import (
-    Case, CaseDocument, DemandLetter, DemandTemplate, InsuranceCompany,
+    Case, CaseDocument, CaseHistory, ClosureReason, DemandLetter, DemandTemplate, InsuranceCompany,
     InsuranceCompanyName, InsuranceCompanyPersonalContact, Lawyer,
     MedicalServiceProvider, MedicalServiceProviderContact,
 )
@@ -98,13 +98,14 @@ class LawyerAdmin(DirectoryAdmin):
 @admin.register(Case)
 class CaseAdmin(DirectoryAdmin):
     form = CaseForm
-    list_display = ("case_number", "patient_name", "provider", "insurance_company", "balance", "created_at")
+    list_display = ("case_number", "status", "patient_name", "provider", "insurance_company", "balance", "created_at")
+    list_filter = ("status",)
     list_select_related = ("provider", "insurance_company")
     search_fields = ("case_number",)
     search_help_text = "Search by case number."
-    readonly_fields = ("case_number", "created_at", "updated_at", "balance", "psd_generated_date")
+    readonly_fields = ("case_number", "status", "created_at", "updated_at", "balance", "psd_generated_date")
     fieldsets = (
-        (None, {"fields": ("case_number", "created_at", "updated_at", "provider", "insurance_company",
+        (None, {"fields": ("case_number", "status", "created_at", "updated_at", "provider", "insurance_company",
                            "claim_number", "date_of_loss")}),
         ("Patient", {"fields": ("patient_first_name", "patient_last_name", "patient_middle_name")}),
         ("Policyholder", {"fields": ("policyholder_is_patient", "policyholder_first_name",
@@ -115,6 +116,15 @@ class CaseAdmin(DirectoryAdmin):
         ("Pre-suit demand", {"fields": ("tracking_number", "psd_generated_date", "psd_sent_date")}),
     )
 
+    def has_change_permission(self, request, obj=None):
+        return not (obj and obj.is_closed) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not (obj and obj.is_closed) and super().has_delete_permission(request, obj)
+
+    def save_model(self, request, obj, form, change):
+        obj.save(actor=request.user)
+
     @admin.display(description="Balance")
     def balance(self, obj):
         if obj.provider_charge is None or obj.amount_paid is None:
@@ -122,22 +132,22 @@ class CaseAdmin(DirectoryAdmin):
         return f"${obj.balance:,.2f}"
 
 
-@admin.register(CaseDocument)
-class CaseDocumentAdmin(admin.ModelAdmin):
-    """Read-only index. Use the case form for validated uploads and replacements."""
+@admin.register(ClosureReason)
+class ClosureReasonAdmin(DirectoryAdmin):
+    list_display = ("name", "retired")
+    list_filter = ("retired",)
+    search_fields = ("name",)
+    actions = None
 
-    list_display = ("case", "kind", "filename", "size", "uploaded_at", "download")
-    readonly_fields = (*list_display, "content_type")
-    fields = readonly_fields
-    ordering = ("-uploaded_at",)
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and (obj is None or not obj.closures.exists())
+
+
+class CaseChildAdmin(admin.ModelAdmin):
+    """Read-only index for records that share the parent case's access rules."""
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("case")
-
-    @admin.display(description="File")
-    def download(self, obj):
-        url = reverse("case_document", args=[obj.case_id, obj.pk])
-        return format_html('<a href="{}">Download</a>', url)
 
     def has_module_permission(self, request):
         return self.has_view_permission(request)
@@ -159,6 +169,28 @@ class CaseDocumentAdmin(admin.ModelAdmin):
         return request.resolver_match.url_name in {"main_case_delete", "main_case_changelist"} and (
             local_admin_preview(request) or request.user.has_perm("main.delete_case")
         )
+
+
+@admin.register(CaseHistory)
+class CaseHistoryAdmin(CaseChildAdmin):
+    list_display = ("case", "action", "occurred_at", "actor", "reason_text", "balance")
+    list_filter = ("action",)
+    search_fields = ("case__case_number",)
+    readonly_fields = (*list_display, "comment")
+    fields = readonly_fields
+
+
+@admin.register(CaseDocument)
+class CaseDocumentAdmin(CaseChildAdmin):
+    list_display = ("case", "kind", "filename", "size", "uploaded_at", "download")
+    readonly_fields = (*list_display, "content_type")
+    fields = readonly_fields
+    ordering = ("-uploaded_at",)
+
+    @admin.display(description="File")
+    def download(self, obj):
+        url = reverse("case_document", args=[obj.case_id, obj.pk])
+        return format_html('<a href="{}">Download</a>', url)
 
     def lookup_allowed(self, lookup, value, request=None):
         if lookup.split("__", 1)[0] == "file":
