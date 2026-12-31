@@ -87,6 +87,21 @@
             </td>
             <td data-label="Date of loss">{{ case.date_of_loss|date:"M j, Y" }}</td>
             <td data-label="Date created">{{ case.created_at|date:"M j, Y" }}</td>
+            <td data-label="Tracking">
+                {% if case.mailing_id %}
+                    <svg class="tracking-mark assigned" viewBox="0 0 24 24" role="img">
+                        <title>Certified mail tracking number assigned</title>
+                        <path d="m4 12 5 5L20 6"/>
+                    </svg>
+                {% else %}
+                    <svg class="tracking-mark" viewBox="0 0 24 24" role="img">
+                        <title>No certified mail tracking number assigned</title>
+                        <path d="m6 6 12 12M18 6 6 18"/>
+                    </svg>
+                {% endif %}
+            </td>
+            <td data-label="PSD generated">{{ case.psd_generated_date|date:"M j, Y" }}</td>
+            <td data-label="PSD sent">{{ case.psd_sent_date|date:"M j, Y" }}</td>
             <td data-label="Balance">${{ case.balance|floatformat:"2g" }}</td>
         </tr>
     {% endfor %}

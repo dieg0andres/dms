@@ -7,7 +7,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from .forms import CaseForm
-from .models import Case, InsuranceCompany, MedicalServiceProvider
+from .models import Case, CertifiedMail, InsuranceCompany, MedicalServiceProvider
 
 
 @override_settings(DEBUG=True)
@@ -202,14 +202,54 @@ class CaseTests(TestCase):
         self.assertContains(result, f'href="{reverse("provider_edit", args=[self.provider.pk])}">HBC West</a>')
         self.assertContains(result, '<td data-label="Date of loss">Feb 1, 2026</td>', html=True)
         self.assertEqual([column["label"] for column in result.context["columns"]], [
-            "Patient", "Provider", "Insurance company", "Date of loss", "Date created", "Balance",
+            "Patient", "Provider", "Insurance company", "Date of loss", "Date created",
+            "Tracking", "PSD generated", "PSD sent", "Balance",
         ])
-        self.assertContains(result, 'name="sort"', count=6)
-        self.assertContains(result, 'name="table-filters"', count=6)
+        self.assertContains(result, 'name="sort"', count=9)
+        self.assertContains(result, 'name="table-filters"', count=9)
         self.case.close(actor=None, reason=None, other_reason="Complete", comment="")
         closed = self.client.post(self.listing, {"status": "closed"})
         self.assertContains(closed, f'<th scope="row"><a href="{self.detail}">Jamie Alex Sample</a>'
                                     '<span class="case-status closed">Closed</span></th>', html=True)
+
+    def test_summary_shows_current_tracking_assignment_and_independent_demand_dates(self):
+        Case.objects.update(previous_tracking_number="Old manual number")
+        empty = self.client.get(self.listing)
+        self.assertContains(empty, "<title>No certified mail tracking number assigned</title>")
+        self.assertNotContains(empty, "Old manual number")
+        self.assertContains(empty, '<td data-label="PSD generated"></td>', html=True)
+        self.assertContains(empty, '<td data-label="PSD sent"></td>', html=True)
+
+        label = CertifiedMail.objects.create(number="0" * 22)
+        Case.objects.update(mailing=label, psd_generated_date=date(2026, 3, 1))
+        generated = self.client.get(self.listing)
+        self.assertContains(generated, "<title>Certified mail tracking number assigned</title>")
+        self.assertNotContains(generated, str(label))
+        self.assertContains(generated, '<td data-label="PSD generated">Mar 1, 2026</td>', html=True)
+        self.assertContains(generated, '<td data-label="PSD sent"></td>', html=True)
+
+        Case.objects.update(psd_generated_date=None, psd_sent_date=date(2026, 3, 2))
+        sent = self.client.get(self.listing)
+        self.assertContains(sent, "<title>Certified mail tracking number assigned</title>")
+        self.assertContains(sent, '<td data-label="PSD generated"></td>', html=True)
+        self.assertContains(sent, '<td data-label="PSD sent">Mar 2, 2026</td>', html=True)
+
+    def test_filter_cases_by_tracking_and_demand_dates(self):
+        label = CertifiedMail.objects.create(number="0" * 22)
+        Case.objects.update(mailing=label, psd_generated_date=date(2026, 3, 1))
+        shared = CaseForm(self.data).save()
+        Case.objects.filter(pk=shared.pk).update(mailing=label)
+        sent = CaseForm({**self.data, "psd_sent_date": "2026-03-02"}).save()
+        filters = {"tracking": "yes", "generated": "yes", "sent": "no"}
+        result = self.client.post(self.listing, filters)
+        self.assertEqual(list(result.context["page"]), [self.case])
+        self.assertContains(result, "Tracking</strong> · Assigned")
+        self.assertContains(result, "PSD sent</strong> · No")
+        cleared = self.client.post(self.listing, {**filters, "clear": "generated"})
+        self.assertCountEqual(cleared.context["page"], [self.case, shared])
+        self.assertContains(cleared, "<title>Certified mail tracking number assigned</title>", count=2)
+        opposite = self.client.post(self.listing, {"tracking": "no", "generated": "no", "sent": "yes"})
+        self.assertEqual(list(opposite.context["page"]), [sent])
 
     def test_case_name_tracks_saved_corrections_without_renumbering(self):
         original = self.case.case_number
@@ -267,8 +307,13 @@ class CaseTests(TestCase):
             **self.data, "patient_first_name": "abby", "provider": provider.pk, "insurance_company": insurer.pk,
             "date_of_loss": "2026-02-10", "provider_charge": "9100", "amount_paid": "20",
         }).save()
+        Case.objects.filter(pk=self.case.pk).update(
+            mailing=CertifiedMail.objects.create(number="0" * 22),
+            psd_generated_date=date(2026, 3, 1), psd_sent_date=date(2026, 3, 2),
+        )
         for key, first in (("patient", other), ("provider", self.case), ("insurer", other),
-                           ("loss", self.case), ("created", self.case), ("balance", self.case)):
+                           ("loss", self.case), ("created", self.case), ("tracking", other),
+                           ("generated", other), ("sent", other), ("balance", self.case)):
             with self.subTest(key=key):
                 ascending = self.client.post(self.listing, {"sort": key})
                 rows = list(ascending.context["page"])
@@ -306,7 +351,7 @@ class CaseTests(TestCase):
                 params[field] = miss
                 result = self.client.post(self.listing, params)
                 self.assertContains(result, "No matching cases")
-                self.assertContains(result, 'name="sort"', count=6)
+                self.assertContains(result, 'name="sort"', count=9)
                 cleared = self.client.post(self.listing, {**params, "clear": key})
                 self.assertEqual(list(cleared.context["page"]), [self.case])
                 self.assertEqual(len([col for col in cleared.context["columns"] if col["summary"]]), 5)
@@ -368,7 +413,7 @@ class CaseTests(TestCase):
             self.assertContains(one, "<span>HBC East</span>", html=True)
             self.assertNotContains(one, 'data-label="Provider"')
             self.assertNotContains(one, 'name="sort" value="provider"')
-            self.assertContains(one, 'name="sort"', count=5)
+            self.assertContains(one, 'name="sort"', count=8)
 
         data = {"provider_id": [east.pk, self.provider.pk], "sort": "provider", "q": "Sample"}
         multiple = self.client.post(self.listing, data)

@@ -28,8 +28,8 @@ for (const filter of filters) {
     const state = control => control.type === "checkbox" ? "checked" : "value";
     const saved = controls.map(control => control[state(control)]);
     const select = filter.querySelector("select");
-    if (select) {
-        const text = filter.querySelector("input");
+    const text = filter.querySelector('input[type="text"]');
+    if (select && text) {
         select.addEventListener("change", () => {
             if (select.value) text.value = "";
         });

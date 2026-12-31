@@ -14,6 +14,10 @@ def amount_filter(label):
     return forms.DecimalField(label=label, required=False, min_value=0, max_digits=12, decimal_places=2)
 
 
+def status_filter(label, yes, no):
+    return forms.ChoiceField(label=label, required=False, choices=[("", "All cases"), ("yes", yes), ("no", no)])
+
+
 def loss_suffix(term):
     # SQLite stores dates as YYYY-MM-DD. Match the displayed year without guessing its century.
     month = term[2:5].upper()
@@ -58,6 +62,9 @@ class CaseFilters(TableFilters):
         "insurer": Column("Insurance company", "insurer_sort", ("insurer_id", "insurer")),
         "loss": Column("Date of loss", "date_of_loss", ("loss_from", "loss_to")),
         "created": CREATED,
+        "tracking": Column("Tracking", "has_tracking", ("tracking",)),
+        "generated": Column("PSD generated", "psd_generated_date", ("generated",)),
+        "sent": Column("PSD sent", "psd_sent_date", ("sent",)),
         "balance": Column("Balance", "balance_cents", ("balance_min", "balance_max")),
     }
 
@@ -68,6 +75,9 @@ class CaseFilters(TableFilters):
     insurer = forms.CharField(label="Or enter part of a company name", required=False, max_length=200)
     loss_from = date_filter("From")
     loss_to = date_filter("To")
+    tracking = status_filter("Certified mail tracking number", "Assigned", "Unassigned")
+    generated = status_filter("Pre-suit demand letter generated?", "Yes", "No")
+    sent = status_filter("Pre-suit demand letter sent?", "Yes", "No")
     balance_min = amount_filter("Minimum ($)")
     balance_max = amount_filter("Maximum ($)")
 
@@ -108,6 +118,7 @@ class CaseFilters(TableFilters):
             patient_sort=Lower(Replace(name, Value("  "), Value(" "))),
             provider_sort=Lower("provider__short_name"),
             insurer_sort=Lower("insurance_company__short_name"),
+            has_tracking=Q(mailing_id__isnull=False),
             balance_cents=Cast(Round(balance * 100), BigIntegerField()),
         )
         values = self.cleaned_data
@@ -133,6 +144,12 @@ class CaseFilters(TableFilters):
             cases = cases.filter(date_of_loss__gte=values["loss_from"])
         if values["loss_to"]:
             cases = cases.filter(date_of_loss__lte=values["loss_to"])
+        if values["tracking"]:
+            cases = cases.filter(has_tracking=values["tracking"] == "yes")
+        if values["generated"]:
+            cases = cases.filter(psd_generated_date__isnull=values["generated"] == "no")
+        if values["sent"]:
+            cases = cases.filter(psd_sent_date__isnull=values["sent"] == "no")
         if values["balance_min"] is not None:
             cases = cases.filter(balance_cents__gte=int(values["balance_min"] * 100))
         if values["balance_max"] is not None:

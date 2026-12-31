@@ -44,6 +44,13 @@ the digits visible to the current visitor.
 
 At `/cases`, select a patient’s name to review and edit the case. The status
 appears below the patient’s name. Cases start in newest-first order.
+**Tracking** shows a check mark when a certified mail number is assigned
+and an X otherwise. **PSD generated** shows the date of the latest saved
+pre-suit demand letter. **PSD sent** shows the recorded sent date. Missing
+dates stay blank. To find letters awaiting mailing, filter **PSD generated**
+to **Yes** and **PSD sent** to **No**. Verify the letter’s tracking number
+on the case before mailing.
+
 The case detail page shows a name that combines the provider’s current short name,
 the patient’s last name and the date of loss, as in
 **Harbor West - García-López - 01NOV26**. Corrections update the displayed name

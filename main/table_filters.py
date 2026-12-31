@@ -33,6 +33,8 @@ def date_filter(label):
 def filter_label(fields, cleaned_data):
     values = [cleaned_data[field.name] for field in fields]
     if len(values) == 1:
+        if values[0] and isinstance(fields[0].field, forms.ChoiceField):
+            return dict(fields[0].field.choices)[values[0]]
         return values[0]
     if isinstance(fields[0].field, forms.ChoiceField):
         selected, text = values
