@@ -220,14 +220,15 @@ def case_form(request, pk=None):
         except OSError:
             uploads.add_error(None, "Could not store the documents. No changes were saved.")
         else:
+            if not can_view or (case is None and data.get("action") == "add_another"):
+                messages.success(request, f"Case created · {saved.case_number}")
+                return redirect("case_add")
             action = "closed" if closing else "updated" if case else "created"
             # The destination page identifies the case. Keep names out of message cookies.
-            messages.success(request, f"Case {action}." if can_view else f"Case created · {saved.case_number}")
+            messages.success(request, f"Case {action}.")
             if "psd_sent_date" in form.changed_data and case and case.mailing_id and len(case.mailing.members) > 1:
                 messages.success(request, f"Updated the sent date for all {len(case.mailing.members)} cases.")
-            if can_view:
-                return redirect("case_detail", pk=saved.pk)
-            return redirect("case_add")
+            return redirect("case_detail", pk=saved.pk)
     return render(request, "main/case_form.html", {
         "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
         "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,

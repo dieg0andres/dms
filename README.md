@@ -90,6 +90,10 @@ insurance company from the most recently created case. You can change
 either selection. If a choice is no longer available, its dropdown starts
 blank. Editing an older case does not change the defaults.
 
+Choose **Save case** to open the saved case. For a batch, choose
+**Save and add another** to see the saved case number and start a fresh
+form with just the provider and insurer selected.
+
 New cases and replacement assignments offer active providers and insurers.
 Existing cases keep their current selections, marked **Inactive** when
 applicable. Deactivating a directory entry leaves case status, letters,
