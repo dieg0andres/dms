@@ -49,7 +49,7 @@ def search_cases(cases, query, *, reference_only=False):
 class CaseFilters(TableFilters):
     singular, plural = "case", "cases"
     default_order = "-created"
-    statuses = [*Case.Status.choices, ("all", "All")]
+    status = forms.ChoiceField(label="Case status", choices=[("all", "All"), *reversed(Case.Status.choices)])
     provider_status = forms.ChoiceField(label="Provider status", required=False, choices=DIRECTORY_STATUSES)
     insurer_status = forms.ChoiceField(label="Insurer status", required=False, choices=DIRECTORY_STATUSES)
     columns = {
@@ -75,12 +75,13 @@ class CaseFilters(TableFilters):
 
     def __init__(self, data):
         data = data.copy()
+        # Honor submissions from a case list opened before the tabs were replaced.
+        status = data.get("show_status", data.get("status"))
+        data["status"] = status if status in (*Case.Status.values, "all") else Case.Status.ACTIVE
         for key in ("provider_status", "insurer_status"):
             if not data.get(key):
                 data[key] = "all"
         super().__init__(data)
-        status = data.get("show_status", data.get("status"))
-        self.status = status if status in dict(self.statuses) else Case.Status.ACTIVE
 
     def clean_provider_id(self):
         return list(dict.fromkeys(self.cleaned_data["provider_id"]))
@@ -98,8 +99,8 @@ class CaseFilters(TableFilters):
         return context
 
     def filter_rows(self, cases, query):
-        if self.status != "all":
-            cases = cases.filter(status=self.status)
+        if self.cleaned_data["status"] != "all":
+            cases = cases.filter(status=self.cleaned_data["status"])
         cases = search_cases(cases, query)
         cases = search_cases(cases, self.cleaned_data["reference"], reference_only=True)
         # Match the displayed name with or without a middle name. Compare the

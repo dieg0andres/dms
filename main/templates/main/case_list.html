@@ -25,13 +25,11 @@
     <input type="search" name="q" aria-label="Find a case by name, number, patient, claim, provider or insurer" placeholder="Search by case name, number or patient" value="{{ query }}">
 {% endblock %}
 {% block table_options %}
-    <input type="hidden" name="status" value="{{ filters.status }}">
     <div class="case-options">
-        <div class="case-tabs" role="group" aria-label="Case status">
-            {% for value, label in filters.statuses %}
-                <button type="submit" name="show_status" value="{{ value }}"
-                        aria-pressed="{% if filters.status == value %}true{% else %}false{% endif %}">{{ label }}</button>
-            {% endfor %}
+        <div class="status-filter">
+            {{ filters.status.label_tag }}
+            {{ filters.status }}
+            {{ filters.status.errors }}
         </div>
         <details class="table-filter provider-filter{% if provider_filter.summary %} is-active{% endif %}{% if provider_filter.invalid %} is-invalid{% endif %}"
                  name="table-filters"{% if provider_filter.invalid %} open{% endif %}>
@@ -57,12 +55,12 @@
                 </div>
             </div>
         </details>
-        <div class="party-status">
+        <div class="status-filter">
             {{ filters.provider_status.label_tag }}
             {{ filters.provider_status }}
             {{ filters.provider_status.errors }}
         </div>
-        <div class="party-status">
+        <div class="status-filter">
             {{ filters.insurer_status.label_tag }}
             {{ filters.insurer_status }}
             {{ filters.insurer_status.errors }}

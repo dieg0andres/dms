@@ -163,7 +163,7 @@ class DirectoryStatusTests(DemandFixtures, TestCase):
             self.assertEqual(list(result.context["page"]), expected)
             self.assertContains(result, "Clear all")
         response = self.client.post(listing, {
-            "provider_status": "inactive", "insurer_status": "inactive", "show_status": "closed",
+            "provider_status": "inactive", "insurer_status": "inactive", "status": "closed",
             "provider_id": self.provider.pk, "insurer_id": self.insurer.pk, "q": "Doe", "sort": "balance",
         })
         self.assertEqual(list(response.context["page"]), [closed])

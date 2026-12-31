@@ -1,4 +1,4 @@
-for (const status of document.querySelectorAll(".party-status select")) {
+for (const status of document.querySelectorAll(".status-filter select")) {
     status.addEventListener("change", () => status.form.requestSubmit());
 }
 

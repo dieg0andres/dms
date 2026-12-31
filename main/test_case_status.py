@@ -250,7 +250,15 @@ class CaseStatusTests(DemandFixtures, TestCase):
         self.close_case()
         response = self.client.get(listing)
         self.assertContains(response, "No matching cases")
-        self.assertContains(response, 'name="show_status" value="closed"')
+        self.assertContains(response, '<label for="id_status">Case status</label>', html=True)
+        self.assertContains(response, """
+            <select name="status" id="id_status">
+                <option value="all">All</option>
+                <option value="closed">Closed</option>
+                <option value="active" selected>Active</option>
+            </select>
+        """, html=True)
+        self.assertContains(response, 'name="status"', count=1)
         self.client.post(reverse("case_add"), {**self.data, "claim_number": "New"})
         active = Case.objects.latest("pk")
         self.assertEqual(list(self.client.get(listing).context["page"]), [active])
@@ -258,8 +266,10 @@ class CaseStatusTests(DemandFixtures, TestCase):
                          self.client.get(listing, {"status": "closed"}),
                          self.client.post(listing, {"status": "closed", "q": "Doe", "sort": "balance"})):
             self.assertEqual(list(response.context["page"]), [self.case])
-            self.assertContains(response, 'name="status" value="closed"')
-        self.assertEqual(list(self.client.post(listing, {"status": "all"}).context["page"]), [active, self.case])
+            self.assertContains(response, '<option value="closed" selected>Closed</option>', html=True)
+        all_cases = self.client.post(listing, {"status": "all"})
+        self.assertEqual(list(all_cases.context["page"]), [active, self.case])
+        self.assertEqual(all_cases.context["filters"]["status"].value(), "all")
 
     @override_settings(DEBUG=False)
     def test_editors_and_viewers_and_username_snapshots(self):

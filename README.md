@@ -49,7 +49,7 @@ underneath to tell them apart. Saved letter filenames and storage paths stay unc
 
 Search Cases or Certified mail by case name, number or loss date such as
 `01NOV26`. In Cases, you can also search by patient, claim or policy number,
-either provider name or the insurer's short name. Next to the status tabs, open **All providers**
+either provider name or the insurer's short name. Next to **Case status**, open **All providers**
 to select one or more offices by short name, or enter part of a provider
 name. Choose **Apply**. Selecting one office hides the Provider column and
 shows its name above the table. Choose **Clear** in that menu to restore
@@ -122,8 +122,8 @@ printed at generation. Earlier files and templates stay unchanged.
 
 ### Closing and reopening cases
 
-New cases start **Active**. The case list opens on Active, with **Closed**
-and **All** available alongside it. The selection carries through searches,
+New cases start **Active**. The **Case status** dropdown defaults to **Active**.
+Choose **All** or **Closed** to change the view. The selection carries through searches,
 column filters, sorting and pagination. Case creation and status dates on
 these screens use Eastern time.
 
