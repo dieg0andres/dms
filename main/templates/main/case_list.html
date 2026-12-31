@@ -26,11 +26,37 @@
 {% endblock %}
 {% block table_options %}
     <input type="hidden" name="status" value="{{ filters.status }}">
-    <div class="case-tabs" role="group" aria-label="Case status">
-        {% for value, label in filters.statuses %}
-            <button type="submit" name="show_status" value="{{ value }}"
-                    aria-pressed="{% if filters.status == value %}true{% else %}false{% endif %}">{{ label }}</button>
-        {% endfor %}
+    <div class="case-options">
+        <div class="case-tabs" role="group" aria-label="Case status">
+            {% for value, label in filters.statuses %}
+                <button type="submit" name="show_status" value="{{ value }}"
+                        aria-pressed="{% if filters.status == value %}true{% else %}false{% endif %}">{{ label }}</button>
+            {% endfor %}
+        </div>
+        <details class="table-filter provider-filter{% if provider_filter.summary %} is-active{% endif %}{% if provider_filter.invalid %} is-invalid{% endif %}"
+                 name="table-filters"{% if provider_filter.invalid %} open{% endif %}>
+            <summary>
+                <span class="sr-only">Filter by provider</span>
+                <span>{{ provider_filter.summary|default:"All providers" }}</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="table-filter-menu" role="group" aria-label="Filter by provider">
+                <div class="provider-options">
+                    <label hidden><input type="checkbox" data-all-providers> All providers</label>
+                    {{ filters.provider_id }}
+                </div>
+                {{ filters.provider_id.errors }}
+                <div>
+                    {{ filters.provider.label_tag }}
+                    {{ filters.provider }}
+                    {{ filters.provider.errors }}
+                </div>
+                <div class="table-filter-actions">
+                    {% if provider_filter.summary %}<button class="button secondary" name="clear" value="provider" formnovalidate>Clear</button>{% endif %}
+                    <button type="submit" class="button">Apply</button>
+                </div>
+            </div>
+        </details>
     </div>
 {% endblock %}
 {% block show_all_url %}{% url 'case_list' %}?status=all{% endblock %}
@@ -41,7 +67,9 @@
                 <a href="{% url 'case_detail' case.pk %}">{{ case.patient_name }}</a>
                 <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span>
             </th>
-            <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.name }}</a></td>
+            {% if not single_provider %}
+                <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.short_name }}</a></td>
+            {% endif %}
             <td data-label="Insurer">{{ case.insurance_company.short_name }}</td>
             <td data-label="Date of loss">{{ case.date_of_loss|date:"M j, Y" }}</td>
             <td data-label="Date created">{{ case.created_at|date:"M j, Y" }}</td>

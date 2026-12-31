@@ -30,12 +30,17 @@ the digits visible to the current visitor.
 
 At `/cases`, add a case or open the patient’s name to review and edit it.
 Cases start in newest-first order. Case numbers stay on individual records.
-Search by case number, patient, claim or policy number, provider or insurer short name.
+Search by case number, patient, claim or policy number, either provider name
+or the insurer's short name. Next to the status tabs, open **All providers**
+to select one or more offices by short name, or enter part of a provider
+name. Choose **Apply**. Selecting one office hides the Provider column and
+shows its name above the table. Choose **Clear** in that menu to restore
+all providers without changing other filters.
 Use the local loopback preview or sign in as staff with the appropriate
 case permissions. Django admin protects cases linked to certified mail from deletion.
 
 Each case links to one provider office and one insurance company. The case
-shows the linked provider name and the insurer’s current short name.
+shows the current short names of both.
 A linked provider or insurer cannot be deleted. **Same as patient**
 keeps the policyholder name in sync. A single day of service uses equal start
 and end dates. Balance is the smaller of the provider charge and $10,000,
@@ -149,13 +154,13 @@ Existing case access checks still apply outside local development.
    Generating a letter never changes the sent date or sends mail.
 
 Saved letters and Word downloads share a name such as
-`PSD - Harbor - García-López - 01NOV26.docx`. It uses the first word of the
-provider name, the patient's last name and the date of loss. DMS strips
+`PSD - Harbor West - García-López - 01NOV26.docx`. It uses the provider's
+short name, the patient's last name and the date of loss. DMS strips
 periods, number signs and unsafe filename characters from names while
 keeping accents, apostrophes and hyphens. It keeps the original text inside
 the letter. Each generation saves a separate copy, even if the names match.
 Migration 0015 labels older letters using the linked case at migration time.
-Subsequent case edits leave saved filenames unchanged.
+Subsequent case and provider edits leave saved filenames unchanged.
 
 **Generate demand letter** saves Word first. A background job converts
 that exact file to PDF and saves it beside the Word file. You can use the
@@ -276,7 +281,15 @@ edit form and confirm. Lawyers are independent of cases.
 
 ### Medical service providers
 
-At `/medical-service-providers`, save a provider with no contacts or use
+At `/medical-service-providers`, enter both an **Official name** and a
+**Short name**. Use **Copy official name** to fill in the short name once,
+or type a different one. You can edit either independently. Lists and case
+forms display the short name. Search finds either name. Demand letters use
+the official name for `[MEDICAL SERVICE PROVIDER NAME]`. Migration 0020
+copies each existing official name into the short name without changing
+the original name, case links or saved letters.
+
+Save a provider with no contacts or use
 **Add contact** for each person at that office. Each contact needs a name.
 Phone number, email and position are optional. Search by any of these fields
 and expand the contact count in the directory to see the results. Edit a

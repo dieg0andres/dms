@@ -68,7 +68,7 @@ def provider_form(request, pk=None):
             saved = form.save()
             contacts.save()
         action = "updated" if provider else "added"
-        messages.success(request, f"{saved.name} was {action}.")
+        messages.success(request, f"{saved.short_name} was {action}.")
         return redirect("provider_list")
     return render(request, "main/provider_form.html", {"form": form, "contacts": contacts, "provider": provider})
 
@@ -83,7 +83,7 @@ def provider_delete(request, pk):
         except ProtectedError:
             messages.error(request, "This provider is linked to a case and cannot be deleted.")
         else:
-            messages.success(request, f"{provider.name} was deleted.")
+            messages.success(request, f"{provider.short_name} was deleted.")
         return redirect("provider_list")
     return render(request, "main/provider_delete.html", {"provider": provider})
 

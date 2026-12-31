@@ -8,7 +8,7 @@ from .models import MedicalServiceProvider, MedicalServiceProviderContact
 
 
 class ProviderContactTests(TestCase):
-    data = {"name": "Example Clinic", "address": "123 Example Street", "tax_id": "012345678"}
+    data = {"name": "Example Clinic", "short_name": "Example", "address": "123 Example Street", "tax_id": "012345678"}
 
     @classmethod
     def setUpTestData(cls):

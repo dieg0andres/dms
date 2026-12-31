@@ -14,6 +14,7 @@ class Column:
     label: str
     ordering: str
     fields: tuple[str, ...]
+    in_toolbar: bool = False
 
 
 CREATED = Column("Date created", "created_at", ("created_from", "created_to"))
@@ -21,7 +22,8 @@ CREATED = Column("Date created", "created_at", ("created_from", "created_to"))
 
 def directory_options(model, name_field, prompt):
     records = directory_records(model, name_field).only(name_field, "address")
-    return [("", prompt)] + [(str(record.pk), directory_label(record)) for record in records]
+    options = [(str(record.pk), directory_label(record)) for record in records]
+    return [("", prompt), *options] if prompt else options
 
 
 def date_filter(label):
@@ -35,6 +37,10 @@ def filter_label(fields, cleaned_data):
     if isinstance(fields[0].field, forms.ChoiceField):
         selected, text = values
         if selected:
+            if isinstance(fields[0].field, forms.MultipleChoiceField):
+                if len(selected) > 1:
+                    return f"{len(selected)} providers"
+                selected = selected[0]
             return dict(fields[0].field.choices)[selected]
         return f"Contains “{text}”" if text else ""
     low, high = values
@@ -68,7 +74,9 @@ class TableFilters(forms.Form):
                 data.pop(field, None)
         super().__init__(data, label_suffix="")
         if "provider_id" in self.fields:
-            self.fields["provider_id"].choices = directory_options(MedicalServiceProvider, "name", "Select a provider")
+            field = self.fields["provider_id"]
+            prompt = None if isinstance(field, forms.MultipleChoiceField) else "Select a provider"
+            field.choices = directory_options(MedicalServiceProvider, "short_name", prompt)
         if "insurer_id" in self.fields:
             self.fields["insurer_id"].choices = directory_options(
                 InsuranceCompany, "short_name", "Select an insurance company",
@@ -100,7 +108,7 @@ class TableFilters(forms.Form):
             summary = "Check filter" if invalid else filter_label(fields, self.cleaned_data)
             yield {
                 "key": key, "label": column.label, "fields": fields,
-                "summary": summary, "invalid": invalid,
+                "summary": summary, "invalid": invalid, "in_toolbar": column.in_toolbar,
                 "sorted": self.order.removeprefix("-") == key,
                 "descending": self.order == f"-{key}",
                 "next_order": f"-{key}" if self.order == key else key,
@@ -125,5 +133,6 @@ class TableFilters(forms.Form):
         filtered = any(column["summary"] for column in columns)
         return {
             "page": page, "query": query, "filters": self, "columns": columns, "filtered": filtered,
+            "tags": [column for column in columns if column["summary"] and not column["in_toolbar"]],
             "show_table": bool(page.paginator.count or query or filtered),
         }

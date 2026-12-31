@@ -14,7 +14,14 @@
         {% for field in form %}
             <div>
                 {{ field.label_tag }}
-                {{ field }}
+                {% if field.name == "short_name" %}
+                    <div class="provider-name">
+                        {{ field }}
+                        <button type="button" class="button secondary" id="copy-provider-name" hidden>Copy official name</button>
+                    </div>
+                {% else %}
+                    {{ field }}
+                {% endif %}
                 {% if field.help_text %}<div class="hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
                 {{ field.errors }}
             </div>
@@ -32,5 +39,6 @@
             <button class="button" type="submit">{% if provider %}Save changes{% else %}Save provider{% endif %}</button>
         </div>
     </form>
+    <script src="{% static 'main/provider_name.js' %}"></script>
     <script src="{% static 'main/directory_rows.js' %}"></script>
 {% endblock %}

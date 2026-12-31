@@ -19,15 +19,13 @@
                 {% endif %}
             </div>
             {% block table_options %}{% endblock %}
-            {% if filtered %}
+            {% if tags %}
                 <div class="table-filter-tags" role="group" aria-label="Active filters">
-                    {% for column in columns %}
-                        {% if column.summary %}
-                            <button name="clear" value="{{ column.key }}" formnovalidate aria-label="Remove {{ column.label }} filter">
-                                <span><strong>{{ column.label }}</strong> · {{ column.summary }}</span>
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-                            </button>
-                        {% endif %}
+                    {% for column in tags %}
+                        <button name="clear" value="{{ column.key }}" formnovalidate aria-label="Remove {{ column.label }} filter">
+                            <span><strong>{{ column.label }}</strong> · {{ column.summary }}</span>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                        </button>
                     {% endfor %}
                 </div>
             {% endif %}

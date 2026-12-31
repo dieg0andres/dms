@@ -6,7 +6,8 @@
     <form method="post" class="panel editor">
         {% csrf_token %}
         <div>
-            <h2>{{ provider.name }}</h2>
+            <h2>{{ provider.short_name }}</h2>
+            {% if provider.name != provider.short_name %}<p>{{ provider.name }}</p>{% endif %}
             <p>{{ provider.address|linebreaksbr }}</p>
             <p>This will permanently delete the provider and all its contacts from the directory.</p>
         </div>

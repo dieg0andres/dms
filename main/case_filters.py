@@ -18,7 +18,7 @@ class CaseFilters(TableFilters):
     statuses = [*Case.Status.choices, ("all", "All")]
     columns = {
         "patient": Column("Patient", "patient_sort", ("patient",)),
-        "provider": Column("Provider", "provider_sort", ("provider_id", "provider")),
+        "provider": Column("Provider", "provider_sort", ("provider_id", "provider"), in_toolbar=True),
         "insurer": Column("Insurance company", "insurer_sort", ("insurer_id", "insurer")),
         "loss": Column("Date of loss", "date_of_loss", ("loss_from", "loss_to")),
         "created": CREATED,
@@ -26,7 +26,7 @@ class CaseFilters(TableFilters):
     }
 
     patient = forms.CharField(label="Patient name", required=False, max_length=352)
-    provider_id = forms.ChoiceField(label="Provider", required=False)
+    provider_id = forms.MultipleChoiceField(label="Providers", required=False, widget=forms.CheckboxSelectMultiple)
     provider = forms.CharField(label="Or enter part of a provider name", required=False, max_length=200)
     insurer_id = forms.ChoiceField(label="Insurance company", required=False)
     insurer = forms.CharField(label="Or enter part of a company name", required=False, max_length=200)
@@ -40,6 +40,19 @@ class CaseFilters(TableFilters):
         status = data.get("show_status", data.get("status"))
         self.status = status if status in dict(self.statuses) else Case.Status.ACTIVE
 
+    def clean_provider_id(self):
+        return list(dict.fromkeys(self.cleaned_data["provider_id"]))
+
+    def context(self, rows):
+        context = super().context(rows)
+        columns = context["columns"]
+        provider = next(column for column in columns if column["key"] == "provider")
+        context["provider_filter"] = provider
+        context["single_provider"] = not provider["invalid"] and len(self.cleaned_data["provider_id"]) == 1
+        if context["single_provider"]:
+            columns.remove(provider)
+        return context
+
     def filter_rows(self, cases, query):
         if self.status != "all":
             cases = cases.filter(status=self.status)
@@ -48,6 +61,7 @@ class CaseFilters(TableFilters):
                 Q(case_number__icontains=term) | Q(claim_number__icontains=term)
                 | Q(patient_first_name__icontains=term) | Q(patient_last_name__icontains=term)
                 | Q(patient_middle_name__icontains=term) | Q(provider__name__icontains=term)
+                | Q(provider__short_name__icontains=term)
                 | Q(insurance_company__short_name__icontains=term)
             )
         # Match the displayed name with or without a middle name. Compare the
@@ -56,7 +70,7 @@ class CaseFilters(TableFilters):
         balance = Greatest(Least("provider_charge", Case.CHARGE_CAP) - F("amount_paid"), Decimal("0"))
         cases = cases.alias(
             patient_sort=Lower(Replace(name, Value("  "), Value(" "))),
-            provider_sort=Lower("provider__name"),
+            provider_sort=Lower("provider__short_name"),
             insurer_sort=Lower("insurance_company__short_name"),
             balance_cents=Cast(Round(balance * 100), BigIntegerField()),
         )
@@ -67,9 +81,10 @@ class CaseFilters(TableFilters):
                 | Q(patient_last_name__icontains=term)
             )
         if values["provider_id"]:
-            cases = cases.filter(provider_id=values["provider_id"])
+            cases = cases.filter(provider_id__in=values["provider_id"])
         elif values["provider"]:
-            cases = cases.filter(provider__name__icontains=values["provider"])
+            name = values["provider"]
+            cases = cases.filter(Q(provider__name__icontains=name) | Q(provider__short_name__icontains=name))
         if values["insurer_id"]:
             cases = cases.filter(insurance_company_id=values["insurer_id"])
         elif values["insurer"]:

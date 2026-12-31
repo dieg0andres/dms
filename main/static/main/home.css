@@ -147,6 +147,10 @@ input, textarea {
 textarea { resize: vertical; }
 input::placeholder { color: #647880; }
 .editor input, .editor textarea, .hint { margin-top: .35rem; }
+.provider-name { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .35rem; }
+.provider-name input { flex: 1 1 14rem; margin-top: 0; }
+.provider-name button { padding: .65rem .9rem; font-size: .9rem; }
+.provider-name button[hidden] { display: none; }
 .timestamps { display: flex; flex-wrap: wrap; gap: .15rem 1.5rem; }
 .hint { color: var(--muted); font-size: .86rem; }
 .actions {

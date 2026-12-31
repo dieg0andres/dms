@@ -17,7 +17,7 @@ import hashlib
 from django.core.files.base import ContentFile
 from main.models import Case, CaseDocument, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
 
-provider = MedicalServiceProvider.objects.create(name="Clinic", address="Demo", tax_id="000000001")
+provider = MedicalServiceProvider.objects.create(name="Clinic", short_name="Clinic", address="Demo", tax_id="000000001")
 insurer = InsuranceCompany.objects.create(short_name="Test", address="Demo", contact_name="Sample")
 insurer.names.create(name="Sample Insurance")
 case = Case.objects.create(

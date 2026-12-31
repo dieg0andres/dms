@@ -136,7 +136,46 @@
     .document-picker { text-align: left; max-width: calc(100% - 2.1rem); }
 }
 
-/* Case status and activity */
+/* Case filters */
+.case-options {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .8rem 1rem;
+    margin: 0 1.5rem 1.2rem;
+}
+.provider-filter { position: relative; max-width: 100%; }
+.provider-filter summary {
+    width: auto;
+    justify-content: space-between;
+    gap: .8rem;
+    padding: .55rem .85rem;
+    border: 1px solid #bdcccc;
+    border-radius: 9px;
+    font-size: .9rem;
+    font-weight: 600;
+}
+.provider-filter summary svg { flex: none; fill: none; }
+.provider-filter[open] summary svg { transform: rotate(180deg); }
+.provider-filter .table-filter-menu {
+    top: calc(100% + .4rem);
+    left: 0;
+    width: min(23rem, 90vw - 3rem);
+    grid-template-columns: minmax(0, 1fr);
+}
+.provider-options { max-height: min(34vh, 17rem); overflow-y: auto; }
+.provider-options label:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .45rem;
+    border-radius: 6px;
+    font-weight: 450;
+    cursor: pointer;
+}
+.provider-options label:hover { background: var(--canvas); }
+.provider-options label:has(:checked) { background: #e5f5ef; color: #096357; font-weight: 600; }
+.provider-options input { width: 1rem; height: 1rem; flex: none; margin: 0; padding: 0; accent-color: var(--teal); }
 .case-tabs {
     display: flex;
     gap: .2rem;
@@ -144,7 +183,6 @@
     background: #edf3f4;
     border-radius: 10px;
     padding: .24rem;
-    margin: 0 1.5rem 1.2rem;
 }
 .case-tabs button {
     font: 600 .89rem/1.4 system-ui, sans-serif;
@@ -157,6 +195,8 @@
 }
 .case-tabs button:hover { background: white; }
 .case-tabs button[aria-pressed="true"] { background: var(--teal); color: white; }
+
+/* Case status and activity */
 .case-status {
     display: inline-flex;
     align-items: center;
@@ -234,7 +274,8 @@
 .reason-row a { font-size: .9rem; }
 .reason-row .remove-reason { color: var(--danger); }
 @media (max-width: 650px) {
-    .case-tabs { margin-inline: 1.2rem; width: auto; }
+    .case-options { margin-inline: 1.2rem; }
+    .case-tabs, .provider-filter { width: 100%; }
     .case-tabs button { flex: 1; padding-inline: .3rem; }
     .button.close-case { width: 100%; }
     .status-dialog { padding: 1.2rem; }

@@ -15,7 +15,7 @@ class CaseTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.provider = MedicalServiceProvider.objects.create(
-            name="Harbor Clinic", address="10 Bay Road", tax_id="012345678",
+            name="Harbor Clinic", short_name="HBC West", address="10 Bay Road", tax_id="012345678",
         )
         cls.insurer = InsuranceCompany.objects.create(short_name="Beacon", address="1 Main Street", contact_name="Test contact")
         cls.official = cls.insurer.names.create(name="Beacon Mutual")
@@ -94,7 +94,7 @@ class CaseTests(TestCase):
 
     def test_names_dates_and_links_follow_the_directory(self):
         detail = self.client.get(self.detail)
-        self.assertContains(detail, f'href="{reverse("provider_edit", args=[self.provider.pk])}">Harbor Clinic</a>')
+        self.assertContains(detail, f'href="{reverse("provider_edit", args=[self.provider.pk])}">HBC West</a>')
         self.assertContains(detail, "Jamie Alex Sample", count=2)
         self.assertContains(detail, "$4,171.86")
         self.assertContains(detail, "000A-123")
@@ -105,7 +105,7 @@ class CaseTests(TestCase):
         for url in (self.detail, self.edit, self.listing, self.add, self.admin_edit):
             response = self.client.get(url)
             self.assertContains(response, self.insurer.short_name)
-            for private in (self.provider.address, self.provider.tax_id, self.insurer.address,
+            for private in (self.provider.name, self.provider.address, self.provider.tax_id, self.insurer.address,
                             self.official.name, self.other.name):
                 self.assertNotContains(response, private)
         self.insurer.short_name = "BCN"
@@ -117,7 +117,7 @@ class CaseTests(TestCase):
 
     def test_same_named_offices_disambiguated_only_during_selection(self):
         other = MedicalServiceProvider.objects.create(
-            name=self.provider.name, address="30 East Street", tax_id=self.provider.tax_id,
+            name="East Clinic", short_name=self.provider.short_name, address="30 East Street", tax_id=self.provider.tax_id,
         )
         form = self.client.get(self.add)
         self.assertContains(form, self.provider.address)
@@ -197,7 +197,7 @@ class CaseTests(TestCase):
         self.assertNotContains(result, "Case number")
         self.assertNotContains(result, self.case.case_number)
         self.assertContains(result, f'<a href="{self.detail}">Jamie Alex Sample</a>', html=True)
-        self.assertContains(result, f'href="{reverse("provider_edit", args=[self.provider.pk])}">Harbor Clinic</a>')
+        self.assertContains(result, f'href="{reverse("provider_edit", args=[self.provider.pk])}">HBC West</a>')
         self.assertContains(result, '<td data-label="Date of loss">Feb 1, 2026</td>', html=True)
         self.assertEqual([column["label"] for column in result.context["columns"]], [
             "Patient", "Provider", "Insurance company", "Date of loss", "Date created", "Balance",
@@ -207,7 +207,7 @@ class CaseTests(TestCase):
         self.assertContains(self.client.get(self.detail), self.case.case_number)
 
     def test_case_search_and_pagination_use_short_name(self):
-        for term in ("Jamie Sample", "Sample", "000A", self.case.case_number, "Harbor", "Beacon"):
+        for term in ("Jamie Sample", "Sample", "000A", self.case.case_number, "Harbor", "HBC", "Beacon"):
             result = self.client.post(self.listing, {"q": term})
             self.assertContains(result, f'href="{self.detail}"')
             self.assertIn("no-store", result["Cache-Control"])
@@ -219,7 +219,7 @@ class CaseTests(TestCase):
         self.assertContains(second, f'href="{self.detail}"')
 
     def test_all_summary_columns_sort_both_ways_before_pagination(self):
-        provider = MedicalServiceProvider.objects.create(name="Zebra", address="Road", tax_id="001234567")
+        provider = MedicalServiceProvider.objects.create(name="AAA", short_name="Zebra", address="Road", tax_id="001234567")
         insurer = InsuranceCompany.objects.create(short_name="alpha", address="Street", contact_name="Test")
         insurer.names.create(name="Alpha Co")
         other = CaseForm({
@@ -271,17 +271,17 @@ class CaseTests(TestCase):
                 self.assertEqual(len([col for col in cleared.context["columns"] if col["summary"]]), 5)
 
     def test_directory_filters_include_unused_records_in_alphabetical_order(self):
-        office = MedicalServiceProvider.objects.create(name="alpine", address="West", tax_id="098765432")
+        office = MedicalServiceProvider.objects.create(name="Zoo", short_name="alpine", address="West", tax_id="098765432")
         insurer = InsuranceCompany.objects.create(short_name="atlas", address="East", contact_name="Sam")
         insurer.names.create(name="Atlas Ltd")
         result = self.client.post(self.listing, {"provider_id": office.pk})
         self.assertContains(result, "No matching cases")
-        self.assertContains(result, '<select name="provider_id"')
+        self.assertContains(result, 'type="checkbox" name="provider_id"', count=2)
         self.assertContains(result, '<select name="insurer_id"')
-        self.assertContains(result, f'<option value="{office.pk}" selected>alpine</option>', html=True)
+        self.assertContains(result, '<span>alpine</span>', html=True)
         fields = result.context["filters"].fields
-        self.assertEqual(fields["provider_id"].choices[1:], [
-            (str(office.pk), "alpine"), (str(self.provider.pk), self.provider.name),
+        self.assertEqual(fields["provider_id"].choices, [
+            (str(office.pk), "alpine"), (str(self.provider.pk), self.provider.short_name),
         ])
         self.assertEqual(fields["insurer_id"].choices[1:], [
             (str(insurer.pk), "atlas"), (str(self.insurer.pk), self.insurer.short_name),
@@ -291,14 +291,14 @@ class CaseTests(TestCase):
 
     def test_pick_one_directory_record_or_search_across_similar_names(self):
         office = MedicalServiceProvider.objects.create(
-            name=self.provider.name, address="30 East Street", tax_id=self.provider.tax_id,
+            name="East Clinic", short_name=self.provider.short_name, address="30 East Street", tax_id=self.provider.tax_id,
         )
         insurer = InsuranceCompany.objects.create(
             short_name=self.insurer.short_name, address="2 Main Street", contact_name="Sam",
         )
         insurer.names.create(name="Another Beacon")
         other = CaseForm({**self.data, "provider": office.pk, "insurance_company": insurer.pk}).save()
-        for key, record, term in (("provider", office, "HArb"), ("insurer", insurer, "EAC")):
+        for key, record, term in (("provider", office, "HbC"), ("insurer", insurer, "EAC")):
             with self.subTest(key=key):
                 result = self.client.post(self.listing, {f"{key}_id": record.pk})
                 self.assertEqual(list(result.context["page"]), [other])
@@ -311,6 +311,39 @@ class CaseTests(TestCase):
         self.assertContains(self.client.post(self.listing, selected), "No matching cases")
         cleared = self.client.post(self.listing, {**selected, "clear": "provider"})
         self.assertEqual(list(cleared.context["page"]), [self.case])
+
+    def test_cases_hide_provider_only_for_one_explicit_office(self):
+        east = MedicalServiceProvider.objects.create(
+            name="East Clinic", short_name="HBC East", address="East Street", tax_id="012345678",
+        )
+        third = MedicalServiceProvider.objects.create(
+            name="South Clinic", short_name="South", address="South Street", tax_id="012345678",
+        )
+        other = CaseForm({**self.data, "provider": east.pk, "patient_first_name": "Alice"}).save()
+        excluded = CaseForm({**self.data, "provider": third.pk}).save()
+        for selection in ([east.pk], [east.pk, east.pk]):
+            one = self.client.post(self.listing, {"provider_id": selection})
+            self.assertEqual(list(one.context["page"]), [other])
+            self.assertContains(one, "<span>HBC East</span>", html=True)
+            self.assertNotContains(one, 'data-label="Provider"')
+            self.assertNotContains(one, 'name="sort" value="provider"')
+            self.assertContains(one, 'name="sort"', count=5)
+
+        data = {"provider_id": [east.pk, self.provider.pk], "sort": "provider", "q": "Sample"}
+        multiple = self.client.post(self.listing, data)
+        self.assertEqual(list(multiple.context["page"]), [other, self.case])
+        self.assertContains(multiple, "<span>2 providers</span>", html=True)
+        self.assertContains(multiple, 'data-label="Provider"', count=2)
+        other.close(actor=None, reason=None, other_reason="Complete", comment="")
+        active = self.client.post(self.listing, data)
+        self.assertEqual(list(active.context["page"]), [self.case])
+        self.assertContains(active, 'data-label="Provider"', count=1)
+        closed = self.client.post(self.listing, {**data, "show_status": "closed"})
+        self.assertEqual(list(closed.context["page"]), [other])
+        self.assertContains(closed, 'data-label="Provider"', count=1)
+        cleared = self.client.post(self.listing, {**data, "clear": "provider", "status": "all"})
+        self.assertCountEqual(cleared.context["page"], [self.case, other, excluded])
+        self.assertContains(cleared, 'data-label="Provider"', count=3)
 
     def test_unknown_or_conflicting_directory_filters_can_be_cleared(self):
         for key, record in (("provider", self.provider), ("insurer", self.insurer)):
@@ -357,7 +390,8 @@ class CaseTests(TestCase):
         second = self.client.post(self.listing, {**data, "page": 2})
         self.assertEqual(list(second.context["page"]), [self.case])
         self.assertContains(second, "Page 2 of 2")
-        self.assertContains(second, f'<option value="{self.provider.pk}" selected>Harbor Clinic</option>', html=True)
+        self.assertContains(second, f'name="provider_id" value="{self.provider.pk}" id="id_provider_id_0" checked')
+        self.assertNotContains(second, 'data-label="Provider"')
         self.assertContains(second, f'<option value="{self.insurer.pk}" selected>Beacon</option>', html=True)
 
     def test_local_preview_admin_and_csrf(self):

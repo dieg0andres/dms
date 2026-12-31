@@ -18,7 +18,9 @@ class DirectoryFilterTests(TestCase):
             ("alpine", "City Way", "Zoe", "700000012", 0),
             ("North", "ash Street", "morgan", "100000056", 1),
         ]):
-            office = MedicalServiceProvider.objects.create(name=name, address=address, tax_id=tax_id)
+            office = MedicalServiceProvider.objects.create(
+                name=f"Clinic {index}", short_name=name, address=address, tax_id=tax_id,
+            )
             company = InsuranceCompany.objects.create(
                 short_name=name, address=address, contact_name=contact, phone=f"555-210{index}",
             )
@@ -82,6 +84,13 @@ class DirectoryFilterTests(TestCase):
                 invalid = self.client.post(url, {"created_to": "2026-01-01", "created_from": "2026-01-02"})
                 self.assertContains(invalid, "Check your filters")
 
+    def test_provider_filter_matches_either_name_and_lists_only_short_names(self):
+        for term in ("Clinic 2", "nor"):
+            result = self.client.post(self.providers, {"provider": term})
+            self.assertEqual(list(result.context["page"]), [self.offices[2]])
+            self.assertContains(result, ">North</a>")
+            self.assertNotContains(result, ">Clinic 2</a>")
+
     def test_contact_filters_match_all_fields_without_duplicating_rows_or_changing_counts(self):
         for url, records in ((self.providers, self.offices), (self.insurers, self.companies)):
             with self.subTest(url=url):
@@ -117,7 +126,7 @@ class DirectoryFilterTests(TestCase):
     def test_search_and_column_filters_apply_before_pagination_and_require_csrf(self):
         for index in range(26):
             name = f"Test {index:02d}"
-            MedicalServiceProvider.objects.create(name=name, address="Oak Road", tax_id="012345678")
+            MedicalServiceProvider.objects.create(name=name, short_name=name, address="Oak Road", tax_id="012345678")
             InsuranceCompany.objects.create(short_name=name, address="Oak Road", contact_name="Test")
         for url, key in ((self.providers, "provider"), (self.insurers, "insurer")):
             data = {"q": "road", "address": "oak", "order": f"-{key}", "page": 2}

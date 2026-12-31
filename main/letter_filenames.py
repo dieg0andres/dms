@@ -23,8 +23,11 @@ def _fit(value, byte_limit):
 
 
 def demand_letter_filename(case):
-    provider = _clean_name(case.provider.name).split()
-    first_word = provider[0] if provider else "Provider"
+    if hasattr(case.provider, "short_name"):
+        provider = _clean_name(case.provider.short_name) or "Provider"
+    else:
+        # Migration 0015 runs with historical providers, before short names exist.
+        provider = _clean_name(case.provider.name).partition(" ")[0] or "Provider"
     surname = _clean_name(case.patient_last_name) or "Patient"
     loss = case.date_of_loss
     if isinstance(loss, str):
@@ -33,6 +36,6 @@ def demand_letter_filename(case):
 
     # Keep the date and extension intact even on systems with a 255-byte limit.
     budget = 255 - len(f"PSD -  -  - {stamp}.docx")
-    surname = _fit(surname, budget - min(len(first_word.encode("utf-8")), budget // 2))
-    first_word = _fit(first_word, budget - len(surname.encode("utf-8")))
-    return f"PSD - {first_word} - {surname} - {stamp}.docx"
+    surname = _fit(surname, budget - min(len(provider.encode("utf-8")), budget // 2))
+    provider = _fit(provider, budget - len(surname.encode("utf-8")))
+    return f"PSD - {provider} - {surname} - {stamp}.docx"

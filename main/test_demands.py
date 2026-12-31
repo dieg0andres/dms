@@ -13,6 +13,8 @@ from django.contrib.auth.models import Permission, User
 from django.core.files import locks
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, connections, transaction
+from django.db.migrations.exceptions import IrreversibleError
+from django.db.migrations.executor import MigrationExecutor
 from django.db.models import ProtectedError
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
@@ -31,6 +33,45 @@ def text(data):
         return "".join(ElementTree.fromstring(document.read("word/document.xml")).itertext())
 
 
+class ProviderNameMigrationTests(TransactionTestCase):
+    def test_legacy_filename_and_offices_survive_short_name_backfill(self):
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        previous = [("main", "0014_provider_contacts")]
+        executor.migrate(previous)
+        old = executor.loader.project_state(previous).apps
+        offices = [
+            old.get_model("main", "MedicalServiceProvider").objects.create(
+                name="Harbor Medical Center", address=address, tax_id="012345678",
+            ) for address in ("East", "West")
+        ]
+        insurer = old.get_model("main", "InsuranceCompany").objects.create(
+            short_name="Demo", address="Main", contact_name="Contact",
+        )
+        case = old.get_model("main", "Case").objects.create(
+            provider=offices[1], insurance_company=insurer, patient_first_name="Alex", patient_last_name="Sample",
+            claim_number="Test", policyholder_is_patient=True, date_of_loss="2026-10-02",
+            service_start="2026-10-03", service_end="2026-10-03", provider_charge=500, amount_paid=0,
+        )
+        template = old.get_model("main", "DemandTemplate").objects.create(
+            filename="Master.docx", file="template.docx", size=1, sha256="a" * 64,
+        )
+        letter = old.get_model("main", "DemandLetter").objects.create(
+            case=case, template=template, file="original.docx", size=1, sha256="b" * 64,
+        )
+        MigrationExecutor(connection).migrate(latest)
+        self.assertEqual(list(MedicalServiceProvider.objects.values_list("pk", "name", "short_name")),
+                         [(office.pk, office.name, office.name) for office in offices])
+        saved = DemandLetter.objects.get(pk=letter.pk)
+        self.assertEqual(saved.case.provider_id, offices[1].pk)
+        self.assertEqual(saved.filename, "PSD - Harbor - Sample - 02OCT26.docx")
+        self.assertEqual(saved.file.name, "original.docx")
+        MedicalServiceProvider.objects.filter(pk=offices[1].pk).update(short_name="Harbor West")
+        with self.assertRaises(IrreversibleError):
+            MigrationExecutor(connection).migrate([("main", "0019_certified_mail")])
+
+
 class DemandFixtures:
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -43,7 +84,9 @@ class DemandFixtures:
         self.official = self.insurer.names.create(name="Example Insurer")
         self.other = self.insurer.names.create(name="Other Name")
         self.case = Case.objects.create(
-            provider=MedicalServiceProvider.objects.create(name="Sample Clinic", address="10 St", tax_id="012345678"),
+            provider=MedicalServiceProvider.objects.create(
+                name="Sample Clinic", short_name="Sample West", address="10 St", tax_id="012345678",
+            ),
             insurance_company=self.insurer, claim_number="010-AA", date_of_loss="2026-01-01",
             patient_first_name="Jamie", patient_middle_name="Jo", patient_last_name="Doe",
             policyholder_is_patient=True, service_start="2026-01-02", service_end="2026-01-03",
@@ -148,20 +191,23 @@ class DemandTests(DemandFixtures, TestCase):
         master = self.master()
         provider = self.case.provider
         provider.name = "D.&E# Therapy Services"
+        provider.short_name = "D.&E# North"
         provider.save()
         self.case.patient_last_name = "de la Cruz.#"
         self.case.date_of_loss = date(2026, 11, 1)
         self.case.save()
         result = self.generate(master)
         first = DemandLetter.objects.get()
-        self.assertEqual(first.filename, "PSD - D&E - de la Cruz - 01NOV26.docx")
-        self.assertContains(result, "<strong>PSD - D&amp;E - de la Cruz - 01NOV26.docx</strong>")
+        self.assertEqual(first.filename, "PSD - D&E North - de la Cruz - 01NOV26.docx")
+        self.assertContains(result, "<strong>PSD - D&amp;E North - de la Cruz - 01NOV26.docx</strong>")
         self.assertNotContains(result, "Letter #")
         original = read_document(first)
         self.assertIn(provider.name, text(original))
+        self.assertNotIn(provider.short_name, text(original))
         self.assertIn(self.case.patient_last_name, text(original))
 
         provider.name = "St. Mary Clinic"
+        provider.short_name = "St. Mary"
         provider.save()
         self.case.patient_last_name = "O’Neil-García"
         self.case.date_of_loss = date(2022, 9, 15)
@@ -169,7 +215,7 @@ class DemandTests(DemandFixtures, TestCase):
         self.generate(master)
         self.generate(master)
         newest, previous, oldest = DemandLetter.objects.all()
-        self.assertEqual(newest.filename, "PSD - St - O’Neil-García - 15SEP22.docx")
+        self.assertEqual(newest.filename, "PSD - St Mary - O’Neil-García - 15SEP22.docx")
         self.assertEqual(newest.filename, previous.filename)
         self.assertNotEqual(newest.file.name, previous.file.name)
         self.assertEqual(oldest.filename, first.filename)
@@ -192,6 +238,7 @@ class DemandTests(DemandFixtures, TestCase):
         self.assertContains(result, ">Download PDF</a>")
         self.assertContains(result, ">Download Word</a>")
         self.master("New version " + ALL)
+        MedicalServiceProvider.objects.update(short_name="Changed")
         Case.objects.filter(pk=self.case.pk).update(
             patient_last_name="Updated", date_of_loss=date(2025, 6, 2),
             psd_sent_date=date(2026, 1, 10), psd_generated_date=date(2026, 1, 9),
@@ -206,7 +253,7 @@ class DemandTests(DemandFixtures, TestCase):
         headers = Message()
         headers["Content-Disposition"] = response["Content-Disposition"]
         self.assertEqual(headers.get_content_disposition(), "attachment")
-        self.assertEqual(headers.get_filename(), "PSD - Sample - García - 01JAN26.pdf")
+        self.assertEqual(headers.get_filename(), "PSD - Sample West - García - 01JAN26.pdf")
         self.case.refresh_from_db()
         self.assertEqual(self.case.psd_generated_date, date(2026, 1, 9))
         self.assertEqual(self.case.psd_sent_date, date(2026, 1, 10))
@@ -470,15 +517,15 @@ class DemandTests(DemandFixtures, TestCase):
     def test_filename_handles_unsafe_characters_empty_parts_and_long_unicode_names(self):
         self.case.date_of_loss = date(2004, 2, 29)
         for office, surname, expected in (
-            ("  #  A.B/C: \\Clinic", "D#oe<>?*|\"", "PSD - ABC - Doe - 29FEB04.docx"),
-            ("North   Health", "O'Neil  Smith", "PSD - North - O'Neil Smith - 29FEB04.docx"),
+            ("  #  A.B/C: \\Clinic", "D#oe<>?*|\"", "PSD - ABC Clinic - Doe - 29FEB04.docx"),
+            ("North   Health", "O'Neil  Smith", "PSD - North Health - O'Neil Smith - 29FEB04.docx"),
             (".../#", "#..", "PSD - Provider - Patient - 29FEB04.docx"),
         ):
             with self.subTest(office=office):
-                self.case.provider.name = office
+                self.case.provider.short_name = office
                 self.case.patient_last_name = surname
                 self.assertEqual(demand_letter_filename(self.case), expected)
-        self.case.provider.name = "醫" * 200
+        self.case.provider.short_name = "醫" * 200
         self.case.patient_last_name = "謝" * 100
         name = demand_letter_filename(self.case)
         self.assertLessEqual(len(name.encode("utf-8")), 255)

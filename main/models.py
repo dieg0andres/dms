@@ -28,7 +28,8 @@ def normalize_tax_id(value):
 
 
 class MedicalServiceProvider(models.Model):
-    name = models.CharField(max_length=200)
+    name = models.CharField("Official name", max_length=200)
+    short_name = models.CharField(max_length=200)
     address = models.TextField(max_length=500)
     tax_id = models.CharField(
         "Tax ID", max_length=11, help_text="Nine digits, with or without hyphens."
@@ -37,8 +38,11 @@ class MedicalServiceProvider(models.Model):
     updated_at = models.DateTimeField("Last updated", auto_now=True)
 
     class Meta:
-        ordering = ["name", "pk"]
+        ordering = [Lower("short_name"), "pk"]
         constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Length(Trim("short_name")), 0), name="provider_has_short_name",
+            ),
             models.UniqueConstraint(
                 fields=["name", "address", "tax_id"],
                 name="unique_provider_office",
@@ -47,7 +51,7 @@ class MedicalServiceProvider(models.Model):
         ]
 
     def __str__(self):
-        return self.name
+        return self.short_name
 
     @property
     def masked_tax_id(self):

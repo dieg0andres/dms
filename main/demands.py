@@ -48,7 +48,7 @@ def case_values(case, names, today):
 def sample_values():
     # Unsaved instances use the same balance calculation and formatting as a live case.
     sample = Case(
-        provider=MedicalServiceProvider(name="Sample Medical Center", tax_id="000000000"),
+        provider=MedicalServiceProvider(name="Sample Medical Center", short_name="Sample", tax_id="000000000"),
         insurance_company=InsuranceCompany(
             short_name="Sample", contact_name="Sample Claims Team",
             address="100 Example Avenue\nSample City, FL 00000",

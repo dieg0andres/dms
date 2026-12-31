@@ -59,7 +59,7 @@ class ProviderFilters(DirectoryFilters):
     contact_relation = "contacts"
     contact_rows = MedicalServiceProviderContact.objects.filter(provider_id=OuterRef("pk"))
     columns = {
-        "provider": Column("Provider name", "name_sort", ("provider_id", "provider")),
+        "provider": Column("Short name", "name_sort", ("provider_id", "provider")),
         "address": ADDRESS,
         "contacts": Column("Contacts", "contact_count", ("contact_status", "contacts")),
         "tax_id": Column("Tax ID", "visible_tax_id", ("tax_id",)),
@@ -84,18 +84,18 @@ class ProviderFilters(DirectoryFilters):
         return digits
 
     def name_or_contact(self, term):
-        return Q(name__icontains=term)
+        return Q(short_name__icontains=term) | Q(name__icontains=term)
 
     def filter_rows(self, rows, query):
         rows = super().filter_rows(rows, query).alias(
-            name_sort=Lower("name"),
+            name_sort=Lower("short_name"),
             visible_tax_id=F("tax_id") if self.show_tax_ids else Right("tax_id", 4),
         )
         values = self.cleaned_data
         if values["provider_id"]:
             rows = rows.filter(pk=values["provider_id"])
         elif values["provider"]:
-            rows = rows.filter(name__icontains=values["provider"])
+            rows = rows.filter(self.name_or_contact(values["provider"]))
         if values["tax_id"]:
             rows = rows.filter(visible_tax_id__contains=values["tax_id"])
         return rows

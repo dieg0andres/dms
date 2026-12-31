@@ -21,7 +21,7 @@
     {% for provider in page %}
         <tr>
             <th scope="row">
-                <a href="{% url 'provider_edit' provider.pk %}">{{ provider.name }}</a>
+                <a href="{% url 'provider_edit' provider.pk %}">{{ provider.short_name }}</a>
             </th>
             <td data-label="Address"><div>{{ provider.address|linebreaksbr }}</div></td>
             <td data-label="Contacts">
@@ -30,7 +30,7 @@
             <td data-label="Tax ID">{% if show_tax_ids %}{{ provider.tax_id }}{% else %}{{ provider.masked_tax_id }}{% endif %}</td>
             <td data-label="Date created">{{ provider.created_at|date:"M j, Y" }}</td>
             <td>
-                <a class="edit-link" href="{% url 'provider_edit' provider.pk %}" aria-label="Edit {{ provider.name }}">
+                <a class="edit-link" href="{% url 'provider_edit' provider.pk %}" aria-label="Edit {{ provider.short_name }}">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
                     Edit
                 </a>

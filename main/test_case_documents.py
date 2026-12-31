@@ -32,7 +32,7 @@ class CaseDocumentTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         provider = MedicalServiceProvider.objects.create(
-            name="Demo Clinic", address="1 Test Street", tax_id="000000001",
+            name="Demo Clinic", short_name="Demo", address="1 Test Street", tax_id="000000001",
         )
         insurer = InsuranceCompany.objects.create(short_name="DEMO", address="2 Test Street", contact_name="Alex")
         insurer.names.create(name="Demo Insurance")

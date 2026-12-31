@@ -116,7 +116,7 @@ class CaseForm(forms.ModelForm):
         if not self.fields:  # View-only admin forms have no editable fields.
             return
         provider = self.fields["provider"]
-        provider.queryset = directory_records(MedicalServiceProvider, "name")
+        provider.queryset = directory_records(MedicalServiceProvider, "short_name")
         provider.label_from_instance = directory_label
         provider.empty_label = "Select a provider"
         insurer = self.fields["insurance_company"]
@@ -197,8 +197,11 @@ class ReopenCaseForm(forms.Form):
 class ProviderForm(forms.ModelForm):
     class Meta:
         model = MedicalServiceProvider
-        fields = ["name", "address", "tax_id"]
-        labels = {"name": "Provider name"}
+        fields = ["name", "short_name", "address", "tax_id"]
+        help_texts = {
+            "name": "Used in letters and other communications.",
+            "short_name": "Used in lists, cases and new letter filenames.",
+        }
         widgets = {
             "address": forms.Textarea(attrs={"rows": 3}),
             "tax_id": forms.TextInput(attrs={"autocomplete": "off"}),

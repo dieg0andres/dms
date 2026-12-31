@@ -2,6 +2,7 @@ from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
@@ -11,6 +12,7 @@ from .models import MedicalServiceProvider
 class ProviderTests(TestCase):
     data = {
         "name": "Example Medical",
+        "short_name": "EM West",
         "address": "100 Sample Street\nSuite 2",
         "tax_id": "01-2345678",
     }
@@ -20,10 +22,19 @@ class ProviderTests(TestCase):
         provider.refresh_from_db()
         self.assertEqual(provider.tax_id, "012345678")
         self.assertEqual(provider.masked_tax_id, "••••• 5678")
-        self.assertEqual(str(provider), provider.name)
+        self.assertEqual(str(provider), provider.short_name)
         provider.tax_id = "012-34-5678"
         provider.full_clean()
         self.assertEqual(provider.tax_id, "012345678")
+
+    def test_short_name_cannot_be_blank_in_admin_or_database(self):
+        self.sign_in("add", "view", contacts=True)
+        data = {**self.data, "contacts-INITIAL_FORMS": 0, "contacts-TOTAL_FORMS": 0}
+        for value in ("", "   "):
+            response = self.client.post(self.admin_url("add"), {**data, "short_name": value})
+            self.assertIn("short_name", response.context["adminform"].form.errors)
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                MedicalServiceProvider.objects.create(**{**self.data, "short_name": value})
 
     def test_rejects_invalid_tax_ids(self):
         provider = MedicalServiceProvider(**self.data)
@@ -72,10 +83,13 @@ class ProviderTests(TestCase):
         created_at = provider.created_at
 
         response = self.client.get(listing, {"q": "Sample"})
-        self.assertContains(response, provider.name)
+        self.assertContains(response, provider.short_name)
+        self.assertNotContains(response, provider.name)
+        for term in ("Medical", "West"):
+            self.assertContains(self.client.get(listing, {"q": term}), provider.short_name)
         self.assertContains(response, provider.masked_tax_id)
         self.assertNotContains(response, provider.tax_id)
-        self.assertNotContains(self.client.get(listing, {"q": "Unknown"}), provider.name)
+        self.assertNotContains(self.client.get(listing, {"q": "Unknown"}), provider.short_name)
 
         edit = self.admin_url("change", provider.pk)
         response = self.client.get(edit)
@@ -115,7 +129,7 @@ class ProviderTests(TestCase):
         person = provider.contacts.create(name="Restricted", position="Coordinator")
         listing = self.admin_url("changelist")
         self.assertNotContains(self.client.get(listing), person.name)
-        self.assertNotContains(self.client.get(listing, {"q": person.position}), provider.name)
+        self.assertNotContains(self.client.get(listing, {"q": person.position}), provider.short_name)
         index = reverse("admin:main_medicalserviceprovidercontact_changelist")
         self.assertEqual(self.client.get(index).status_code, 403)
         edit = self.admin_url("change", provider.pk)
@@ -140,7 +154,7 @@ class ProviderTests(TestCase):
         self.assertContains(client.get("/admin/"), listing)
         self.assertRedirects(client.post(self.admin_url("add"), data), listing)
         provider = MedicalServiceProvider.objects.get()
-        self.assertContains(client.get(listing), provider.name)
+        self.assertContains(client.get(listing), provider.short_name)
         self.assertFalse(get_user_model().objects.exists())
 
         edit = self.admin_url("change", provider.pk)
@@ -150,7 +164,7 @@ class ProviderTests(TestCase):
         self.assertEqual(provider.name, "New name")
 
         delete = self.admin_url("delete", provider.pk)
-        self.assertContains(client.get(delete), provider.name)
+        self.assertContains(client.get(delete), provider.short_name)
         self.assertRedirects(client.post(delete, {"post": "yes"}), listing)
         self.assertFalse(MedicalServiceProvider.objects.exists())
         self.assertFalse(get_user_model().objects.exists())

@@ -59,6 +59,7 @@ class ProviderRouteTests(TestCase):
 class DirectoryTests(TestCase):
     data = {
         "name": "Harbor Clinic",
+        "short_name": "HC West",
         "address": "41 Bay Street\nSuite 8",
         "tax_id": "012345678",
     }
@@ -73,7 +74,8 @@ class DirectoryTests(TestCase):
     def test_open_directory_masks_saved_tax_id(self):
         response = self.client.get(reverse("provider_list"))
         self.assertContains(response, "<h1>Medical service providers</h1>")
-        self.assertContains(response, self.provider.name)
+        self.assertContains(response, self.provider.short_name)
+        self.assertNotContains(response, self.provider.name)
         self.assertContains(response, self.provider.masked_tax_id)
         self.assertNotContains(response, self.provider.tax_id)
         self.assertContains(response, self.edit)
@@ -119,7 +121,7 @@ class DirectoryTests(TestCase):
 
     def test_search_matches_contact_details_but_not_tax_id(self):
         self.provider.contacts.create(name="Test Person", phone="555-0192", email="office@example.org", position="Owner")
-        for term in ("harbor", "Bay", "0192", "office@", "person", "owner"):
+        for term in ("harbor", "hc west", "Bay", "0192", "office@", "person", "owner"):
             with self.subTest(term=term):
                 response = self.client.get(reverse("provider_list"), {"q": term})
                 self.assertEqual(list(response.context["page"]), [self.provider])
@@ -129,7 +131,7 @@ class DirectoryTests(TestCase):
     def test_add_provider_requires_tax_id_but_contact_details_are_optional(self):
         url = reverse("provider_add")
         self.assertContains(self.client.get(url), "csrfmiddlewaretoken")
-        data = {"name": "Hill Clinic", "address": "11 Park Road"}
+        data = {"name": "Hill Clinic", "short_name": "Hill", "address": "11 Park Road"}
         self.assertEqual(self.client.post(url, data).status_code, 200)
         self.assertFalse(MedicalServiceProvider.objects.filter(**data).exists())
         response = self.client.post(url, {**data, "tax_id": "09-8765432", **self.empty_contacts})
@@ -137,11 +139,35 @@ class DirectoryTests(TestCase):
         created = MedicalServiceProvider.objects.get(**data, tax_id="098765432")
         self.assertFalse(created.contacts.exists())
 
+    def test_short_name_required_and_independent_of_official_name(self):
+        add = reverse("provider_add")
+        page = self.client.get(add)
+        self.assertContains(page, "Official name")
+        self.assertContains(page, "Copy official name")
+        self.assertTrue(page.context["form"].fields["short_name"].required)
+        data = {**self.data, **self.empty_contacts, "address": "Other office"}
+        for url in (add, self.edit):
+            for value in ("", "   ", "X" * 201):
+                response = self.client.post(url, {**data, "short_name": value})
+                self.assertIn("short_name", response.context["form"].errors)
+        self.assertEqual(MedicalServiceProvider.objects.count(), 1)
+        self.provider.refresh_from_db()
+        self.assertEqual(self.provider.short_name, "HC West")
+        self.assertRedirects(self.client.post(add, {**data, "short_name": data["name"]}), reverse("provider_list"))
+        office = MedicalServiceProvider.objects.get(address="Other office")
+        self.assertEqual(office.short_name, office.name)
+        self.assertRedirects(self.client.post(self.edit, {
+            **self.data, **self.empty_contacts, "short_name": "  Bay  ",
+        }), reverse("provider_list"))
+        self.provider.refresh_from_db()
+        self.assertEqual((self.provider.name, self.provider.short_name), ("Harbor Clinic", "Bay"))
+
     def test_edit_preserves_tax_id_until_replaced(self):
         data = {**self.data, **self.empty_contacts, "name": "Harbor Health", "tax_id": ""}
         self.assertRedirects(self.client.post(self.edit, data), reverse("provider_list"))
         self.provider.refresh_from_db()
         self.assertEqual(self.provider.name, data["name"])
+        self.assertEqual(self.provider.short_name, self.data["short_name"])
         self.assertEqual(self.provider.tax_id, self.data["tax_id"])
         data["tax_id"] = "98-7654321"
         self.assertRedirects(self.client.post(self.edit, data), reverse("provider_list"))
@@ -172,16 +198,16 @@ class DirectoryTests(TestCase):
     def test_search_pagination_keeps_the_query(self):
         MedicalServiceProvider.objects.bulk_create([
             MedicalServiceProvider(
-                name=f"North Clinic {i:02d}", address="Main Street", tax_id="012345678",
+                name=f"North Clinic {i:02d}", short_name=f"North {i:02d}", address="Main Street", tax_id="012345678",
             )
             for i in range(26)
         ])
         first = self.client.get(reverse("provider_list"), {"q": "North Clinic"})
-        self.assertContains(first, ">North Clinic 00</a>")
-        self.assertNotContains(first, ">North Clinic 25</a>")
+        self.assertContains(first, ">North 00</a>")
+        self.assertNotContains(first, ">North 25</a>")
         self.assertContains(first, 'href="?q=North+Clinic&amp;page=2"')
         second = self.client.get(reverse("provider_list"), {"q": "North Clinic", "page": 2})
-        self.assertContains(second, ">North Clinic 25</a>")
+        self.assertContains(second, ">North 25</a>")
         self.assertNotContains(second, f'href="{self.edit}"')
 
     def test_duplicate_submission_explains_conflict(self):

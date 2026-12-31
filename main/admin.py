@@ -259,11 +259,14 @@ class ProviderContactInline(ContactInline):
 
 @admin.register(MedicalServiceProvider)
 class MedicalServiceProviderAdmin(ContactDirectoryAdmin):
-    list_display = ("name", "address", "contact", "masked_tax_id", "created_at")
-    search_fields = ("name", "address")
+    list_display = ("short_name", "address", "contact", "masked_tax_id", "created_at")
+    search_fields = ("short_name", "name", "address")
     search_help_text = "Search by provider, address or available contact details."
     readonly_fields = ("masked_tax_id", "created_at", "updated_at")
     inlines = (ProviderContactInline,)
+
+    class Media:
+        js = ("main/provider_name.js",)
 
     def can_view_contacts(self, request):
         return self.admin_site.get_model_admin(MedicalServiceProviderContact).has_view_permission(request)
@@ -295,7 +298,7 @@ class MedicalServiceProviderAdmin(ContactDirectoryAdmin):
 
     def get_fields(self, request, obj=None):
         can_edit = obj is None or self.has_change_permission(request, obj)
-        fields = ["name", "address", "tax_id" if can_edit else "masked_tax_id"]
+        fields = ["name", "short_name", "address", "tax_id" if can_edit else "masked_tax_id"]
         if obj is not None:
             fields.extend(["created_at", "updated_at"])
         return fields
@@ -373,7 +376,7 @@ class DirectoryChildAdmin(LocalPreviewMixin, admin.ModelAdmin):
 class ProviderContactAdmin(DirectoryChildAdmin):
     parent_model = MedicalServiceProvider
     list_display = ("name", "provider", "phone", "email", "position")
-    search_fields = ("name", "provider__name", "provider__address", "phone", "email", "position")
+    search_fields = ("name", "provider__short_name", "provider__name", "provider__address", "phone", "email", "position")
     ordering = ("name", "pk")
 
 
