@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Save a development-only project key without shell history or terminal echo."""
+import getpass
+import os
+import sys
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+root = Path(__file__).resolve().parent.parent
+if not sys.stdin.isatty() or not (root / ".git").is_file():
+    sys.exit("Run this in Terminal from the scanner development worktree.")
+key = getpass.getpass("Paste the OpenAI project key (hidden), then press Return: ").strip()
+if not key.startswith("sk-") or not key.isascii() or len(key) < 20 or any(c.isspace() for c in key):
+    sys.exit("Expected one OpenAI secret key. Nothing was changed.")
+with NamedTemporaryFile("w", dir=root, prefix=".env.scanner-", delete=False) as output:
+    output.write(key + "\n")
+os.replace(output.name, root / ".env.scanner")
+print("Saved privately for this worktree. Refresh the scanner to use it.")

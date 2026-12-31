@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 from django.views.generic import RedirectView
 
 from main import case_views, closure_views, demand_views, lawyer_views, mail_views, views
@@ -17,6 +17,7 @@ lawyer_redirect = RedirectView.as_view(
 urlpatterns = [
     path("", views.dashboard, name="home"),
     path("certified-mail", mail_views.directory, name="certified_mail"),
+    path("", include("main.scan_urls")),
     path("cases/<int:pk>/mailing/", mail_views.case_mailing, name="case_mailing"),
     path("document-templates/", demand_views.document_templates, name="document_templates"),
     path("document-templates/<int:pk>/download/", demand_views.template_file, name="template_download"),

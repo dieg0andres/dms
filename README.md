@@ -123,6 +123,55 @@ leaves other entries as historical text. Conflicting insurers or sent dates
 for the same label stop migration for review. New letters record the number
 printed at generation. Earlier files and templates stay unchanged.
 
+#### Scan certified mail labels from an iPhone
+
+**Certified mail → Scan labels** opens `/certified-mail/scan`. Use blank Form 3800
+labels only. Take a photo or select up to 10 photos, each up to 16 MiB and
+50 megapixels. Keep up to 10 number strips visible per photo. Check the photo
+order before scanning. DMS processes the queue one photo at a time, reading
+from top to bottom, then left to right within a row. Retry or remove a failed
+photo without rescanning completed ones.
+
+Compare the results with the photos. Correct, confirm or skip questionable
+numbers. **Add** saves the ready numbers in displayed order and rechecks the
+inventory for duplicates. Scans check the 22 digits and Mod 10 check digit.
+This catches some errors, so also compare the counts and digits before
+saving. Manual entry keeps its existing rules.
+
+The server converts HEIC, JPEG, PNG and WebP images to JPEG without EXIF
+before sending them to OpenAI's Responses API with `store=false`. API usage
+is billable. DMS keeps photos and review state only for the current operation.
+Refreshing discards the review. Only confirmed numbers go into inventory.
+The main DMS route requires case editing access or the usual local preview.
+
+**Private development preview**
+
+Use an isolated task environment with the dependencies from `requirements.txt`.
+Run the following from the task worktree on the Mac with Tailscale connected.
+
+1. Create a [project key](https://platform.openai.com/api-keys) with permission
+   to create Responses. Check API credits and model access. Run
+   `./tools/scanner-key` in a terminal and paste the secret at the hidden
+   prompt. It writes a private, Git-ignored `.env.scanner` in this worktree.
+   Use the same command to rotate it, then refresh the page. The server can
+   alternatively read `DMS_OPENAI_API_KEY` from its environment. Never put
+   the key in a URL, a browser, a commit or a message.
+2. Use `./tools/dev 8047` to review the task inventory on the Mac. In a second
+   terminal run `./tools/phone-preview` in the same worktree. It starts a
+   scanner-only loopback listener on port 8048 with debug pages disabled and
+   a temporary private Tailscale Serve HTTPS route on port 8443. Only the
+   Mac owner's Tailscale login can use this route. Keep both the Mac and
+   preview running. Ctrl+C stops the phone listener and its Serve route.
+3. In iPhone Chrome with the same Tailscale account, open the printed link.
+   Use **Share → Add to Home Screen** for direct access. An online connection
+   is required. Check that scanning a stack with an overlapping single-label
+   photo offers each unique label once. Check inventory and assignment order
+   on the Mac. This worktree has its own database. Test labels stay here.
+4. The default model is `gpt-6.1-terra`. For a later comparison set
+   `DMS_SCANNER_MODEL` in the task's private `.env`, restart the previews and
+   compare the same photos at the review step without saving. Count missed,
+   incorrect and flagged numbers separately.
+
 ### Closing and reopening cases
 
 New cases start **Active**. The **Case status** dropdown defaults to **Active**.

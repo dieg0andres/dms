@@ -108,3 +108,7 @@ MEDIA_ROOT = Path(DATABASES["default"]["NAME"]).resolve().parent / "case-documen
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# No fallback to personal API credentials. Development can rotate its key live.
+DMS_SCANNER_KEY_FILE = BASE_DIR / ".env.scanner" if DEBUG else None
+DMS_SCANNER_MODEL = env("DMS_SCANNER_MODEL", default="gpt-6.1-terra")

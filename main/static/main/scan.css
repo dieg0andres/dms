@@ -1,0 +1,65 @@
+[hidden] { display: none !important; }
+body { padding-bottom: env(safe-area-inset-bottom); }
+.shell { width: min(34rem, 100% - 2rem); margin-inline: auto; }
+header { background: white; border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+header div, .heading, .queue-title, .photo, .line, .row-actions { display: flex; align-items: center; gap: .6rem; }
+header div { min-height: 64px; }
+header strong { font-size: 1.2rem; letter-spacing: -.04em; }
+header span, header a { font-size: .9rem; padding-left: .75rem; border-left: 1px solid var(--line); }
+header small { margin-left: auto; color: var(--muted); font-size: .75rem; }
+main { padding-block: 1.6rem; }
+.heading, .queue-title { justify-content: space-between; }
+.heading { margin-bottom: 1rem; }
+h1 { font-size: 1.75rem; }
+h2 { font-size: 1.2rem; }
+p { font-size: .93rem; margin: .5rem 0 0; color: var(--muted); }
+#stock { background: #dcf3eb; color: #085f50; padding: .38rem .8rem; font-size: .85rem; border-radius: 3rem; }
+#stock b { font-variant-numeric: tabular-nums; }
+#capture { text-align: center; padding: 1.15rem; }
+.art { display: block; width: 100%; height: 162px; margin-bottom: 1.2rem; background: #e9f6f1; border-radius: 10px; }
+#guide p { max-width: 32ch; margin-inline: auto; text-wrap: balance; }
+.controls { display: grid; gap: .6rem; margin-top: 1.3rem; }
+.button { min-height: 48px; font-size: 1rem; }
+button:disabled { opacity: .52; cursor: default; }
+.limit, .privacy { color: var(--muted); font-size: .82rem; }
+.limit { margin-top: .85rem; }
+.privacy { text-align: center; padding: .65rem .9rem 0; text-wrap: balance; }
+.setup, .notice, #progress { margin: 1rem 0 0; padding: .8rem 1rem; font-size: .9rem; border-radius: 10px; }
+.setup { color: #775210; background: #fff2d7; }
+#success { margin: 0 0 1rem; }
+#progress { text-align: center; background: #e2f5ee; color: var(--teal); }
+.text { min-height: 44px; font: 600 .89rem system-ui, sans-serif; cursor: pointer; background: transparent; color: var(--teal); border: none; padding: .25rem; }
+#photos { margin: 0; padding: 0; list-style: none; }
+.photo { text-align: left; gap: .75rem; border-top: 1px solid var(--line); min-height: 70px; }
+.photo span { flex: 1; font-weight: 600; font-size: .9rem; }
+.photo small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
+.photo small.failed { color: var(--danger); }
+.thumb { padding: 0; width: 46px; height: 52px; background: #eff4f3; border: 0; border-radius: 6px; overflow: hidden; color: var(--teal); cursor: zoom-in; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#queue:not([hidden]) + .controls { grid-template-columns: auto auto; margin-top: .8rem; }
+#queue:not([hidden]) + .controls button { padding-inline: .35rem; font-size: .88rem; white-space: normal; }
+#review { margin-top: 1.5rem; }
+#results .panel { margin-top: .8rem; padding: .4rem .9rem .2rem; }
+.panel .queue-title { min-height: 48px; }
+.row { border-top: 1px solid var(--line); padding-top: .7rem; }
+.row-actions { justify-content: flex-end; }
+.row-actions small { color: var(--teal); margin-right: auto; font-weight: 600; }
+.row[data-state="check"] small { color: #8a520b; }
+.row[data-state="skip"] small { color: var(--muted); }
+.row[data-state="skip"] input { color: var(--muted); }
+.line input { width: 100%; font: 1rem/1.3 ui-monospace, Menlo, monospace; color: inherit; background: #f6f9f8; min-width: 0; border-radius: 7px; border: 1px solid var(--line); padding: .6rem .4rem; }
+.row[data-state="check"] input { border-color: #dba346; background: #fffbf3; }
+.action { position: sticky; bottom: 0; margin: 1rem 0 0; padding: .6rem 0 max(.6rem, env(safe-area-inset-bottom)); background: var(--canvas); }
+#totals { font-size: .86rem; color: var(--ink); font-weight: 550; margin: 0 0 .45rem; text-align: center; }
+.action button { width: 100%; }
+dialog { border: 0; border-radius: 12px; padding: .5rem; width: min(96%, 46rem); max-height: 90dvh; }
+dialog::backdrop { background: #122f38bc; }
+dialog img { width: 100%; display: block; }
+dialog form { position: sticky; top: 0; text-align: right; padding-bottom: .5rem; }
+@media (max-width: 370px) {
+    .shell { width: calc(100% - 1.25rem); }
+    header div { gap: .35rem; }
+    header span, header a { padding-left: .45rem; font-size: .8rem; }
+    #capture { padding: .9rem; }
+    #results .panel { padding-inline: .5rem; }
+}
