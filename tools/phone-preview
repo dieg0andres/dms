@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a task-only phone preview. Stop both the listener and Serve with Ctrl+C."""
+"""Run a development phone preview. Stop both the listener and Serve with Ctrl+C."""
 import json
 import os
 import signal
@@ -11,8 +11,8 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
-if not (root / ".git").is_file():
-    sys.exit("Start the phone preview inside a development task worktree.")
+if not (root / ".git").exists():
+    sys.exit("Start the phone preview inside a development checkout.")
 os.environ.pop("SQLITE_PATH", None)
 os.environ.pop("DJANGO_SETTINGS_MODULE", None)
 subprocess.run([".venv/bin/python", "tools/dev_data.py", "check"], check=True)
