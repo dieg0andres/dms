@@ -249,6 +249,18 @@ cases because the helper reserves the SQLite writer slot while copying.
 It verifies the database, file copies and saved references before making
 the backup directory available.
 
+On local `master`, manual backups and successful migration backups share a
+limit of **two**. Each success keeps the two newest verified pairs and
+removes older successful pairs. An integration counts only after the final
+checks pass. Failed or interrupted migrations keep their recovery copies
+outside this limit, even after a successful retry.
+
+The private, Git-ignored `.dms-backup-history/` folder records successful
+pairs. Cleanup skips unrecorded backups and pairs that have changed or
+fail verification. Task worktrees and production have separate backups.
+This policy applies to synthetic development data. Review it before using
+real records.
+
 Keep both parts together when copying or restoring. A manual copy of just
 `db.sqlite3` omits attachments. A local snapshot is on the same disk and
 is ignored by Git. Preserve needed backups and uploads before retiring

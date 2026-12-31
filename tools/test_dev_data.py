@@ -93,6 +93,12 @@ class DevelopmentTests(unittest.TestCase):
         with closing(sqlite3.connect(folder / "db.sqlite3")) as db, db:
             return db.execute(sql).fetchall()
 
+    def manual_backup(self):
+        before = set(self.repo.glob("prechange-*"))
+        self.command("./tools/backup")
+        saved, = set(self.repo.glob("prechange-*")) - before
+        return saved
+
     def add_migration(self, folder, operation):
         migration = folder / "main/migrations/9999_example.py"
         (leaf,), = self.query(folder, "SELECT name FROM django_migrations WHERE app='main' ORDER BY id DESC LIMIT 1")
@@ -140,6 +146,7 @@ class Migration(migrations.Migration):
         self.command("./tools/task", "feature")
         self.command("./tools/backup", cwd=self.task)
         backup, = self.task.glob("prechange-*")
+        self.assertFalse((self.task / ".dms-backup-history").exists())
         self.assertEqual(self.query(backup, "SELECT COUNT(*) FROM main_case"), [(1,)])
         self.assertTrue((backup / "case-documents").is_dir())
         with (self.task / ".env").open("a") as settings:
@@ -150,6 +157,42 @@ class Migration(migrations.Migration):
             self.assertIn("Expected this development checkout", result)
         self.assertFalse(list(self.repo.glob("prechange-*")))
         self.assertEqual(list(self.task.glob("prechange-*")), [backup])
+
+    def test_rotation_waits_for_a_successful_new_pair(self):
+        first = self.manual_backup()
+        second = self.manual_backup()
+        document = next(path for path in self.documents.rglob("*") if path.is_file())
+        data = document.read_bytes()
+        document.unlink()
+        self.command("./tools/backup", success=False)
+        self.assertEqual(set(self.repo.glob("prechange-*")), {first, second})
+        document.write_bytes(data)
+        third = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {second, third})
+        history = self.repo / ".dms-backup-history"
+        self.assertEqual({p.name for p in history.iterdir()}, {second.name, third.name})
+        for saved in (second, third):
+            self.assertEqual((saved / document.relative_to(self.repo)).read_bytes(), data)
+            self.assertEqual(self.query(saved, "SELECT COUNT(*) FROM main_case"), [(1,)])
+        self.assertEqual(self.command("git", "status", "--porcelain"), "")
+
+    def test_rotation_skips_changed_redirected_and_unrecorded_pairs(self):
+        changed = self.manual_backup()
+        legacy = self.repo / "prechange-20260101T010101Z-legacy01"
+        shutil.copytree(changed, legacy)
+        extra = changed / "case-documents" / "extra"
+        extra.write_text("keep")
+        redirected = self.manual_backup()
+        outside = redirected.rename(self.root / "outside")
+        redirected.symlink_to(outside, target_is_directory=True)
+        first = self.manual_backup()
+        second = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {changed, legacy, redirected, first, second})
+        third = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {changed, legacy, redirected, second, third})
+        self.assertTrue(redirected.is_symlink())
+        self.assertTrue((outside / "db.sqlite3").is_file())
+        self.assertEqual(extra.read_text(), "keep")
 
     def test_invalid_source_stops_before_creating_a_branch(self):
         env = self.repo / ".env"
@@ -198,6 +241,10 @@ class Migration(migrations.Migration):
         self.assertEqual(self.query(self.task, sql), [("Experiment", 42)])
         self.command(".venv/bin/python", "tools/dev_data.py", "migrate")
         self.assertEqual(list(self.repo.glob("prechange-*")), [backup])
+        newer = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {backup, newer})
+        newest = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {newer, newest})
 
     def test_rehearsal_blocks_record_loss_and_retains_the_original_backup(self):
         self.add_migration(self.repo, 'migrations.RunSQL("DELETE FROM main_insurancecompanyname")')
@@ -208,6 +255,51 @@ class Migration(migrations.Migration):
             self.assertEqual(self.query(folder, "SELECT COUNT(*) FROM main_insurancecompanyname"), [(1,)])
             self.assertFalse(self.query(folder, "SELECT id FROM django_migrations WHERE name='9999_example'"))
         self.assertFalse(list(self.repo.glob(".dms-backup-*")))
+        self.manual_backup()
+        newer = self.manual_backup()
+        newest = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {backup, newer, newest})
+
+    def test_failed_live_migration_is_protected_after_a_successful_retry(self):
+        self.add_migration(self.repo, 'migrations.RunPython(fail_live)')
+        path = self.repo / "main/migrations/9999_example.py"
+        path.write_text('''from pathlib import Path
+from django.conf import settings
+
+def fail_live(apps, schema_editor):
+    root = Path(settings.BASE_DIR)
+    if Path(schema_editor.connection.settings_dict["NAME"]).parent == root and not (root / "retry").exists():
+        raise RuntimeError("Live migration failed")
+
+''' + path.read_text())
+        first = self.manual_backup()
+        second = self.manual_backup()
+        output = self.command(".venv/bin/python", "tools/dev_data.py", "migrate", success=False)
+        self.assertIn("Rehearsal passed", output)
+        self.assertIn("Live migration failed", output)
+        recovery, = set(self.repo.glob("prechange-*")) - {first, second}
+        self.assertTrue(first.exists())
+        (self.repo / "retry").touch()
+        self.command(".venv/bin/python", "tools/dev_data.py", "migrate")
+        successful, = set(self.repo.glob("prechange-*")) - {second, recovery}
+        self.assertFalse(first.exists())
+        newer = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {recovery, successful, newer})
+        newest = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {recovery, newer, newest})
+        self.assertFalse(self.query(recovery, "SELECT id FROM django_migrations WHERE name='9999_example'"))
+
+    def test_interruption_before_confirmation_keeps_the_recovery_pair(self):
+        self.add_migration(self.repo, 'migrations.RunSQL("SELECT 1")')
+        with tempfile.TemporaryDirectory(prefix=".dms-backup-", dir=self.repo) as work:
+            pending = Path(work) / "pending"
+            self.command(".venv/bin/python", "tools/dev_data.py", "migrate", "--pending", pending)
+            self.assertTrue(pending.is_file())
+            recovery, = self.repo.glob("prechange-*")
+            # Stop here without confirming the final master checks.
+        newer = self.manual_backup()
+        newest = self.manual_backup()
+        self.assertEqual(set(self.repo.glob("prechange-*")), {recovery, newer, newest})
 
     def test_edits_during_rehearsal_stop_the_live_migration(self):
         # Simulate another writer in this temporary checkout while the rehearsal runs.

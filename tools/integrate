@@ -9,6 +9,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -84,10 +85,16 @@ def merge(state):
     print(f"Local master advanced to {tip}. Checking the main checkout.", flush=True)
     if clean_head(ROOT, "master") != tip:
         stop("Local master moved. Inspect the checkout before migrating.")
-    run(".venv/bin/python", "tools/dev_data.py", "migrate")
-    run("./tools/check")
-    if clean_head(ROOT, "master") != tip:
-        stop("Local master moved during checks. Do not clean up or release.")
+    # A failed or interrupted integration must never put its recovery copy
+    # in the rotation, even if the database migration itself finished.
+    with tempfile.TemporaryDirectory(prefix=".dms-backup-", dir=ROOT) as work:
+        pending = Path(work) / "pending"
+        run(".venv/bin/python", "tools/dev_data.py", "migrate", "--pending", pending)
+        run("./tools/check")
+        if clean_head(ROOT, "master") != tip:
+            stop("Local master moved during checks. Do not clean up or release.")
+        if pending.exists():
+            run(".venv/bin/python", "tools/dev_data.py", "confirm-backup", pending)
     print(f"Verified local master {tip}")
 
 

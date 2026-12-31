@@ -26,7 +26,7 @@ class IntegrationTests(unittest.TestCase):
         self.git("init", "-b", "master")
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.invalid")
-        (self.repo / ".gitignore").write_text(".worktrees/\n.local\n.main-check-fails\n.venv/\n")
+        (self.repo / ".gitignore").write_text(".worktrees/\n.local\n.main-check-fails\n.venv/\n.dms-backup-*/\n")
         check = self.repo / "tools" / "check"
         check.parent.mkdir()
         python = self.repo / ".venv" / "bin" / "python"
@@ -38,6 +38,13 @@ with open(os.environ["TEST_LOG"], "a") as log:
     print(sys.argv[1], file=log)
 if os.environ.get("FAIL_DATA") == sys.argv[1]:
     sys.exit(1)
+if sys.argv[1] == "migrate" and os.environ.get("TEST_MIGRATION"):
+    assert sys.argv[2] == "--pending"
+    with open(sys.argv[3], "x") as pending:
+        pending.write("ready")
+if sys.argv[1] == "confirm-backup":
+    with open(sys.argv[2]) as pending:
+        assert pending.read() == "ready"
 """)
         check.write_text("""#!/bin/sh
 set -eu
@@ -157,14 +164,25 @@ test ! -f .main-check-fails
         self.tool("finish", token)
 
     def test_failed_main_check_preserves_task_and_reservation(self):
+        self.env["TEST_MIGRATION"] = "yes"
         (self.repo / ".main-check-fails").touch()
         token = self.reserve("start", "sample")
         self.tool("merge", token, success=False)
         self.assertEqual(self.log.read_text().splitlines(), [str(self.task), "check", "migrate", str(self.repo)])
+        self.assertFalse(list(self.repo.glob(".dms-backup-*")))
         self.assertEqual(self.git("rev-parse", "HEAD"), self.tip)
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.task), self.tip)
         self.tool("merge", token, success=False)
         self.tool("start-release", success=False)
+        self.tool("finish", token)
+
+    def test_migration_backup_confirmed_only_after_master_checks(self):
+        self.env["TEST_MIGRATION"] = "yes"
+        token = self.reserve("start", "sample")
+        self.tool("merge", token)
+        self.assertEqual(self.log.read_text().splitlines(),
+                         [str(self.task), "check", "migrate", str(self.repo), "confirm-backup"])
+        self.assertFalse(list(self.repo.glob(".dms-backup-*")))
         self.tool("finish", token)
 
 
