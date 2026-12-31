@@ -203,6 +203,12 @@ def case_form(request, pk=None):
     form = CaseForm(data, instance=case, label_suffix="")
     uploads = CaseDocumentsForm(data, request.FILES or None, label_suffix="")
     can_view = can_access(request, "view")
+    if case is None and not form.is_bound and can_view:
+        # Use creation order so edits and mailings don't change the next case's defaults.
+        latest = Case.objects.order_by("-pk").values("provider", "insurance_company").first()
+        for field, pk_value in (latest or {}).items():
+            if form.fields[field].queryset.filter(pk=pk_value).exists():
+                form.initial[field] = pk_value
     if data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid()):
         try:
             saved = uploads.save_case(form, actor=request.user, closure=closure if closing else None)
