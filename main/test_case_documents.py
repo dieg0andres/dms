@@ -10,7 +10,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from PIL import Image
 
+from .demand_pdf import PDFConversionError
 from .forms import DocumentUploadField
 from .models import Case, CaseDocument, DocumentKind, InsuranceCompany, MedicalServiceProvider
 
@@ -65,6 +67,9 @@ class CaseDocumentTests(TestCase):
     def download_url(self, document):
         return reverse("case_document", args=[document.case_id, document.pk])
 
+    def print_url(self, document):
+        return reverse("case_document_print", args=[document.case_id, document.pk, document.upload_revision])
+
     def delete_url(self, document):
         return reverse("case_document_delete", args=[document.case_id, document.pk])
 
@@ -80,6 +85,84 @@ class CaseDocumentTests(TestCase):
                 self.assertContains(page, 'enctype="multipart/form-data"')
                 self.assertContains(page, 'type="file"', count=4)
         self.assertContains(self.client.get(self.detail), "Not uploaded", count=4)
+        self.assertNotContains(self.client.get(self.detail), "print_letter.js")
+
+    def test_print_each_uploaded_pdf_without_letters_or_case_edits(self):
+        case = self.create_case(**{kind.value: pdf("same.pdf", kind.value.encode()) for kind in DocumentKind})
+        before = self.files()
+        page = self.client.get(self.detail)
+        self.assertContains(page, "print_letter.js", count=1)
+        self.assertContains(page, ">Print</button>", count=4)
+        self.assertNotContains(self.client.get(self.edit), ">Print</button>")
+        with patch("main.document_print.convert_to_pdf") as convert:
+            for doc in case.documents.all():
+                self.assertContains(page, f'aria-label="Print {doc.get_kind_display()}"', count=1)
+                self.assertContains(page, f'aria-label="Download {doc.get_kind_display()}"', count=1)
+                self.assertContains(page, f'data-pdf-url="{self.print_url(doc)}"', count=1)
+                result = self.client.get(self.print_url(doc))
+                self.assertEqual(result["Content-Type"], "application/pdf")
+                self.assertIn("no-store", result["Cache-Control"])
+                self.assertEqual(result.content, pdf(body=doc.kind.encode()).read())
+            convert.assert_not_called()
+        self.assertEqual(self.files(), before)
+
+    def test_print_uses_case_view_access_and_only_the_selected_revision(self):
+        case = self.create_case(ledger=pdf())
+        doc = case.documents.get()
+        url = self.print_url(doc)
+        remote = Client(HTTP_HOST="testserver")
+        self.assertRedirects(remote.get(url), f"/admin/login/?next={url}", fetch_redirect_response=False)
+        user = User.objects.create_user("viewer", is_staff=True)
+        remote.force_login(user)
+        with self.assertLogs("django.request", level="WARNING"):
+            self.assertEqual(remote.get(url).status_code, 403)
+        user.user_permissions.add(Permission.objects.get(codename="view_case"))
+        self.assertContains(remote.get(self.detail), ">Print</button>", count=1)
+        self.assertEqual(remote.get(url).content, pdf().read())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.edit, {**self.data, "ledger": pdf(body=b"Newer")})
+        doc.refresh_from_db()
+        other = self.create_case()
+        wrong = reverse("case_document_print", args=[other.pk, doc.pk, doc.upload_revision])
+        with self.assertLogs("django.request", level="WARNING"):
+            self.assertEqual(remote.get(wrong).status_code, 404)
+            self.assertEqual(remote.get(url).status_code, 409)
+            self.assertEqual(remote.post(self.print_url(doc)).status_code, 405)
+            self.assertEqual(remote.get(self.print_url(doc)).content, pdf(body=b"Newer").read())
+            Path(doc.file.path).unlink()
+            self.assertEqual(remote.get(self.print_url(doc)).status_code, 404)
+
+    def test_print_scans_as_one_page_with_originals_intact(self):
+        scans = {}
+        for kind, fmt, mode in (("ledger", "PNG", "RGBA"), ("cms_1500", "JPEG", "RGB")):
+            stream = BytesIO()
+            Image.new(mode, (120, 180), "navy").save(stream, fmt)
+            scans[kind] = (f"scan.{fmt}", stream.getvalue())
+        case = self.create_case(**{kind: SimpleUploadedFile(*scan) for kind, scan in scans.items()})
+        for doc in case.documents.all():
+            result = self.client.get(self.print_url(doc))
+            self.assertEqual(result["Content-Type"], "application/pdf")
+            self.assertTrue(result.content.startswith(b"%PDF-"))
+            self.assertIn(b"/Count 1", result.content)
+            self.assertEqual(Path(doc.file.path).read_bytes(), scans[doc.kind][1])
+        self.assertEqual(len(self.files()), 2)
+
+    def test_conversion_errors_keep_download_available(self):
+        case = self.create_case(
+            ledger=SimpleUploadedFile("ledger.txt", b"test"),
+            cms_1500=SimpleUploadedFile("scan.jpg", b"\xff\xd8\xffinvalid"),
+            assignment_of_benefits=SimpleUploadedFile("partial.pdf", b"%PDF-1.7\n"),
+        )
+        with patch("main.document_print.convert_to_pdf", side_effect=PDFConversionError), self.assertLogs(
+            "django.request", level="ERROR",
+        ):
+            for doc in case.documents.all():
+                result = self.client.get(self.print_url(doc))
+                self.assertEqual(result.status_code, 503)
+                self.assertIn("Download", result.json()["error"])
+                self.assertIn("no-store", result["Cache-Control"])
+                with closing(self.client.get(self.download_url(doc))) as response:
+                    self.assertEqual(b"".join(response.streaming_content), Path(doc.file.path).read_bytes())
 
     def test_files_are_private_and_only_relative_paths_are_stored(self):
         case = self.create_case(**{kind.value: pdf("Same name.PDF", kind.value.encode()) for kind in DocumentKind})
@@ -109,7 +192,7 @@ class CaseDocumentTests(TestCase):
             self.assertEqual(b"".join(response.streaming_content), pdf(body=doc.kind.encode()).read())
             response.close()
 
-    def test_four_letter_formats_round_trip_without_conversion(self):
+    def test_word_pages_and_text_convert_only_for_printing(self):
         letters = {
             "assignment_of_benefits": (
                 "Assignment.DOCX", package("[Content_Types].xml", "word/document.xml"),
@@ -119,7 +202,7 @@ class CaseDocumentTests(TestCase):
                 "Letter.doc", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "WordDocument\0".encode("utf-16-le"),
                 "application/msword",
             ),
-            "ledger": ("Notas.TXT", "Payment received — gracias.\n".encode(), "text/plain"),
+            "ledger": ("Notas.TXT", "Payment received — gracias.\n".encode("cp1252"), "text/plain"),
             "explanation_of_benefits": (
                 "Benefits.pages", package("Index/Document.iwa", "Metadata/Properties.plist"),
                 "application/vnd.apple.pages",
@@ -143,6 +226,12 @@ class CaseDocumentTests(TestCase):
                 self.assertEqual(response["Content-Type"], mime)
                 self.assertEqual(response["Content-Disposition"], f'attachment; filename="{name}"')
                 self.assertEqual(b"".join(response.streaming_content), content)
+            with patch("main.document_print.convert_to_pdf", return_value=b"preview") as convert:
+                self.assertEqual(self.client.get(self.print_url(doc)).content, b"preview")
+                expected = content.decode("cp1252").encode() if mime == "text/plain" else content
+                convert.assert_called_once_with(expected, Path(name).suffix.lower())
+            self.assertEqual(Path(doc.file.path).read_bytes(), content)
+        self.assertEqual(len(self.files()), 4)
 
     def test_older_pages_and_windows_text_encodings(self):
         for name, data in (

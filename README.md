@@ -335,8 +335,22 @@ Each holds one file up to 10 MB. Supported formats are PDF, JPEG, PNG,
 Word (`.doc` and `.docx`), single-file Pages (`.pages`) and plain text
 (`.txt`). Save Pages packages as a single file before uploading. DMS checks
 format markers and preserves the original bytes. It does not scan for
-malware or convert files. Saving a replacement removes the previous copy.
+malware. Saving a replacement removes the previous copy.
 There is no version history. Deleting a case also removes its documents.
+
+On the case detail page, choose **Print** beside **Download** to open
+desktop Chrome’s print preview for that upload. Confirm the printer or
+cancel in Chrome, just as for a saved demand letter. Anyone who can view
+the case can print its documents, including after closure. Reload the case
+if a document has been replaced since you opened the page.
+
+PDFs print directly. DMS fits a JPEG or PNG scan on one US Letter page.
+Word, text and Pages files use the same local LibreOffice installation
+as demand letters. Pages requires a build with the Apple Pages import
+filter. Check the preview for formatting differences. If a file cannot
+be previewed, choose **Download** and print it in its original application.
+Printing leaves the upload, case dates and history unchanged. DMS keeps
+no extra PDF for an upload.
 
 From a case, choose **Manage documents** and then **Delete** beside
 **Replace file**. Confirm the document type and filename. DMS immediately

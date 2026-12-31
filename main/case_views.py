@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -16,6 +16,8 @@ from config.admin import local_preview
 from .case_filters import CaseFilters
 from .case_sending import mark_sent, review_sending, sent_blocker, with_envelopes
 from .certified_mail import pending_envelopes
+from .demand_pdf import PDFConversionError
+from .document_print import print_pdf
 from .forms import CaseDocumentsForm, CaseForm, CloseCaseForm, ReopenCaseForm
 from .models import Case, CaseConflict, CaseDocument, DemandTemplate, DocumentKind
 
@@ -52,14 +54,26 @@ def document_slots(case, uploads=None):
 
 @never_cache
 @require_safe
-def case_document(request, pk, document_id):
+def case_document(request, pk, document_id, revision=None):
     if denied := require_access(request, "view"):
         return denied
     document = get_object_or_404(CaseDocument, case_id=pk, pk=document_id)
+    if revision is not None and revision != document.upload_revision:
+        return HttpResponse(status=409)
     try:
         stream = document.file.open("rb")
     except FileNotFoundError:
         raise Http404("This document is unavailable.") from None
+    if revision is not None:
+        try:
+            with stream:
+                pdf = print_pdf(document, stream)
+        except (OSError, PDFConversionError):
+            return JsonResponse({
+                "error": "Could not prepare this document for printing. Use Download to print the original file.",
+            }, status=503)
+        return HttpResponse(pdf, content_type="application/pdf",
+                            headers={"Content-Disposition": 'attachment; filename="print.pdf"'})
     return FileResponse(stream, as_attachment=True, filename=document.filename, content_type=document.content_type)
 
 
@@ -137,12 +151,14 @@ def case_detail(request, pk):
     can_change = can_access(request, "change")
     can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
     closure = history[0] if case.is_closed else None
+    slots = document_slots(case)
     return render(request, "main/case_detail.html", {
         "master": DemandTemplate.objects.filter(active=True).first(),
         "can_assign": can_assign,
         "envelopes": pending_envelopes(case.insurance_company_id) if can_assign else [],
         "letters": case.demand_letters.all(),
-        "case": case, "can_edit": can_change and not case.is_closed, "slots": document_slots(case),
+        "case": case, "can_edit": can_change and not case.is_closed, "slots": slots,
+        "has_documents": any(slot["document"] for slot in slots),
         "history": history, "closure": closure,
         "reopen": ReopenCaseForm(initial={"closure_id": closure.pk}, label_suffix="") if can_change and closure else None,
     })

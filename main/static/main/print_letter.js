@@ -1,5 +1,5 @@
 (() => {
-    const buttons = document.querySelectorAll(".print-letter");
+    const buttons = document.querySelectorAll(".print-file");
     let releasePreview;
 
     async function printPDF(pdf) {
@@ -7,7 +7,7 @@
         // Give Chrome's PDF viewer a private copy without navigating or downloading.
         const url = URL.createObjectURL(pdf);
         const frame = document.createElement("iframe");
-        frame.className = "letter-print-frame";
+        frame.className = "print-frame";
         frame.tabIndex = -1;
         frame.setAttribute("aria-hidden", "true");
         let timer;
@@ -40,9 +40,9 @@
         }
     }
 
-    async function prepareLetter(url) {
+    async function preparePreview(url) {
         if (navigator.pdfViewerEnabled === false) {
-            return "Enable Chrome’s PDF viewer or use Download PDF to print the letter.";
+            return "Enable Chrome’s PDF viewer or download the file to print it.";
         }
         const response = await fetch(url, {
             headers: {Accept: "application/pdf, application/json"},
@@ -52,29 +52,32 @@
             return "Check your access to the case and reload the page.";
         }
         if (response.status === 404) {
-            return "This saved letter is unavailable. Reload the case to check the saved letters.";
+            return "This file is unavailable. Reload the case to check the saved files.";
+        }
+        if (response.status === 409) {
+            return "This document was replaced. Reload the case before printing.";
         }
         const type = response.headers.get("Content-Type");
         if (response.status === 503 && type === "application/json") {
             return (await response.json()).error;
         }
         if (!response.ok || type !== "application/pdf") {
-            return "Could not prepare the letter. Try again or download Word.";
+            return "Could not prepare the preview. Try again or download the file.";
         }
         await printPDF(await response.blob());
         return "";
     }
 
-    async function printLetter(event) {
+    async function printFile(event) {
         const button = event.currentTarget;
-        const status = button.closest(".demand-row").querySelector(".print-status");
+        const status = button.closest(".demand-row, .document-row").querySelector(".print-status");
         for (const item of buttons) item.disabled = true;
         status.classList.remove("error");
         status.textContent = "Preparing print preview…";
         try {
-            status.textContent = await prepareLetter(button.dataset.pdfUrl);
+            status.textContent = await preparePreview(button.dataset.pdfUrl);
         } catch {
-            status.textContent = "Could not open print preview. Try again or download the PDF.";
+            status.textContent = "Could not open print preview. Try again or download the file.";
         } finally {
             status.classList.toggle("error", Boolean(status.textContent));
             for (const item of buttons) item.disabled = false;
@@ -82,7 +85,7 @@
     }
 
     for (const button of buttons) {
-        button.addEventListener("click", printLetter);
+        button.addEventListener("click", printFile);
         button.hidden = false;
     }
 })();

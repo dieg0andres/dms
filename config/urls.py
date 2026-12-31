@@ -34,6 +34,8 @@ urlpatterns = [
     path("cases/<int:pk>/edit/", case_views.case_form, name="case_edit"),
     path("cases/<int:pk>/reopen/", case_views.case_reopen, name="case_reopen"),
     path("cases/<int:pk>/documents/<int:document_id>/", case_views.case_document, name="case_document"),
+    path("cases/<int:pk>/documents/<int:document_id>/print/<str:revision>/", case_views.case_document,
+         name="case_document_print"),
     path("cases/<int:pk>/documents/<int:document_id>/delete/", case_views.case_document_delete,
          name="case_document_delete"),
     path("case-closure-reasons", closure_views.reasons, name="closure_reasons"),

@@ -148,6 +148,7 @@
 .document-info > svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--teal); }
 .document-file { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .65rem; font-size: .86rem; }
 .document-file .hint, .document-info .hint { margin-top: .1rem; }
+.document-actions { display: flex; flex: none; align-items: center; gap: 1rem; }
 .document-picker { flex: none; max-width: 48%; text-align: right; }
 .document-picker [hidden] { display: none; }
 .document-picker input:focus-visible + label { outline: 3px solid #40bba4; outline-offset: 3px; }
@@ -192,7 +193,7 @@
 .clear-file:hover { text-decoration: underline; }
 @media (max-width: 650px) {
     .document-row { align-items: start; flex-direction: column; gap: .55rem; }
-    .document-row .edit-link, .document-picker { margin-left: 2.1rem; }
+    .document-actions, .document-picker { margin-left: 2.1rem; }
     .document-picker { text-align: left; max-width: calc(100% - 2.1rem); }
 }
 

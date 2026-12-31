@@ -23,16 +23,19 @@ SIGNATURES = {
 }
 
 
-def is_text(data):
+def decode_text(data):
     if data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
-        text = data.decode("utf-32")
-    elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        text = data.decode("utf-16")
-    else:
-        try:
-            text = data.decode("utf-8-sig")
-        except UnicodeDecodeError:
-            text = data.decode("cp1252")  # Older Windows text exports.
+        return data.decode("utf-32")
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252")  # Older Windows text exports.
+
+
+def is_text(data):
+    text = decode_text(data)
     return bool(text) and not re.search(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]", text)
 
 

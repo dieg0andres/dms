@@ -1,6 +1,6 @@
 {% extends "main/base.html" %}
 {% load static %}
-{% block styles %}<link rel="stylesheet" href="{% static 'main/cases.css' %}">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'main/cases.css' %}?v=2">{% endblock %}
 {% block layout %}case-page{% endblock %}
 {% block content %}
     <a class="back" href="{% block back_url %}{% url 'case_list' %}{% endblock %}">

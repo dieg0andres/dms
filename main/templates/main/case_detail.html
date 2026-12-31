@@ -1,7 +1,7 @@
 {% extends "main/case_base.html" %}
 {% load static tz %}
 {% block styles %}{{ block.super }}
-    <link rel="stylesheet" href="{% static 'main/demands.css' %}">
+    <link rel="stylesheet" href="{% static 'main/demands.css' %}?v=2">
     <link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">
 {% endblock %}
 {% block title %}Case details · {{ case.case_number }}{% endblock %}
@@ -118,6 +118,9 @@
             </ol>
         </section>
     </article>
+    {% if letters or has_documents %}
+        <script src="{% static 'main/print_letter.js' %}?v=2"></script>
+    {% endif %}
     {% if reopen %}
         <dialog class="status-dialog" aria-labelledby="reopen-title">
             <form method="post" action="{% url 'case_reopen' case.pk %}" autocomplete="off">

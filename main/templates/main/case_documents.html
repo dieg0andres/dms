@@ -24,6 +24,8 @@
                     {% endif %}
                     {% if slot.field and slot.document %}
                         <div class="document-status hint" role="status"></div>
+                    {% elif slot.document %}
+                        <div class="print-status" role="status"></div>
                     {% endif %}
                 </div>
             </div>
@@ -45,10 +47,14 @@
                     {{ slot.field.errors }}
                 </div>
             {% elif slot.document %}
-                <a class="edit-link" href="{% url 'case_document' case.pk slot.document.pk %}" download aria-label="Download {{ slot.label }}">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
-                    Download
-                </a>
+                <div class="document-actions">
+                    <a class="edit-link" href="{% url 'case_document' case.pk slot.document.pk %}" download aria-label="Download {{ slot.label }}">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+                        Download
+                    </a>
+                    <button type="button" class="print-file" hidden aria-label="Print {{ slot.label }}"
+                            data-pdf-url="{% url 'case_document_print' case.pk slot.document.pk slot.document.upload_revision %}">Print</button>
+                </div>
             {% endif %}
         </div>
     {% endfor %}

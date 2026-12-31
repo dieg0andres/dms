@@ -206,9 +206,15 @@ class CaseStatusTests(DemandFixtures, TestCase):
         version = self.master()
         self.generate(version)
         letter = self.case.demand_letters.get()
-        self.close_case()
+        self.close_case(ledger=pdf("ledger.pdf"))
         delete = reverse("demand_delete", args=[self.case.pk, letter.pk])
         detail = self.client.get(self.detail)
+        self.assertContains(detail, "print_letter.js", count=1)
+        self.assertContains(detail, ">Print</button>", count=2)
+        doc = self.case.documents.get()
+        preview = reverse("case_document_print", args=[self.case.pk, doc.pk, doc.upload_revision])
+        self.assertContains(detail, f'data-pdf-url="{preview}"')
+        self.assertEqual(self.client.get(preview).content, pdf().read())
         for text in ("Print", "Download Word", "Download PDF"):
             self.assertContains(detail, text)
         for url in (delete, self.generate_url):
