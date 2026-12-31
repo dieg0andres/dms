@@ -57,9 +57,19 @@
                 </div>
             </div>
         </details>
+        <div class="party-status">
+            {{ filters.provider_status.label_tag }}
+            {{ filters.provider_status }}
+            {{ filters.provider_status.errors }}
+        </div>
+        <div class="party-status">
+            {{ filters.insurer_status.label_tag }}
+            {{ filters.insurer_status }}
+            {{ filters.insurer_status.errors }}
+        </div>
+        <noscript><button type="submit" class="button secondary">Apply status</button></noscript>
     </div>
 {% endblock %}
-{% block show_all_url %}{% url 'case_list' %}?status=all{% endblock %}
 {% block rows %}
     {% for case in page %}
         <tr>
@@ -72,9 +82,15 @@
             </th>
             <td data-label="Patient">{{ case.patient_name }}</td>
             {% if not single_provider %}
-                <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.short_name }}</a></td>
+                <td data-label="Provider">
+                    <a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.short_name }}</a>
+                    {% if not case.provider.is_active %}<span class="case-status">Inactive</span>{% endif %}
+                </td>
             {% endif %}
-            <td data-label="Insurer">{{ case.insurance_company.short_name }}</td>
+            <td data-label="Insurer">
+                {{ case.insurance_company.short_name }}
+                {% if not case.insurance_company.is_active %}<span class="case-status">Inactive</span>{% endif %}
+            </td>
             <td data-label="Date of loss">{{ case.date_of_loss|date:"M j, Y" }}</td>
             <td data-label="Date created">{{ case.created_at|date:"M j, Y" }}</td>
             <td data-label="Balance">${{ case.balance|floatformat:"2g" }}</td>

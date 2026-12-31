@@ -9,6 +9,16 @@ from .table_filters import CREATED, Column, TableFilters
 
 
 ADDRESS = Column("Address", "address_sort", ("address",))
+DIRECTORY_STATUSES = (("active", "Active"), ("inactive", "Inactive"), ("all", "All"))
+
+
+def selected_status(data):
+    status = data.get("show_status", data.get("status"))
+    return status if status in dict(DIRECTORY_STATUSES) else "active"
+
+
+def by_status(rows, status):
+    return rows if status == "all" else rows.filter(is_active=status == "active")
 
 
 class DirectoryFilters(TableFilters):
@@ -24,7 +34,14 @@ class DirectoryFilters(TableFilters):
 
     def __init__(self, data):
         super().__init__(data)
+        self.status = selected_status(data)
         self.fields["contact_status"].label = self.columns["contacts"].label
+
+    def context(self, rows):
+        context = super().context(by_status(rows, self.status))
+        # Keep the tabs accessible when the last active record is deactivated.
+        context["show_table"] = context["show_table"] or rows.exists()
+        return {**context, "status": self.status, "statuses": DIRECTORY_STATUSES}
 
     def matching_contacts(self, term):
         # Count all contacts on the record even when only one matches the filter.

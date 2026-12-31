@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
+from .directory_filters import DIRECTORY_STATUSES, by_status, selected_status
 from .models import Lawyer
 
 
@@ -20,14 +21,18 @@ class LawyerForm(forms.ModelForm):
 @require_safe
 def lawyer_list(request):
     query = request.GET.get("q", "").strip()
-    lawyers = Lawyer.objects.all()
+    status = selected_status(request.GET)
+    lawyers = by_status(Lawyer.objects.all(), status)
     if query:
         lawyers = lawyers.filter(
             Q(name__icontains=query) | Q(firm__icontains=query)
             | Q(phone__icontains=query) | Q(email__icontains=query)
         )
     page = Paginator(lawyers, 25).get_page(request.GET.get("page"))
-    return render(request, "main/lawyer_list.html", {"page": page, "query": query})
+    return render(request, "main/lawyer_list.html", {
+        "page": page, "query": query, "status": status, "statuses": DIRECTORY_STATUSES,
+        "show_table": bool(page or query or Lawyer.objects.exists()),
+    })
 
 
 @never_cache

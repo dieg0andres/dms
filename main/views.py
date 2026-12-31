@@ -1,7 +1,11 @@
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
+from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
@@ -14,7 +18,7 @@ from .directory_filters import InsuranceCompanyFilters, ProviderFilters
 from .forms import (
     CompanyNameFormSet, InsuranceCompanyForm, PersonalContactFormSet, ProviderContactFormSet, ProviderForm,
 )
-from .models import Case, InsuranceCompany, MedicalServiceProvider
+from .models import Case, InsuranceCompany, Lawyer, MedicalServiceProvider
 
 
 @never_cache
@@ -40,7 +44,37 @@ def directory_data(request):
     # details and tax IDs stay out of URLs and request logs.
     if request.method == "POST":
         return request.POST
-    return {key: request.GET[key] for key in ("q", "page") if key in request.GET}
+    return {key: request.GET[key] for key in ("q", "page", "status") if key in request.GET}
+
+
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def directory_status(request, pk, directory):
+    model = {"provider": MedicalServiceProvider, "insurance_company": InsuranceCompany, "lawyer": Lawyer}[directory]
+    record = get_object_or_404(model, pk=pk)
+    edit_url = reverse(f"{directory}_edit", args=[pk])
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action not in ("deactivate", "reactivate"):
+            return HttpResponseBadRequest("Choose a status change.")
+        # A repeated submission must never toggle the record back.
+        active = action == "reactivate"
+        changed = model.objects.filter(pk=pk, is_active=not active).update(is_active=active, updated_at=timezone.now())
+        if changed:
+            messages.success(request, f"{record} was {action}d.")
+        return redirect(f"{directory}_list")
+
+    if not record.is_active:
+        return redirect(edit_url)
+    counts = None
+    if model is not Lawyer and can_access(request, "view"):
+        counts = record.cases.aggregate(
+            active=Count("pk", filter=Q(status=Case.Status.ACTIVE)),
+            closed=Count("pk", filter=Q(status=Case.Status.CLOSED)),
+        )
+    return render(request, "main/directory_deactivate.html", {
+        "record": record, "kind": directory.replace("_", " "), "edit_url": edit_url, "counts": counts,
+    })
 
 
 @never_cache

@@ -21,7 +21,7 @@ CREATED = Column("Date created", "created_at", ("created_from", "created_to"))
 
 
 def directory_options(model, name_field, prompt):
-    records = directory_records(model, name_field).only(name_field, "address")
+    records = directory_records(model, name_field).only(name_field, "address", "is_active")
     options = [(str(record.pk), directory_label(record)) for record in records]
     return [("", prompt), *options] if prompt else options
 

@@ -28,6 +28,7 @@ def normalize_tax_id(value):
 
 
 class MedicalServiceProvider(models.Model):
+    is_active = models.BooleanField("Active", default=True, editable=False)
     name = models.CharField("Official name", max_length=200)
     short_name = models.CharField(max_length=200)
     address = models.TextField(max_length=500)
@@ -69,6 +70,7 @@ class MedicalServiceProvider(models.Model):
 
 
 class Lawyer(models.Model):
+    is_active = models.BooleanField("Active", default=True, editable=False)
     firm = models.CharField(max_length=200)
     name = models.CharField(max_length=200)
     phone = models.CharField("Phone number", max_length=32, blank=True)
@@ -90,6 +92,7 @@ class Lawyer(models.Model):
 
 
 class InsuranceCompany(models.Model):
+    is_active = models.BooleanField("Active", default=True, editable=False)
     short_name = models.CharField(max_length=200)
     address = models.TextField(max_length=500)
     contact_name = models.CharField("Official contact name", max_length=200)

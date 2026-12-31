@@ -1,4 +1,5 @@
 {% extends "main/base.html" %}
+{% load static %}
 {% block title %}{% if lawyer %}Edit lawyer{% else %}Add lawyer{% endif %}{% endblock %}
 {% block layout %}narrow{% endblock %}
 {% block content %}
@@ -6,7 +7,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         Lawyers
     </a>
-    <h1>{% if lawyer %}Edit lawyer{% else %}Add lawyer{% endif %}</h1>
+    {% include "main/directory_heading.html" with record=lawyer kind="lawyer" status_view="lawyer_status" %}
     <form class="panel editor" method="post">
         {% csrf_token %}
         {{ form.non_field_errors }}
@@ -29,4 +30,5 @@
             <button class="button" type="submit">{% if lawyer %}Save changes{% else %}Save lawyer{% endif %}</button>
         </div>
     </form>
+    <script src="{% static 'main/directory_rows.js' %}"></script>
 {% endblock %}

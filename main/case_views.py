@@ -85,7 +85,9 @@ def case_document_delete(request, pk, document_id):
 def case_list(request):
     if denied := require_access(request, "view"):
         return denied
-    data = request.POST if request.method == "POST" else {"status": request.GET.get("status")}
+    data = request.POST if request.method == "POST" else {
+        key: request.GET[key] for key in ("status", "provider_status", "insurer_status") if key in request.GET
+    }
     context = CaseFilters(data).context(case_records())
     # Keep the status controls available even if every case has been closed.
     context["show_table"] = context["show_table"] or Case.objects.exists()

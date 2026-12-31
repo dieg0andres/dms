@@ -30,7 +30,7 @@
                     {{ form.provider }}
                     {{ form.provider.errors }}
                     {% if not form.provider.field.queryset.exists %}
-                        <a class="hint" href="{% url 'provider_add' %}">Add a provider first</a>
+                        <a class="hint" href="{% url 'provider_list' %}?status=all">Add or reactivate a provider</a>
                     {% endif %}
                 </div>
                 <div>
@@ -39,7 +39,7 @@
                     {{ form.insurance_company.errors }}
                     {% if case.mailing_id %}<div class="hint">{{ form.insurance_company.help_text }}</div>{% endif %}
                     {% if not form.insurance_company.field.queryset.exists %}
-                        <a class="hint" href="{% url 'insurance_company_add' %}">Add an insurance company first</a>
+                        <a class="hint" href="{% url 'insurance_company_list' %}?status=all">Add or reactivate an insurance company</a>
                     {% endif %}
                 </div>
                 {% include "main/case_field.html" with field=form.claim_number %}

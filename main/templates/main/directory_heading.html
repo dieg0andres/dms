@@ -1,0 +1,18 @@
+<div class="title-row directory-heading">
+    <h1>{% if record %}Edit{% else %}Add{% endif %} {{ kind }}</h1>
+    {% if record %}
+        {% url status_view record.pk as status_url %}
+        <div class="directory-state">
+            {% if record.is_active %}
+                <span class="case-status active">Active</span>
+                <a class="button secondary" href="{{ status_url }}">Deactivate</a>
+            {% else %}
+                <span class="case-status">Inactive</span>
+                <form action="{{ status_url }}" method="post">
+                    {% csrf_token %}
+                    <button class="button secondary" type="submit" name="action" value="reactivate">Reactivate</button>
+                </form>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>

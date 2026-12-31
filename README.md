@@ -12,6 +12,18 @@ The provider, insurance company and lawyer directories
 allow anyone who can reach them to add, edit and delete entries
 without signing in. Use test data while access is open.
 
+All three directories open on **Active**. Use **Inactive** to find former
+business relationships or **All** to search both groups. Open a record and
+choose **Deactivate** to review and confirm. For providers and insurance
+companies, anyone with case viewing access sees the active and closed case
+counts before confirming. **Reactivate** restores the same entry, including
+its contacts. Delete remains a separate action. Django admin shows and
+filters status. Change it from the directory so confirmation is always used.
+
+Migration 0021 adds an active flag to providers, insurance companies and
+lawyers. Existing and new entries start active. Each provider office has
+its own status. Lawyers remain independent of cases.
+
 In Cases, Medical service providers and Insurance companies, select a
 column heading to sort and select it again to reverse the order. Use the
 funnel beside the heading to filter.
@@ -51,6 +63,18 @@ A linked provider or insurer cannot be deleted. **Same as patient**
 keeps the policyholder name in sync. A single day of service uses equal start
 and end dates. Balance is the smaller of the provider charge and $10,000,
 less the amount paid, with a minimum of $0.
+
+New cases and replacement assignments offer active providers and insurers.
+Existing cases keep their current selections, marked **Inactive** when
+applicable. Deactivating a directory entry leaves case status, letters,
+attachments and certified mail unchanged.
+
+The **Provider status** and **Insurer status** filters use the current
+directory status and both default to **All**. This keeps every active case
+visible on first opening Cases, matching the dashboard count. Choose
+**Active** in both filters to see only cases with two active parties.
+Combine either filter with case status, specific providers, an insurer
+or a search.
 
 The optional **Comments** field stores multiline text on the case.
 Comments are visible on the case detail page and stay out of demand letters.

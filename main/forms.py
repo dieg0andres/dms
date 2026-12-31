@@ -4,7 +4,7 @@ from pathlib import Path
 from django import forms
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Window
+from django.db.models import Count, Q, Window
 from django.db.models.functions import Lower
 
 from .document_types import CONTENT_TYPES, matches_format
@@ -90,9 +90,10 @@ def directory_records(model, name_field):
 
 
 def directory_label(record):
+    label = str(record)
     if record.same_name_count > 1:
-        return f"{record} — {record.address} (#{record.pk})"
-    return str(record)
+        label += f" — {record.address} (#{record.pk})"
+    return label if record.is_active else f"{label} (inactive)"
 
 
 class ProviderSelect(forms.Select):
@@ -126,14 +127,18 @@ class CaseForm(forms.ModelForm):
         if not self.fields:  # View-only admin forms have no editable fields.
             return
         provider = self.fields["provider"]
-        provider.queryset = directory_records(MedicalServiceProvider, "short_name")
+        # Retain each current selection on edits, including a mailed case's locked insurer.
+        provider.queryset = directory_records(MedicalServiceProvider, "short_name").filter(
+            Q(is_active=True) | Q(pk=self.instance.provider_id)
+        )
         provider.label_from_instance = directory_label
         provider.empty_label = "Select a provider"
         insurer = self.fields["insurance_company"]
-        insurer.queryset = (
-            InsuranceCompany.objects.filter(pk__in=InsuranceCompanyName.objects.values("company_id"))
-            .order_by(Lower("short_name"), "pk")
+        insurer.queryset = directory_records(InsuranceCompany, "short_name").filter(
+            Q(is_active=True) | Q(pk=self.instance.insurance_company_id),
+            pk__in=InsuranceCompanyName.objects.values("company_id"),
         )
+        insurer.label_from_instance = directory_label
         insurer.empty_label = "Select an insurance company"
         if self.instance.mailing_id:
             insurer.disabled = True

@@ -18,7 +18,7 @@
                     <span class="count">{{ page.paginator.count }} {% if page.paginator.count == 1 %}{{ filters.singular }}{% else %}{{ filters.plural }}{% endif %}</span>
                 {% endif %}
             </div>
-            {% block table_options %}{% endblock %}
+            {% block table_options %}{% include "main/directory_tabs.html" %}{% endblock %}
             {% if tags %}
                 <div class="table-filter-tags" role="group" aria-label="Active filters">
                     {% for column in tags %}
@@ -63,7 +63,7 @@
             {% elif not page %}
                 <div class="empty">
                     <h2>No matching {{ filters.plural }}</h2>
-                    <p>Try a different search or filter, or <a href="{% block show_all_url %}{{ request.path }}{% endblock %}">show all {{ filters.plural }}</a>.</p>
+                    <p>Try a different search or filter, or <a href="{{ request.path }}?status=all">show all {{ filters.plural }}</a>.</p>
                 </div>
             {% endif %}
         {% else %}

@@ -1,0 +1,30 @@
+{% extends "main/base.html" %}
+{% block title %}Deactivate {{ kind }}{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <h1>Deactivate {{ kind }}?</h1>
+    <form method="post" class="panel editor">
+        {% csrf_token %}
+        <div>
+            <h2>{{ record }}</h2>
+            {% if kind == "provider" and record.name != record.short_name %}<div>{{ record.name }}</div>{% endif %}
+            {% if record.address %}<div class="hint">{{ record.address|linebreaksbr }}</div>{% endif %}
+        </div>
+        {% if counts %}
+            <div class="linked-cases">
+                <strong>{{ counts.active }} active case{{ counts.active|pluralize }}</strong>
+                <span>{{ counts.closed }} closed case{{ counts.closed|pluralize }}</span>
+            </div>
+        {% endif %}
+        <div>
+            {% if kind != "lawyer" %}
+                Existing cases will stay unchanged. This {{ kind }} will no longer be available for new cases.
+            {% endif %}
+            You can reactivate this {{ kind }} under <strong>Inactive</strong> in the directory.
+        </div>
+        <div class="actions">
+            <a class="cancel" href="{{ edit_url }}">Cancel</a>
+            <button class="button" type="submit" name="action" value="deactivate">Deactivate</button>
+        </div>
+    </form>
+{% endblock %}

@@ -3,7 +3,7 @@
 {% block content %}
     <div class="title-row">
         <h1>Lawyers</h1>
-        {% if page or query %}
+        {% if show_table %}
             <a class="button" href="{% url 'lawyer_add' %}">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
                 Add lawyer
@@ -11,15 +11,18 @@
         {% endif %}
     </div>
     <section class="panel" aria-label="Lawyer directory">
-        {% if page or query %}
-            <form class="search" role="search" action="{% url 'lawyer_list' %}">
-                <input type="search" name="q" aria-label="Search by name, firm, phone or email" placeholder="Find a lawyer" value="{{ query }}">
-                <button class="button secondary" type="submit">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                    Search
-                </button>
-                {% if query %}<a href="{% url 'lawyer_list' %}">Clear</a>{% endif %}
-                <span class="count">{{ page.paginator.count }} lawyer{{ page.paginator.count|pluralize }}</span>
+        {% if show_table %}
+            <form action="{% url 'lawyer_list' %}">
+                <div class="search" role="search">
+                    <input type="search" name="q" aria-label="Search by name, firm, phone or email" placeholder="Find a lawyer" value="{{ query }}">
+                    <button class="button secondary" type="submit">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                        Search
+                    </button>
+                    {% if query %}<a href="?status={{ status }}">Clear</a>{% endif %}
+                    <span class="count">{{ page.paginator.count }} lawyer{{ page.paginator.count|pluralize }}</span>
+                </div>
+                {% include "main/directory_tabs.html" %}
             </form>
         {% endif %}
         {% if page %}
@@ -36,7 +39,10 @@
                 <tbody>
                     {% for lawyer in page %}
                         <tr>
-                            <th scope="row"><a href="{% url 'lawyer_edit' lawyer.pk %}">{{ lawyer.name }}</a></th>
+                            <th scope="row">
+                                <a href="{% url 'lawyer_edit' lawyer.pk %}">{{ lawyer.name }}</a>
+                                {% if not lawyer.is_active %}<span class="case-status">Inactive</span>{% endif %}
+                            </th>
                             <td data-label="Firm">{{ lawyer.firm }}</td>
                             <td data-label="Phone">
                                 {% if lawyer.phone %}<a href="tel:{{ lawyer.phone }}">{{ lawyer.phone }}</a>{% else %}—{% endif %}
@@ -55,10 +61,10 @@
                 </tbody>
             </table>
             {% include "main/pagination.html" %}
-        {% elif query %}
+        {% elif show_table %}
             <div class="empty">
                 <h2>No matching lawyers</h2>
-                <p>Try a different search or <a href="{% url 'lawyer_list' %}">show all lawyers</a>.</p>
+                <p>Try a different search or filter, or <a href="?status=all">show all lawyers</a>.</p>
             </div>
         {% else %}
             <div class="empty">

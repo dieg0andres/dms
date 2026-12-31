@@ -4,6 +4,7 @@ from django import forms
 from django.db.models import BigIntegerField, CharField, F, Q, Value
 from django.db.models.functions import Cast, Concat, Greatest, Least, Lower, Replace, Round
 
+from .directory_filters import DIRECTORY_STATUSES
 from .letter_filenames import MONTHS
 from .models import Case
 from .table_filters import CREATED, Column, TableFilters, date_filter
@@ -49,6 +50,8 @@ class CaseFilters(TableFilters):
     singular, plural = "case", "cases"
     default_order = "-created"
     statuses = [*Case.Status.choices, ("all", "All")]
+    provider_status = forms.ChoiceField(label="Provider status", required=False, choices=DIRECTORY_STATUSES)
+    insurer_status = forms.ChoiceField(label="Insurer status", required=False, choices=DIRECTORY_STATUSES)
     columns = {
         "case": Column("Case", "case_sort", ("reference",)),
         "patient": Column("Patient", "patient_sort", ("patient",)),
@@ -71,6 +74,10 @@ class CaseFilters(TableFilters):
     balance_max = amount_filter("Maximum ($)")
 
     def __init__(self, data):
+        data = data.copy()
+        for key in ("provider_status", "insurer_status"):
+            if not data.get(key):
+                data[key] = "all"
         super().__init__(data)
         status = data.get("show_status", data.get("status"))
         self.status = status if status in dict(self.statuses) else Case.Status.ACTIVE
@@ -80,6 +87,8 @@ class CaseFilters(TableFilters):
 
     def context(self, rows):
         context = super().context(rows)
+        if any(self.data[key] != "all" for key in ("provider_status", "insurer_status")):
+            context["filtered"] = True
         columns = context["columns"]
         provider = next(column for column in columns if column["key"] == "provider")
         context["provider_filter"] = provider
@@ -106,6 +115,10 @@ class CaseFilters(TableFilters):
             balance_cents=Cast(Round(balance * 100), BigIntegerField()),
         )
         values = self.cleaned_data
+        if values["provider_status"] != "all":
+            cases = cases.filter(provider__is_active=values["provider_status"] == "active")
+        if values["insurer_status"] != "all":
+            cases = cases.filter(insurance_company__is_active=values["insurer_status"] == "active")
         for term in values["patient"].split(maxsplit=7):
             cases = cases.filter(
                 Q(patient_first_name__icontains=term) | Q(patient_middle_name__icontains=term)

@@ -31,3 +31,17 @@ function setupRows(add) {
 }
 
 document.querySelectorAll(".add-row[data-kind]").forEach(setupRows);
+
+// Status actions are separate from Save changes, including on the lawyer form.
+const state = document.querySelector(".directory-state");
+if (state) {
+    const editor = document.querySelector("form.editor");
+    const values = () => new URLSearchParams(new FormData(editor)).toString();
+    const original = values();
+    state.addEventListener("click", event => {
+        if (event.target.closest(".button") && values() !== original &&
+            !window.confirm("Changing status will discard your unsaved edits. Continue?")) {
+            event.preventDefault();
+        }
+    });
+}

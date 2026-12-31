@@ -7,7 +7,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
         Medical service providers
     </a>
-    <h1>{% if provider %}Edit provider{% else %}Add provider{% endif %}</h1>
+    {% include "main/directory_heading.html" with record=provider kind="provider" status_view="provider_status" %}
     <form class="panel editor" method="post" action="{{ request.get_full_path }}">
         {% csrf_token %}
         {{ form.non_field_errors }}

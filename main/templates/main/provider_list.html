@@ -22,6 +22,7 @@
         <tr>
             <th scope="row">
                 <a href="{% url 'provider_edit' provider.pk %}">{{ provider.short_name }}</a>
+                {% if not provider.is_active %}<span class="case-status">Inactive</span>{% endif %}
             </th>
             <td data-label="Address"><div>{{ provider.address|linebreaksbr }}</div></td>
             <td data-label="Contacts">

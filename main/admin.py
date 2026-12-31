@@ -87,12 +87,13 @@ class DirectoryAdmin(LocalEditMixin, admin.ModelAdmin):
 
 @admin.register(Lawyer)
 class LawyerAdmin(DirectoryAdmin):
-    list_display = ("name", "firm", "phone", "email")
+    list_display = ("name", "firm", "phone", "email", "is_active")
+    list_filter = ("is_active",)
     search_fields = ("name", "firm", "phone", "email")
     search_help_text = "Search by name, firm, phone or email."
 
     def get_readonly_fields(self, request, obj=None):
-        return ("created_at", "updated_at") if obj else ()
+        return ("is_active", "created_at", "updated_at") if obj else ()
 
 
 @admin.display(description="Case", ordering="case_number")
@@ -112,11 +113,19 @@ def parent_case_link(obj):
     return format_html('<a href="{}">{}</a>', reverse("admin:main_case_change", args=[obj.case_id]), parent_case(obj))
 
 
+class CaseDirectoryFilter(admin.BooleanFieldListFilter):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title = f"{self.field.model._meta.verbose_name} active"
+
+
 @admin.register(Case)
 class CaseAdmin(DirectoryAdmin):
     form = CaseForm
     list_display = (case_reference, "status", "patient_name", "provider", "insurance_company", "balance", "created_at")
-    list_filter = ("status",)
+    list_filter = (
+        "status", ("provider__is_active", CaseDirectoryFilter), ("insurance_company__is_active", CaseDirectoryFilter),
+    )
     list_select_related = ("provider", "insurance_company")
     search_fields = ("case_number",)
     search_help_text = "Search by case number."
@@ -276,10 +285,11 @@ class ProviderContactInline(ContactInline):
 
 @admin.register(MedicalServiceProvider)
 class MedicalServiceProviderAdmin(ContactDirectoryAdmin):
-    list_display = ("short_name", "address", "contact", "masked_tax_id", "created_at")
+    list_display = ("short_name", "address", "contact", "masked_tax_id", "is_active", "created_at")
+    list_filter = ("is_active",)
     search_fields = ("short_name", "name", "address")
     search_help_text = "Search by provider, address or available contact details."
-    readonly_fields = ("masked_tax_id", "created_at", "updated_at")
+    readonly_fields = ("masked_tax_id", "is_active", "created_at", "updated_at")
     inlines = (ProviderContactInline,)
 
     class Media:
@@ -317,7 +327,7 @@ class MedicalServiceProviderAdmin(ContactDirectoryAdmin):
         can_edit = obj is None or self.has_change_permission(request, obj)
         fields = ["name", "short_name", "address", "tax_id" if can_edit else "masked_tax_id"]
         if obj is not None:
-            fields.extend(["created_at", "updated_at"])
+            fields.extend(["is_active", "created_at", "updated_at"])
         return fields
 
     def lookup_allowed(self, lookup, value, request=None):
@@ -350,13 +360,14 @@ class PersonalContactInline(ContactInline):
 
 @admin.register(InsuranceCompany)
 class InsuranceCompanyAdmin(ContactDirectoryAdmin):
-    list_display = ("short_name", "address", "contact", "created_at")
+    list_display = ("short_name", "address", "contact", "is_active", "created_at")
+    list_filter = ("is_active",)
     search_fields = ("short_name", "names__name", "address", "contact_name", "phone")
     search_help_text = "Search by any company name, address, official contact name or phone."
     inlines = (CompanyNameInline, PersonalContactInline)
 
     def get_readonly_fields(self, request, obj=None):
-        return ("created_at", "updated_at") if obj else ()
+        return ("is_active", "created_at", "updated_at") if obj else ()
 
     def has_add_permission(self, request):
         # Creating a company also requires creating its first name.

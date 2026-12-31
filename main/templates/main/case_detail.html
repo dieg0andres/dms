@@ -40,11 +40,17 @@
             <dl class="case-grid two">
                 <div>
                     <dt>Medical service provider</dt>
-                    <dd><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.short_name }}</a></dd>
+                    <dd>
+                        <a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.short_name }}</a>
+                        {% if not case.provider.is_active %}<span class="case-status">Inactive</span>{% endif %}
+                    </dd>
                 </div>
                 <div>
                     <dt>Insurance company</dt>
-                    <dd><a href="{% url 'insurance_company_edit' case.insurance_company_id %}">{{ case.insurance_company.short_name }}</a></dd>
+                    <dd>
+                        <a href="{% url 'insurance_company_edit' case.insurance_company_id %}">{{ case.insurance_company.short_name }}</a>
+                        {% if not case.insurance_company.is_active %}<span class="case-status">Inactive</span>{% endif %}
+                    </dd>
                 </div>
                 <div><dt>Patient</dt><dd>{{ case.patient_name }}</dd></div>
                 <div><dt>Policyholder</dt><dd>{{ case.policyholder_name }}{% if case.policyholder_is_patient %} <span class="hint">(same as patient)</span>{% endif %}</dd></div>

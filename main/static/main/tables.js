@@ -1,3 +1,7 @@
+for (const status of document.querySelectorAll(".party-status select")) {
+    status.addEventListener("change", () => status.form.requestSubmit());
+}
+
 // Keep one filter open at a time. Discard unapplied edits when it closes
 // so sorting or paging won't submit a hidden draft.
 const filters = document.querySelectorAll(".table-filter");

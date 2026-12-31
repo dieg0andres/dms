@@ -1,0 +1,9 @@
+<input type="hidden" name="status" value="{{ status }}">
+<div class="directory-tabs">
+    <div class="case-tabs" role="group" aria-label="Directory status">
+        {% for value, label in statuses %}
+            <button type="submit" name="show_status" value="{{ value }}"
+                    aria-pressed="{% if status == value %}true{% else %}false{% endif %}">{{ label }}</button>
+        {% endfor %}
+    </div>
+</div>
