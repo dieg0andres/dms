@@ -109,6 +109,92 @@ class MailTests(DemandFixtures, TestCase):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 CertifiedMail.objects.create(number=value)
 
+    def test_lost_and_restored_labels_keep_their_identity_and_queue_position(self):
+        add_numbers(f"{FIRST}\n{SECOND}\n{THIRD}")
+        first, second, third = CertifiedMail.objects.all()
+        with patch("main.certified_mail.timezone.now", return_value=datetime(2027, 1, 1, 2, tzinfo=UTC)):
+            result = self.client.post(self.directory, {"mark_lost": first.pk})
+        first.refresh_from_db()
+        self.assertEqual(first.status, "Lost")
+        self.assertEqual(first.lost_on, date(2026, 12, 31))
+        self.assertContains(result, "Dec 31, 2026")
+        self.assertContains(result, "2 labels available")
+        self.assertContains(self.client.get("/"), '<span class="label-count">2</span>', html=True)
+        self.assertContains(self.client.get(reverse("mail_scan")), '<b>2</b> available')
+        self.assertContains(self.client.post(self.directory, {"numbers": FIRST}), "Already in inventory")
+        for status, labels in (("Lost", [first]), ("Available", [second, third]), ("Assigned", []), ("Sent", [])):
+            result = self.client.post(self.directory, {"status": status})
+            self.assertEqual(list(result.context["page"]), labels)
+        result = self.client.post(self.directory, {"q": FIRST, "show_status": "Lost"})
+        self.assertContains(result, "Restore")
+        self.assertContains(self.client.post(self.directory, {"mark_lost": first.pk}), "no longer eligible")
+        first.refresh_from_db()
+        self.assertEqual(first.lost_on, date(2026, 12, 31))
+        self.action(self.case)
+        self.assertEqual(self.case.mailing, second)
+        result = self.client.post(self.directory, {"restore": first.pk, "status": "Lost", "q": FIRST})
+        self.assertEqual(result.context["status"], "Lost")
+        self.assertEqual(result.context["query"], FIRST)
+        self.assertFalse(result.context["page"])
+        self.assertContains(result, "2 labels available")
+        first.refresh_from_db()
+        self.assertIsNone(first.lost_on)
+        self.assertEqual(first.status, "Available")
+        self.assertContains(self.client.post(self.directory, {"restore": first.pk}), "no longer eligible")
+        other = self.another_case()
+        self.action(other, "new")
+        self.assertEqual(other.mailing, first)
+
+    def test_shared_label_must_be_unassigned_from_every_case_before_marking_lost(self):
+        other = self.shared_pair()
+        label = self.case.mailing
+        self.assertContains(self.client.post(self.directory, {"mark_lost": label.pk}), "no longer eligible")
+        self.assertEqual(label.cases.count(), 2)
+        self.action(other, "unassign", label.revision)
+        # Historical labels may have no assignment date even while linked.
+        CertifiedMail.objects.filter(pk=label.pk).update(assigned_on=None)
+        self.assertNotContains(self.client.get(self.directory), 'data-label-id=')
+        self.assertContains(self.client.post(self.directory, {"mark_lost": label.pk}), "no longer eligible")
+        label.refresh_from_db()
+        self.assertIsNone(label.lost_on)
+        self.action(self.case, "unassign", label.revision)
+        self.assertContains(self.client.post(self.directory, {"mark_lost": label.pk}), "0 labels available")
+        self.assertContains(self.action(self.case), "No labels available")
+        self.assertIsNone(self.case.mailing_id)
+
+    def test_sent_and_closed_case_labels_block_stale_inventory_actions(self):
+        add_numbers(f"{FIRST}\n{SECOND}")
+        self.action(self.case)
+        self.edit_case(psd_sent_date="2027-01-02")
+        other = self.another_case()
+        self.action(other)
+        self.client.post(reverse("case_edit", args=[other.pk]), {
+            **self.data, "mailing_revision": other.mailing.revision,
+            "action": "close", "reason": "other", "other_reason": "Test",
+        })
+        other.refresh_from_db()
+        self.assertTrue(other.is_closed)
+        self.assertEqual([label.status for label in CertifiedMail.objects.all()], ["Sent", "Assigned"])
+        for label in CertifiedMail.objects.all():
+            for action in ("mark_lost", "restore"):
+                self.assertContains(self.client.post(self.directory, {action: label.pk}), "no longer eligible")
+        self.assertFalse(CertifiedMail.objects.filter(lost_on__isnull=False).exists())
+
+    def test_label_actions_are_post_only_and_preserve_filters_and_page(self):
+        add_numbers("\n".join(f"{n:022d}" for n in range(26)))
+        last = CertifiedMail.objects.last()
+        self.client.get(self.directory, {"mark_lost": last.pk})
+        for invalid in ({"mark_lost": last.pk, "restore": last.pk}, {"mark_lost": "bad"}, {"restore": [1, 2]}):
+            self.assertEqual(self.client.post(self.directory, invalid).status_code, 400)
+        last.refresh_from_db()
+        self.assertIsNone(last.lost_on)
+        result = self.client.post(self.directory, {"mark_lost": last.pk, "current_page": "2"})
+        self.assertEqual(result.context["page"].number, 2)
+        self.assertContains(result, "Restore")
+        result = self.client.post(self.directory, {"restore": last.pk, "current_page": "2"})
+        self.assertEqual(result.context["page"].number, 2)
+        self.assertContains(result, 'data-label-id=')
+
     def test_first_available_in_entry_order_and_no_double_assignment_or_manual_input(self):
         self.assertContains(self.action(self.case), "No labels available")
         add_numbers(f"{FIRST}\n{SECOND}")
@@ -297,7 +383,13 @@ class MailTests(DemandFixtures, TestCase):
         self.assertNotContains(self.client.get(self.detail), "Assign tracking number")
         self.assertEqual(self.client.post(self.directory, {"numbers": FIRST}).status_code, 403)
         self.assertEqual(self.client.post(url, {"action": "assign"}).status_code, 403)
+        add_numbers(SECOND)
+        label = CertifiedMail.objects.get(number=SECOND)
+        self.assertNotContains(self.client.get(self.directory), "Mark as lost")
+        for action in ("mark_lost", "restore"):
+            self.assertEqual(self.client.post(self.directory, {action: label.pk}).status_code, 403)
         user.user_permissions.add(Permission.objects.get(codename="change_case"))
+        self.assertContains(self.client.post(self.directory, {"mark_lost": label.pk}), "Restore")
         self.assertRedirects(self.client.post(self.directory, {"numbers": FIRST}), self.directory)
         self.action(self.case)
         self.assertEqual(self.case.tracking_number, FIRST)
@@ -330,6 +422,8 @@ class CertifiedMailMigrationTests(TransactionTestCase):
         self.assertEqual(first.status, "Assigned")
         self.assertEqual(first.cases.count(), 2)
         self.assertIsNone(first.assigned_on)
+        self.assertIsNone(first.lost_on)
+        self.assertIsNone(second.lost_on)
         self.assertFalse(pending_envelopes(insurer.pk))  # One member is closed.
         self.assertEqual(second.status, "Sent")
         self.assertEqual(second.sent_date, date(2026, 3, 3))

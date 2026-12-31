@@ -79,6 +79,17 @@ class ScannerTests(DemandFixtures, TestCase):
             self.assertFalse(image.getexif())
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_rescanning_a_lost_label_cannot_make_it_available(self):
+        add_numbers(A)
+        label = CertifiedMail.objects.get(number=A)
+        self.client.post(reverse("certified_mail"), {"mark_lost": label.pk})
+        self.response.read.return_value = success([row(A)])
+        self.assertEqual(self.client.post(self.read, {"photo": photo()}).json()["existing"], [A])
+        result = self.client.post(self.save, {"number": [A]})
+        self.assertEqual(result.json(), {"added": 0, "skipped": 1, "available": 0})
+        label.refresh_from_db()
+        self.assertEqual(label.status, "Lost")
+
     def test_heic_decodes_by_content_and_model_can_be_changed_server_side(self):
         self.response.read.return_value = success([row(B)])
         with override_settings(DMS_SCANNER_MODEL="another-model"):

@@ -205,6 +205,7 @@ class CertifiedMail(models.Model):
 
     number = models.CharField("Tracking number", max_length=22, unique=True)
     assigned_on = models.DateField(null=True, editable=False)
+    lost_on = models.DateField(null=True, editable=False)
 
     class Meta:
         verbose_name = "certified mail label"
@@ -232,7 +233,7 @@ class CertifiedMail(models.Model):
     @property
     def status(self):
         if not self.members:
-            return "Available"
+            return "Lost" if self.lost_on else "Available"
         return "Sent" if self.sent_date else "Assigned"
 
     @property
@@ -243,7 +244,7 @@ class CertifiedMail(models.Model):
         )
 
     def can_share_with(self, insurer_id):
-        return bool(self.members) and all(
+        return not self.lost_on and bool(self.members) and all(
             c.status == Case.Status.ACTIVE and not c.psd_sent_date and c.insurance_company_id == insurer_id
             for c in self.members
         )

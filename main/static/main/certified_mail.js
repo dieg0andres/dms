@@ -1,7 +1,16 @@
 for (const trigger of document.querySelectorAll("[data-mail-dialog]")) {
     const dialog = document.getElementById(trigger.dataset.mailDialog);
-    trigger.addEventListener("click", () => dialog.showModal());
-    dialog.querySelector("[data-cancel-mail]").addEventListener("click", () => dialog.close());
+    trigger.addEventListener("click", () => {
+        if (trigger.dataset.labelId) {
+            dialog.querySelector("#lost-number").textContent = trigger.dataset.number;
+            dialog.querySelector("[name=mark_lost]").value = trigger.dataset.labelId;
+        }
+        dialog.showModal();
+    });
+}
+
+for (const cancel of document.querySelectorAll("[data-cancel-mail]")) {
+    cancel.addEventListener("click", () => cancel.closest("dialog").close());
 }
 
 const sentDate = document.getElementById("id_psd_sent_date");

@@ -23,7 +23,7 @@
                             {% if case.mailing.members|length > 1 %}
                                 <p>Remove this case from the envelope. The other cases will keep the number.</p>
                             {% else %}
-                                <p>Only return this label if the envelope has not been sent and the label is still usable.</p>
+                                <p>Only unassign an unsent label. If you lost it, mark it as lost in Certified mail immediately after unassigning.</p>
                             {% endif %}
                             {% if letters %}<p class="hint">Saved letters keep the original number. Generate a new letter before mailing.</p>{% endif %}
                             <div class="actions">

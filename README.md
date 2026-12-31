@@ -92,8 +92,8 @@ the latest saved pre-suit demand letter.
    Enter one USPS Form 3800 label per line, in stack order. DMS accepts 22 digits
    with or without spaces and preserves leading zeros. Valid entries are added
    immediately. Skipped lines show errors and duplicates, including repeats
-   within the batch. The directory shows **Available**, **Assigned** and
-   **Sent** labels. Expand a case count to see the linked cases.
+   within the batch. The directory shows **Available**, **Assigned**,
+   **Sent** and **Lost** labels. Expand a case count to see the linked cases.
 2. On an active case with no sent date, select **Assign tracking number**
    under **Pre-suit demand**. DMS takes the first available label in entry
    order. If the same insurer has a pending envelope with only active cases,
@@ -116,7 +116,17 @@ case, check **Return unused label** to release the label, or leave it reserved
 on the closed case. Reopen the case to change that decision. Sent envelopes
 retain their links when cases close.
 
-Case viewers can read the inventory and case editors can add and assign labels.
+If an unused label goes missing, choose **Mark as lost** in Certified mail
+and confirm the number. The **Lost** tab shows the date in Eastern time.
+Lost labels stay in inventory for duplicate detection and are excluded
+from assignment and availability counts. Choose **Restore** if the label
+turns up. This clears the lost date and restores its original queue position.
+
+For an assigned, unsent label, first unassign it from every linked case,
+then immediately mark it as lost. Sent labels cannot be marked lost.
+
+Case viewers can read the inventory. Case editors can add, assign, mark
+lost and restore labels.
 The Django admin inventory is read-only. Migration 0019 preserves previous
 manual entries, links valid numbers without guessing an assignment date and
 leaves other entries as historical text. Conflicting insurers or sent dates

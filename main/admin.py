@@ -167,7 +167,7 @@ class CaseAdmin(DirectoryAdmin):
 
 @admin.register(CertifiedMail)
 class CertifiedMailAdmin(admin.ModelAdmin):
-    list_display = ("label", "status", "assigned_on", "sent_date")
+    list_display = ("label", "status", "assigned_on", "sent_date", "lost_on")
     readonly_fields = fields = list_display
     search_fields = ("number",)
 

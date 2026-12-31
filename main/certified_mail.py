@@ -4,9 +4,14 @@ import re
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Case, CaseConflict, CertifiedMail
+
+AVAILABLE = Q(cases__isnull=True, lost_on__isnull=True)
+LOST = Q(cases__isnull=True, lost_on__isnull=False)
+EASTERN = ZoneInfo("America/New_York")
 
 
 def add_numbers(text):
@@ -37,7 +42,15 @@ def add_numbers(text):
 
 
 def available_labels():
-    return CertifiedMail.objects.filter(cases__isnull=True)
+    return CertifiedMail.objects.filter(AVAILABLE)
+
+
+def change_label_status(pk, *, lost):
+    # Check the expected state and absence of links in the same SQLite write.
+    # Historical assignments can have a blank assigned_on date.
+    labels = CertifiedMail.objects.filter(AVAILABLE if lost else LOST, pk=pk)
+    if not labels.update(lost_on=timezone.localdate(timezone=EASTERN) if lost else None):
+        raise CaseConflict("This label is no longer eligible. Check its current status and linked cases.")
 
 
 def pending_envelopes(insurer_id):
@@ -75,7 +88,7 @@ def change_mailing(pk, action, insurer, revision):
         mailing = available_labels().first()
         if not mailing:
             raise CaseConflict("No labels available. Add tracking numbers in Certified mail.")
-        mailing.assigned_on = timezone.localdate(timezone=ZoneInfo("America/New_York"))
+        mailing.assigned_on = timezone.localdate(timezone=EASTERN)
         mailing.save(update_fields=["assigned_on"])
     else:
         raise CaseConflict("Choose a tracking number action.")

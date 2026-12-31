@@ -53,6 +53,7 @@
     <form class="panel" method="post" autocomplete="off">
         {% csrf_token %}
         <input type="hidden" name="status" value="{{ status }}">
+        <input type="hidden" name="current_page" value="{{ page.number }}">
         <div class="search" role="search">
             <input type="search" name="q" value="{{ query }}" placeholder="Tracking number, insurer or case"
                    aria-label="Find a tracking number, insurer, case name or case number">
@@ -73,13 +74,17 @@
                         <th scope="col">Tracking number</th><th scope="col">Status</th>
                         <th scope="col">Assigned date</th><th scope="col">Sent date</th>
                         <th scope="col">Insurance company</th><th scope="col">Cases</th>
+                        {% if can_edit %}<th scope="col">Action</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
                     {% for label in page %}
                         <tr>
                             <th scope="row" class="mail-number">{{ label }}</th>
-                            <td data-label="Status"><span class="case-status {{ label.status|lower }}">{{ label.status }}</span></td>
+                            <td data-label="Status">
+                                <span class="case-status {{ label.status|lower }}">{{ label.status }}</span>
+                                {% if label.lost_on %}<div class="hint">{{ label.lost_on|date:"M j, Y" }}</div>{% endif %}
+                            </td>
                             <td data-label="Assigned date">{{ label.assigned_on|date:"M j, Y"|default:"—" }}</td>
                             <td data-label="Sent date">{{ label.sent_date|date:"M j, Y"|default:"—" }}</td>
                             <td data-label="Insurer">{{ label.members.0.insurance_company.short_name|default:"—" }}</td>
@@ -93,6 +98,17 @@
                                     </details>
                                 {% else %}—{% endif %}
                             </td>
+                            {% if can_edit %}
+                                <td data-label="Action">
+                                    {% if label.status == "Available" %}
+                                        <button class="label-action" type="button" aria-haspopup="dialog"
+                                                data-mail-dialog="mark-lost" data-label-id="{{ label.pk }}"
+                                                data-number="{{ label }}">Mark as lost</button>
+                                    {% elif label.status == "Lost" %}
+                                        <button class="label-action" type="submit" name="restore" value="{{ label.pk }}">Restore</button>
+                                    {% else %}—{% endif %}
+                                </td>
+                            {% endif %}
                         </tr>
                     {% endfor %}
                 </tbody>
@@ -114,6 +130,17 @@
                 <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
                 {% if page.has_next %}<button class="button secondary" name="page" value="{{ page.next_page_number }}">Next</button>{% endif %}
             </nav>
+        {% endif %}
+        {% if can_edit and available %}
+            <dialog class="status-dialog mail-dialog" id="mark-lost" aria-labelledby="lost-title" aria-describedby="lost-help">
+                <h2 id="lost-title">Mark this label as lost?</h2>
+                <p class="mail-number" id="lost-number"></p>
+                <p id="lost-help">This number will be unavailable for assignment. If you find the label, restore it from the Lost tab.</p>
+                <div class="actions">
+                    <button type="button" class="button secondary" data-cancel-mail autofocus>Cancel</button>
+                    <button type="submit" class="button" name="mark_lost">Mark as lost</button>
+                </div>
+            </dialog>
         {% endif %}
     </form>
     <script src="{% static 'main/certified_mail.js' %}"></script>
