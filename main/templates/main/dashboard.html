@@ -32,14 +32,20 @@
             </a>
             <a class="button secondary" href="{% url 'provider_list' %}">
                 Medical service providers
+                <span class="directory-count">{{ provider_count }}</span>
+                <span class="sr-only">active provider{{ provider_count|pluralize }}</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
             <a class="button secondary" href="{% url 'insurance_company_list' %}">
                 Insurance companies
+                <span class="directory-count">{{ insurer_count }}</span>
+                <span class="sr-only">active compan{{ insurer_count|pluralize:"y,ies" }}</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
             <a class="button secondary" href="{% url 'lawyer_list' %}">
                 Lawyers
+                <span class="directory-count">{{ lawyer_count }}</span>
+                <span class="sr-only">active lawyer{{ lawyer_count|pluralize }}</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
             <a class="button secondary" href="{% url 'document_templates' %}">

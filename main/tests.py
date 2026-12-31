@@ -8,12 +8,15 @@ from .models import MedicalServiceProvider
 
 class ProviderRouteTests(TestCase):
     def test_root_links_to_cases_and_directories(self):
-        with self.assertNumQueries(0):
+        # One active count for each open directory. Case and mail counts stay private.
+        with self.assertNumQueries(3):
             response = self.client.get("/")
         self.assertTemplateUsed(response, "main/dashboard.html")
         self.assertContains(response, "<h1>Dashboard</h1>")
         self.assertContains(response, f'href="{reverse("case_list")}"')
         self.assertNotContains(response, 'class="case-count"')
+        self.assertNotContains(response, 'class="label-count"')
+        self.assertContains(response, '<span class="directory-count">0</span>', count=3, html=True)
         self.assertContains(response, "Cases")
         self.assertContains(response, reverse("document_templates"))
         self.assertContains(response, reverse("provider_list"))

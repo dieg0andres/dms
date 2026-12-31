@@ -14,7 +14,7 @@ from config.admin import local_preview
 
 from .case_views import can_access
 from .certified_mail import available_labels
-from .directory_filters import InsuranceCompanyFilters, ProviderFilters
+from .directory_filters import InsuranceCompanyFilters, ProviderFilters, by_status
 from .forms import (
     CompanyNameFormSet, InsuranceCompanyForm, PersonalContactFormSet, ProviderContactFormSet, ProviderForm,
 )
@@ -28,6 +28,9 @@ def dashboard(request):
     return render(request, "main/dashboard.html", {
         "active_count": Case.objects.filter(status=Case.Status.ACTIVE).count() if can_view_cases else None,
         "available_count": available_labels().count() if can_view_cases else None,
+        "provider_count": by_status(MedicalServiceProvider.objects.all(), "active").count(),
+        "insurer_count": by_status(InsuranceCompany.objects.all(), "active").count(),
+        "lawyer_count": by_status(Lawyer.objects.all(), "active").count(),
     })
 
 

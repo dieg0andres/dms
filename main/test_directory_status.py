@@ -30,6 +30,29 @@ class DirectoryStatusTests(DemandFixtures, TestCase):
             url = reverse(f"{directory}_status", args=[record.pk])
             self.assertRedirects(self.client.post(url, {"action": "deactivate"}), reverse(f"{directory}_list"))
 
+    def test_dashboard_counts_match_active_directories_after_status_changes(self):
+        # A second office counts separately, even with the same name and tax ID.
+        MedicalServiceProvider.objects.create(
+            name=self.provider.name, short_name=self.provider.short_name,
+            address="Second office", tax_id=self.provider.tax_id,
+        )
+        for directory, record, label, total in (
+            ("provider", self.provider, "Medical service providers", 2),
+            ("insurance_company", self.insurer, "Insurance companies", 1),
+            ("lawyer", self.lawyer, "Lawyers", 1),
+        ):
+            with self.subTest(directory=directory):
+                url = reverse(f"{directory}_status", args=[record.pk])
+                for action, expected in (("deactivate", total - 1), ("reactivate", total)):
+                    self.client.post(url, {"action": action})
+                    page = self.client.get(reverse(f"{directory}_list")).context["page"]
+                    self.assertEqual(page.paginator.count, expected)
+                    dashboard = self.client.get("/")
+                    self.assertRegex(
+                        dashboard.content.decode(), rf'{label}\s+<span class="directory-count">{expected}</span>',
+                    )
+                    self.assertEqual(dashboard.context["active_count"], 1)
+
     def test_confirm_and_reactivate_even_when_no_active_records_remain(self):
         closed = CaseForm(self.data).save()
         closed.close(actor=None, reason=None, other_reason="Paid", comment="")

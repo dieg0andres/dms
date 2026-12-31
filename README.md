@@ -12,7 +12,9 @@ The provider, insurance company and lawyer directories
 allow anyone who can reach them to add, edit and delete entries
 without signing in. Use test data while access is open.
 
-All three directories open on **Active**. Use **Inactive** to find former
+Each directory button on the dashboard shows its active entry count, including
+zero. Each provider office counts separately. All three directories open
+on **Active**. Use **Inactive** to find former
 business relationships or **All** to search both groups. Open a record and
 choose **Deactivate** to review and confirm. For providers and insurance
 companies, anyone with case viewing access sees the active and closed case
