@@ -8,6 +8,8 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from config.admin import local_preview
 
+from .case_views import can_access
+from .certified_mail import available_labels
 from .directory_filters import InsuranceCompanyFilters, ProviderFilters
 from .forms import (
     CompanyNameFormSet, InsuranceCompanyForm, PersonalContactFormSet, ProviderContactFormSet, ProviderForm,
@@ -15,9 +17,12 @@ from .forms import (
 from .models import InsuranceCompany, MedicalServiceProvider
 
 
+@never_cache
 @require_safe
 def dashboard(request):
-    return render(request, "main/dashboard.html")
+    return render(request, "main/dashboard.html", {
+        "available_count": available_labels().count() if can_access(request, "view") else None,
+    })
 
 
 def can_view_provider_tax_ids(request):

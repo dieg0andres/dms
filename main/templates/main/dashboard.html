@@ -15,7 +15,11 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
             <a class="button secondary" href="{% url 'certified_mail' %}">
-                Certified mail
+                Certified Mail
+                {% if available_count is not None %}
+                    <span class="label-count">{{ available_count }}</span>
+                    <span class="sr-only">available label{{ available_count|pluralize }}</span>
+                {% endif %}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
             <a class="button secondary" href="{% url 'closure_reasons' %}">

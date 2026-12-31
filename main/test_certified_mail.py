@@ -59,6 +59,25 @@ class MailTests(DemandFixtures, TestCase):
         self.assertEqual(self.case.mailing_id, other.mailing_id)
         return other
 
+    def test_dashboard_shows_only_available_labels_including_zero(self):
+        def check_count(expected):
+            dashboard = self.client.get("/")
+            self.assertContains(dashboard, f'<span class="label-count">{expected}</span>', html=True)
+            self.assertEqual(self.client.get(self.directory).context["available"], expected)
+
+        check_count(0)
+        add_numbers(f"{FIRST}\n{SECOND}")
+        check_count(2)
+        self.action(self.case)
+        check_count(1)
+        self.action(self.case, "unassign", self.case.mailing.revision)
+        check_count(2)
+        self.action(self.case)
+        self.edit_case(psd_sent_date="2026-12-31")
+        other = self.another_case()
+        self.action(other)
+        check_count(0)
+
     def test_batch_normalizes_and_preserves_order_with_line_errors_and_database_guards(self):
         self.assertContains(self.client.get("/"), self.directory)
         self.assertContains(self.client.get(self.directory), "No tracking numbers yet")
@@ -251,12 +270,14 @@ class MailTests(DemandFixtures, TestCase):
 
     @override_settings(DEBUG=False)
     def test_mail_needs_case_permissions(self):
+        self.assertNotContains(self.client.get("/"), 'class="label-count"')
         url = reverse("case_mailing", args=[self.case.pk])
         self.assertRedirects(self.client.get(self.directory), f"/admin/login/?next={self.directory}",
                              fetch_redirect_response=False)
         user = User.objects.create_user("reader", is_staff=True)
         user.user_permissions.add(Permission.objects.get(codename="view_case"))
         self.client.force_login(user)
+        self.assertContains(self.client.get("/"), '<span class="label-count">0</span>', html=True)
         self.assertNotContains(self.client.get(self.directory), "Add tracking numbers")
         self.assertNotContains(self.client.get(self.detail), "Assign tracking number")
         self.assertEqual(self.client.post(self.directory, {"numbers": FIRST}).status_code, 403)

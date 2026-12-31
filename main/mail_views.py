@@ -9,7 +9,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .case_views import can_access, require_access
-from .certified_mail import add_numbers, change_mailing
+from .certified_mail import add_numbers, available_labels, change_mailing
 from .models import Case, CaseConflict, CertifiedMail
 
 
@@ -31,7 +31,7 @@ def directory(request):
             return redirect("certified_mail")
 
     labels = CertifiedMail.objects.all()
-    available = labels.filter(cases__isnull=True).count()
+    available = available_labels().count()
     query = request.POST.get("q", "").strip()
     if query:
         labels = labels.filter(

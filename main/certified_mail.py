@@ -36,6 +36,10 @@ def add_numbers(text):
     return added, rejected
 
 
+def available_labels():
+    return CertifiedMail.objects.filter(cases__isnull=True)
+
+
 def pending_envelopes(insurer_id):
     labels = CertifiedMail.objects.filter(
         cases__insurance_company_id=insurer_id, cases__status=Case.Status.ACTIVE,
@@ -68,7 +72,7 @@ def change_mailing(pk, action, insurer, revision):
     elif action in ("assign", "new"):
         if action == "assign" and pending_envelopes(case.insurance_company_id):
             raise CaseConflict("An envelope is now available for this insurer. Select Assign tracking number again.")
-        mailing = CertifiedMail.objects.filter(cases__isnull=True).first()
+        mailing = available_labels().first()
         if not mailing:
             raise CaseConflict("No labels available. Add tracking numbers in Certified mail.")
         mailing.assigned_on = timezone.localdate(timezone=ZoneInfo("America/New_York"))
