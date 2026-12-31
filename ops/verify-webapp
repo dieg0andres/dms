@@ -9,7 +9,7 @@ for attempt in {1..15}; do
     pid=$(systemctl show dms -p MainPID --value)
     if [[ $pid -gt 0 ]] && systemctl is-active --quiet dms-nginx &&
         home=$(fetch /) && [[ $home == *'<h1>Dashboard</h1>'* && $home == *'>Production<'* ]] &&
-        [[ $home == *'href="/cases"'* && $home == *'href="/medical-service-providers"'* && $home == *'href="/insurance-companies"'* ]] &&
+        [[ $home == *'href="/cases"'*'Cases'* && $home == *'href="/medical-service-providers"'* && $home == *'href="/insurance-companies"'* ]] &&
         [[ $home == *'href="/lawyers"'* && $home == *'href="/document-templates/"'* ]] &&
         [[ $home == *'href="/case-closure-reasons"'* && $home == *'href="/certified-mail"'*'Certified Mail'* ]] &&
         fetch /static/main/certified_mail.css | cmp -s - main/static/main/certified_mail.css &&

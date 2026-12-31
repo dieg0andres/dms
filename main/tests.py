@@ -13,6 +13,7 @@ class ProviderRouteTests(TestCase):
         self.assertTemplateUsed(response, "main/dashboard.html")
         self.assertContains(response, "<h1>Dashboard</h1>")
         self.assertContains(response, f'href="{reverse("case_list")}"')
+        self.assertNotContains(response, 'class="case-count"')
         self.assertContains(response, "Cases")
         self.assertContains(response, reverse("document_templates"))
         self.assertContains(response, reverse("provider_list"))

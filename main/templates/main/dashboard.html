@@ -12,6 +12,10 @@
         <nav class="dashboard-links" aria-label="Dashboard">
             <a class="button" href="{% url 'case_list' %}">
                 Cases
+                {% if active_count is not None %}
+                    <span class="case-count">{{ active_count }}</span>
+                    <span class="sr-only">active case{{ active_count|pluralize }}</span>
+                {% endif %}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
             <a class="button secondary" href="{% url 'certified_mail' %}">

@@ -67,7 +67,7 @@ main { padding-block: clamp(2rem, 5vw, 3.5rem); overflow-wrap: anywhere; }
 }
 .dashboard-links .button { white-space: normal; }
 .dashboard-links .button:first-child { grid-column: 1 / -1; }
-.dashboard-links .label-count {
+.dashboard-links .case-count, .dashboard-links .label-count {
     min-width: 1.6rem;
     padding: .12rem .5rem;
     border-radius: 1rem;

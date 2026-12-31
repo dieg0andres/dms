@@ -229,6 +229,22 @@ class CaseStatusTests(DemandFixtures, TestCase):
         self.case.refresh_from_db()
         self.assertIsNotNone(self.case.psd_generated_date)
 
+    def test_dashboard_count_tracks_active_cases_including_zero(self):
+        def check_count(expected):
+            dashboard = self.client.get("/")
+            self.assertContains(dashboard, f'<span class="case-count">{expected}</span>', html=True)
+            self.assertContains(dashboard, '<span class="label-count">0</span>', html=True)
+            listing = self.client.get(reverse("case_list"))
+            self.assertEqual(listing.context["page"].paginator.count, expected)
+
+        check_count(1)
+        self.close_case()
+        check_count(0)
+        self.client.post(reverse("case_add"), self.data)
+        check_count(1)
+        self.client.post(self.reopen, self.confirmation())
+        check_count(2)
+
     def test_status_filter_defaults_to_active_and_survives_search_and_sort(self):
         listing = reverse("case_list")
         self.close_case()

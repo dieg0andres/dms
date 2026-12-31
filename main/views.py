@@ -14,14 +14,16 @@ from .directory_filters import InsuranceCompanyFilters, ProviderFilters
 from .forms import (
     CompanyNameFormSet, InsuranceCompanyForm, PersonalContactFormSet, ProviderContactFormSet, ProviderForm,
 )
-from .models import InsuranceCompany, MedicalServiceProvider
+from .models import Case, InsuranceCompany, MedicalServiceProvider
 
 
 @never_cache
 @require_safe
 def dashboard(request):
+    can_view_cases = can_access(request, "view")
     return render(request, "main/dashboard.html", {
-        "available_count": available_labels().count() if can_access(request, "view") else None,
+        "active_count": Case.objects.filter(status=Case.Status.ACTIVE).count() if can_view_cases else None,
+        "available_count": available_labels().count() if can_view_cases else None,
     })
 
 
