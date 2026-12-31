@@ -85,6 +85,11 @@ keeps the policyholder name in sync. A single day of service uses equal start
 and end dates. Balance is the smaller of the provider charge and $10,000,
 less the amount paid, with a minimum of $0.
 
+From **Cases**, choose **Add case** to start with the provider office and
+insurance company from the most recently created case. You can change
+either selection. If a choice is no longer available, its dropdown starts
+blank. Editing an older case does not change the defaults.
+
 New cases and replacement assignments offer active providers and insurers.
 Existing cases keep their current selections, marked **Inactive** when
 applicable. Deactivating a directory entry leaves case status, letters,

@@ -39,6 +39,41 @@ class CaseTests(TestCase):
     def setUp(self):
         self.client = Client(HTTP_HOST="localhost")
 
+    def test_add_prefills_only_provider_and_insurer_from_newest_case(self):
+        office = MedicalServiceProvider.objects.create(
+            name="East Clinic", short_name="East", address="30 East Street", tax_id="001234567",
+        )
+        insurer = InsuranceCompany.objects.create(short_name="Summit", address="1 Hill Road", contact_name="Test")
+        insurer.names.create(name="Summit Insurance")
+        choices = {"provider": office.pk, "insurance_company": insurer.pk}
+        response = self.client.post(self.add, {**self.data, **choices, "comments": "Private notes"})
+        self.assertRedirects(response, reverse("case_detail", args=[Case.objects.latest("pk").pk]))
+
+        # Updating an older case should not interrupt a batch of new entries.
+        self.assertRedirects(self.client.post(self.edit, {**self.data, "comments": "Updated"}), self.detail)
+        form = self.client.get(self.add).context["form"]
+        self.assertEqual(form.initial, choices)
+        edit = self.client.get(self.edit).context["form"]
+        self.assertEqual(edit["provider"].value(), self.provider.pk)
+        self.assertEqual(edit["insurance_company"].value(), self.insurer.pk)
+
+        invalid = self.client.post(self.add, {**self.data, "claim_number": ""}).context["form"]
+        self.assertIn("claim_number", invalid.errors)
+        self.assertEqual(invalid["provider"].value(), str(self.provider.pk))
+        self.assertEqual(invalid["insurance_company"].value(), str(self.insurer.pk))
+        self.assertEqual(self.client.get(self.add).context["form"].initial, choices)
+
+    def test_add_skips_unavailable_choices_independently(self):
+        MedicalServiceProvider.objects.update(is_active=False)
+        self.assertEqual(self.client.get(self.add).context["form"].initial, {"insurance_company": self.insurer.pk})
+        MedicalServiceProvider.objects.update(is_active=True)
+        InsuranceCompany.objects.update(is_active=False)
+        self.assertEqual(self.client.get(self.add).context["form"].initial, {"provider": self.provider.pk})
+
+    def test_first_case_has_no_defaults(self):
+        self.case.delete()
+        self.assertEqual(self.client.get(self.add).context["form"].initial, {})
+
     def test_comments_section_position_and_optional_entry(self):
         for url in (self.add, self.edit, self.detail):
             with self.subTest(url=url):
@@ -517,6 +552,7 @@ class CaseTests(TestCase):
         for url in (self.edit, self.add, self.admin_edit):
             self.assertEqual(self.client.post(url, self.data).status_code, 403)
         user.user_permissions.set([Permission.objects.get(codename="add_case")])
+        self.assertEqual(self.client.get(self.add).context["form"].initial, {})
         self.assertRedirects(self.client.post(self.add, self.data), self.add)
         self.assertEqual(self.client.get(self.detail).status_code, 403)
         user.user_permissions.set([Permission.objects.get(codename="change_case")])
