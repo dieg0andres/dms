@@ -1,0 +1,32 @@
+{% extends "main/base.html" %}
+{% block title %}{% if lawyer %}Edit lawyer{% else %}Add lawyer{% endif %}{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <a class="back" href="{% url 'lawyer_list' %}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Lawyers
+    </a>
+    <h1>{% if lawyer %}Edit lawyer{% else %}Add lawyer{% endif %}</h1>
+    <form class="panel editor" method="post">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+            <div{% if field.name == "phone" or field.name == "email" %} class="half"{% endif %}>
+                {{ field.label_tag }}{% if not field.field.required %} <span class="hint">(optional)</span>{% endif %}
+                {{ field }}
+                {{ field.errors }}
+            </div>
+        {% endfor %}
+        {% if lawyer %}
+            <div class="hint timestamps">
+                <span>Created {{ lawyer.created_at|date:"M j, Y" }}</span>
+                <span>Last updated {{ lawyer.updated_at|date:"M j, Y" }}</span>
+            </div>
+        {% endif %}
+        <div class="actions">
+            {% if lawyer %}<a class="danger" href="{% url 'lawyer_delete' lawyer.pk %}">Delete lawyer</a>{% endif %}
+            <a class="cancel" href="{% url 'lawyer_list' %}">Cancel</a>
+            <button class="button" type="submit">{% if lawyer %}Save changes{% else %}Save lawyer{% endif %}</button>
+        </div>
+    </form>
+{% endblock %}

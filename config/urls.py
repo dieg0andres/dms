@@ -2,13 +2,16 @@ from django.contrib import admin
 from django.urls import path
 from django.views.generic import RedirectView
 
-from main import case_views, demand_views, views
+from main import case_views, demand_views, lawyer_views, views
 
 provider_redirect = RedirectView.as_view(
     pattern_name="provider_list", query_string=True, http_method_names=["get", "head"],
 )
 company_redirect = RedirectView.as_view(
     pattern_name="insurance_company_list", query_string=True, http_method_names=["get", "head"],
+)
+lawyer_redirect = RedirectView.as_view(
+    pattern_name="lawyer_list", query_string=True, http_method_names=["get", "head"],
 )
 
 urlpatterns = [
@@ -39,5 +42,10 @@ urlpatterns = [
     path("insurance-companies/add/", views.insurance_company_form, name="insurance_company_add"),
     path("insurance-companies/<int:pk>/edit/", views.insurance_company_form, name="insurance_company_edit"),
     path("insurance-companies/<int:pk>/delete/", views.insurance_company_delete, name="insurance_company_delete"),
+    path("lawyers", lawyer_views.lawyer_list, name="lawyer_list"),
+    path("lawyers/", lawyer_redirect),
+    path("lawyers/add/", lawyer_views.lawyer_form, name="lawyer_add"),
+    path("lawyers/<int:pk>/edit/", lawyer_views.lawyer_form, name="lawyer_edit"),
+    path("lawyers/<int:pk>/delete/", lawyer_views.lawyer_delete, name="lawyer_delete"),
     path("admin/", admin.site.urls),
 ]
