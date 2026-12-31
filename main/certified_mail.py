@@ -44,7 +44,7 @@ def pending_envelopes(insurer_id):
     labels = CertifiedMail.objects.filter(
         cases__insurance_company_id=insurer_id, cases__status=Case.Status.ACTIVE,
         cases__psd_sent_date__isnull=True,
-    ).distinct().prefetch_related("cases")
+    ).distinct().prefetch_related("cases__provider")
     # Check every member, including any closed cases in historical data.
     return [label for label in labels if label.can_share_with(insurer_id)]
 

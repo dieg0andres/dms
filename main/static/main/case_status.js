@@ -18,6 +18,13 @@
             // are submitted together. Cancel leaves a normal Save unchanged.
             if (!trigger.form.reportValidity()) return;
             const form = trigger.form.elements;
+            // Closing also saves pending edits, so preview the name that will be saved.
+            const office = form.provider.selectedOptions[0].dataset.shortName;
+            const [year, , day] = form.date_of_loss.value.split("-");
+            const monthName = form.date_of_loss.valueAsDate.toLocaleString("en-US", {month: "short", timeZone: "UTC"});
+            const stamp = day + monthName.toUpperCase() + year.slice(-2);
+            document.getElementById("close-name").textContent =
+                [office, form.patient_last_name.value.trim(), stamp].join(" - ");
             document.getElementById("close-patient").textContent = [
                 form.patient_first_name, form.patient_middle_name, form.patient_last_name,
             ].map(field => field.value.trim()).filter(Boolean).join(" ");

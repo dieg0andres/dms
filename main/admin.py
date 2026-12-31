@@ -95,18 +95,35 @@ class LawyerAdmin(DirectoryAdmin):
         return ("created_at", "updated_at") if obj else ()
 
 
+@admin.display(description="Case", ordering="case_number")
+def case_reference(obj):
+    if not obj.pk:
+        return None
+    return format_html("{}<br><small>{}</small>", obj.case_name, obj.case_number)
+
+
+@admin.display(description="Case", ordering="case__case_number")
+def parent_case(obj):
+    return case_reference(obj.case)
+
+
+@admin.display(description="Case")
+def parent_case_link(obj):
+    return format_html('<a href="{}">{}</a>', reverse("admin:main_case_change", args=[obj.case_id]), parent_case(obj))
+
+
 @admin.register(Case)
 class CaseAdmin(DirectoryAdmin):
     form = CaseForm
-    list_display = ("case_number", "status", "patient_name", "provider", "insurance_company", "balance", "created_at")
+    list_display = (case_reference, "status", "patient_name", "provider", "insurance_company", "balance", "created_at")
     list_filter = ("status",)
     list_select_related = ("provider", "insurance_company")
     search_fields = ("case_number",)
     search_help_text = "Search by case number."
-    readonly_fields = ("case_number", "status", "created_at", "updated_at", "balance", "psd_generated_date",
+    readonly_fields = (case_reference, "status", "created_at", "updated_at", "balance", "psd_generated_date",
                        "tracking_number", "previous_tracking_number")
     fieldsets = (
-        (None, {"fields": ("case_number", "status", "created_at", "updated_at", "provider", "insurance_company",
+        (None, {"fields": (case_reference, "status", "created_at", "updated_at", "provider", "insurance_company",
                            "claim_number", "date_of_loss")}),
         ("Patient", {"fields": ("patient_first_name", "patient_last_name", "patient_middle_name")}),
         ("Policyholder", {"fields": ("policyholder_is_patient", "policyholder_first_name",
@@ -186,7 +203,7 @@ class CaseChildAdmin(admin.ModelAdmin):
     """Read-only index for records that share the parent case's access rules."""
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related("case")
+        return super().get_queryset(request).select_related("case__provider")
 
     def has_module_permission(self, request):
         return self.has_view_permission(request)
@@ -212,17 +229,17 @@ class CaseChildAdmin(admin.ModelAdmin):
 
 @admin.register(CaseHistory)
 class CaseHistoryAdmin(CaseChildAdmin):
-    list_display = ("case", "action", "occurred_at", "actor", "reason_text", "balance")
+    list_display = (parent_case, "action", "occurred_at", "actor", "reason_text", "balance")
     list_filter = ("action",)
     search_fields = ("case__case_number",)
-    readonly_fields = (*list_display, "comment")
+    readonly_fields = (parent_case_link, *list_display[1:], "comment")
     fields = readonly_fields
 
 
 @admin.register(CaseDocument)
 class CaseDocumentAdmin(CaseChildAdmin):
-    list_display = ("case", "kind", "filename", "size", "uploaded_at", "download")
-    readonly_fields = (*list_display, "content_type")
+    list_display = (parent_case, "kind", "filename", "size", "uploaded_at", "download")
+    readonly_fields = (parent_case_link, *list_display[1:], "content_type")
     fields = readonly_fields
     ordering = ("-uploaded_at",)
 
@@ -421,10 +438,20 @@ class DemandTemplateAdmin(DemandArchiveAdmin):
 
 @admin.register(DemandLetter)
 class DemandLetterAdmin(DemandArchiveAdmin):
-    list_display = ("case", "template", "generated_at", "download", "pdf_download")
-    list_select_related = ("case", "template")
-    readonly_fields = (*list_display, "size", "sha256", "pdf_size", "pdf_sha256")
-    fields = readonly_fields
+    list_display = (parent_case, "template", "generated_at", "download", "pdf_download")
+    list_select_related = ("case__provider", "template")
+    metadata = ("size", "sha256", "pdf_size", "pdf_sha256")
+    readonly_fields = (parent_case_link, "case", *list_display[1:], *metadata)
+
+    def get_list_display(self, request):
+        # A letter index permission alone does not grant access to patient names.
+        if self.admin_site.get_model_admin(Case).has_view_permission(request):
+            return self.list_display
+        return ("case", *self.list_display[1:])
+
+    def get_fields(self, request, obj=None):
+        case_field = parent_case_link if self.admin_site.get_model_admin(Case).has_view_permission(request) else "case"
+        return (case_field, *self.list_display[1:], *self.metadata)
 
     @admin.display(description="Word")
     def download(self, obj):

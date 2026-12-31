@@ -1,9 +1,10 @@
 from decimal import Decimal
 
 from django import forms
-from django.db.models import BigIntegerField, F, Q, Value
+from django.db.models import BigIntegerField, CharField, F, Q, Value
 from django.db.models.functions import Cast, Concat, Greatest, Least, Lower, Replace, Round
 
+from .letter_filenames import MONTHS
 from .models import Case
 from .table_filters import CREATED, Column, TableFilters, date_filter
 
@@ -12,11 +13,44 @@ def amount_filter(label):
     return forms.DecimalField(label=label, required=False, min_value=0, max_digits=12, decimal_places=2)
 
 
+def loss_suffix(term):
+    # SQLite stores dates as YYYY-MM-DD. Match the displayed year without guessing its century.
+    month = term[2:5].upper()
+    if len(term) == 7 and month in MONTHS and term[:2].isdigit() and term[-2:].isdigit():
+        return f"{term[-2:]}-{MONTHS.index(month) + 1:02d}-{term[:2]}"
+
+
+def search_cases(cases, query, *, reference_only=False):
+    """Match a pasted case name, a number or individual search terms on one case."""
+    name, separator, stamp = query.rpartition(" - ")
+    if separator and (suffix := loss_suffix(stamp)):
+        # A provider or surname may itself contain a spaced hyphen.
+        return cases.alias(
+            name_prefix=Concat("provider__short_name", Value(" - "), "patient_last_name")
+        ).filter(name_prefix__icontains=name, date_of_loss__endswith=suffix)
+    for term in query.replace(" - ", " ").split(maxsplit=7):
+        match = (
+            Q(case_number__icontains=term) | Q(provider__short_name__icontains=term)
+            | Q(patient_last_name__icontains=term)
+        )
+        if suffix := loss_suffix(term):
+            match |= Q(date_of_loss__endswith=suffix)
+        if not reference_only:
+            match |= (
+                Q(claim_number__icontains=term) | Q(patient_first_name__icontains=term)
+                | Q(patient_middle_name__icontains=term) | Q(provider__name__icontains=term)
+                | Q(insurance_company__short_name__icontains=term)
+            )
+        cases = cases.filter(match)
+    return cases
+
+
 class CaseFilters(TableFilters):
     singular, plural = "case", "cases"
     default_order = "-created"
     statuses = [*Case.Status.choices, ("all", "All")]
     columns = {
+        "case": Column("Case", "case_sort", ("reference",)),
         "patient": Column("Patient", "patient_sort", ("patient",)),
         "provider": Column("Provider", "provider_sort", ("provider_id", "provider"), in_toolbar=True),
         "insurer": Column("Insurance company", "insurer_sort", ("insurer_id", "insurer")),
@@ -25,6 +59,7 @@ class CaseFilters(TableFilters):
         "balance": Column("Balance", "balance_cents", ("balance_min", "balance_max")),
     }
 
+    reference = forms.CharField(label="Case name or number", required=False, max_length=320)
     patient = forms.CharField(label="Patient name", required=False, max_length=352)
     provider_id = forms.MultipleChoiceField(label="Providers", required=False, widget=forms.CheckboxSelectMultiple)
     provider = forms.CharField(label="Or enter part of a provider name", required=False, max_length=200)
@@ -56,19 +91,15 @@ class CaseFilters(TableFilters):
     def filter_rows(self, cases, query):
         if self.status != "all":
             cases = cases.filter(status=self.status)
-        for term in query.split(maxsplit=7):
-            cases = cases.filter(
-                Q(case_number__icontains=term) | Q(claim_number__icontains=term)
-                | Q(patient_first_name__icontains=term) | Q(patient_last_name__icontains=term)
-                | Q(patient_middle_name__icontains=term) | Q(provider__name__icontains=term)
-                | Q(provider__short_name__icontains=term)
-                | Q(insurance_company__short_name__icontains=term)
-            )
+        cases = search_cases(cases, query)
+        cases = search_cases(cases, self.cleaned_data["reference"], reference_only=True)
         # Match the displayed name with or without a middle name. Compare the
         # capped, nonnegative Case.balance in cents to avoid SQLite float noise.
         name = Concat("patient_first_name", Value(" "), "patient_middle_name", Value(" "), "patient_last_name")
         balance = Greatest(Least("provider_charge", Case.CHARGE_CAP) - F("amount_paid"), Decimal("0"))
         cases = cases.alias(
+            case_sort=Lower(Concat("provider__short_name", Value(" - "), "patient_last_name",
+                                   Value(" - "), "date_of_loss", output_field=CharField())),
             patient_sort=Lower(Replace(name, Value("  "), Value(" "))),
             provider_sort=Lower("provider__short_name"),
             insurer_sort=Lower("insurance_company__short_name"),

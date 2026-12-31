@@ -95,6 +95,15 @@ def directory_label(record):
     return str(record)
 
 
+class ProviderSelect(forms.Select):
+    def create_option(self, name, value, *args, **kwargs):
+        option = super().create_option(name, value, *args, **kwargs)
+        if value:
+            # Duplicate offices include an address in the option label, never in a case name.
+            option["attrs"]["data-short-name"] = value.instance.short_name
+        return option
+
+
 class CaseForm(forms.ModelForm):
     class Meta:
         model = Case
@@ -109,6 +118,7 @@ class CaseForm(forms.ModelForm):
             field: forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
             for field in ("date_of_loss", "service_start", "service_end", "psd_sent_date")
         }
+        widgets["provider"] = ProviderSelect()
         widgets["comments"] = forms.Textarea(attrs={"rows": 5})
 
     def __init__(self, *args, **kwargs):

@@ -4,7 +4,7 @@
 }
 .mail-list .mail-number { width: auto; white-space: nowrap; }
 .mail-list td[data-label] { width: auto; }
-.mail-list td[data-label="Insurer"] { white-space: normal; }
+.mail-list td[data-label="Insurer"], .mail-list td[data-label="Cases"] { white-space: normal; }
 .mail-list details a { display: block; margin-top: .35rem; }
 .mail-list .hint { font-size: .8rem; }
 .case-status.available { background: #ddf6e9; color: #14624e; }
@@ -32,7 +32,7 @@
     margin-top: .65rem;
 }
 .envelope-option:has(:checked) { background: #eff9f5; border-color: var(--teal); }
-.envelope-option span span { display: block; margin-top: .1rem; font-weight: 450; }
+.envelope-option > span > .hint { display: block; font-weight: 450; }
 .mail-check input, .case-grid .envelope-option input {
     width: 1.05rem;
     height: 1.05rem;
@@ -47,7 +47,8 @@
     border-radius: 9px;
     margin-top: 1rem;
 }
-.shared-date .hint { margin-left: 1.8rem; }
+.shared-date .case-reference { margin-left: 1.8rem; }
+.shared-cases { margin-top: .75rem; }
 #close-mail p { margin: 0; }
 #close-mail p.hint { margin-top: .35rem; }
 .case-record select:disabled { opacity: 1; background: var(--canvas); }

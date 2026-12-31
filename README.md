@@ -28,10 +28,16 @@ the digits visible to the current visitor.
 
 ### Cases
 
-At `/cases`, add a case or open the patient’s name to review and edit it.
-Cases start in newest-first order. Case numbers stay on individual records.
-Search by case number, patient, claim or policy number, either provider name
-or the insurer's short name. Next to the status tabs, open **All providers**
+At `/cases`, add a case or select its name to review and edit it. Cases start
+in newest-first order. Each name combines the provider’s current short name,
+the patient’s last name and the date of loss, as in
+**Harbor West - García-López - 01NOV26**. Corrections update the displayed name
+automatically. Two cases can have the same name. Use the permanent number
+underneath to tell them apart. Saved letter filenames and storage paths stay unchanged.
+
+Search Cases or Certified mail by case name, number or loss date such as
+`01NOV26`. In Cases, you can also search by patient, claim or policy number,
+either provider name or the insurer's short name. Next to the status tabs, open **All providers**
 to select one or more offices by short name, or enter part of a provider
 name. Choose **Apply**. Selecting one office hides the Provider column and
 shows its name above the table. Choose **Clear** in that menu to restore

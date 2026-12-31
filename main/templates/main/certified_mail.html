@@ -48,8 +48,8 @@
         {% csrf_token %}
         <input type="hidden" name="status" value="{{ status }}">
         <div class="search" role="search">
-            <input type="search" name="q" value="{{ query }}" placeholder="Tracking number, insurer or case number"
-                   aria-label="Find a tracking number, insurer or case number">
+            <input type="search" name="q" value="{{ query }}" placeholder="Tracking number, insurer or case"
+                   aria-label="Find a tracking number, insurer, case name or case number">
             <button class="button secondary" type="submit">Search</button>
             {% if query or status != "All" %}<a href="{% url 'certified_mail' %}">Clear all</a>{% endif %}
             <span class="count">{{ page.paginator.count }} label{{ page.paginator.count|pluralize }}</span>
@@ -82,8 +82,7 @@
                                     <details>
                                         <summary>{{ label.members|length }} case{{ label.members|length|pluralize }}</summary>
                                         {% for member in label.members %}
-                                            <a href="{% url 'case_detail' member.pk %}#pre-suit-demand">{{ member.case_number }}</a>
-                                            {% if member.is_closed %}<span class="hint">Closed</span>{% endif %}
+                                            <a href="{% url 'case_detail' member.pk %}#pre-suit-demand">{% include "main/case_reference.html" with case=member %}</a>
                                         {% endfor %}
                                     </details>
                                 {% else %}—{% endif %}

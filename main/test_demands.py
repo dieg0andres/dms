@@ -660,6 +660,26 @@ class DemandTests(DemandFixtures, TestCase):
         self.client.logout()
         self.assertContains(self.client.get(reverse("admin:main_demandletter_changelist")), "Download")
 
+    def test_letter_admin_shows_case_names_only_with_case_access(self):
+        self.generate(self.master())
+        letter = DemandLetter.objects.get()
+        listing = reverse("admin:main_demandletter_changelist")
+        details = reverse("admin:main_demandletter_change", args=[letter.pk])
+        user = User.objects.create_user("archivist", is_staff=True)
+        user.user_permissions.add(Permission.objects.get(codename="view_demandletter"))
+        self.client.force_login(user)
+        with self.settings(DEBUG=False):
+            for url in (listing, details):
+                page = self.client.get(url)
+                self.assertContains(page, self.case.case_number)
+                self.assertNotContains(page, self.case.case_name)
+            user.user_permissions.add(Permission.objects.get(codename="view_case"))
+            for url in (listing, details):
+                page = self.client.get(url)
+                self.assertContains(page, self.case.case_name)
+                self.assertContains(page, self.case.case_number)
+            self.assertContains(page, reverse("admin:main_case_change", args=[self.case.pk]))
+
     def test_csrf_and_methods(self):
         v1 = self.master()
         self.enterContext(self.assertLogs("django", level="WARNING"))

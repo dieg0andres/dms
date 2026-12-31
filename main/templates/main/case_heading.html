@@ -1,0 +1,5 @@
+{% load tz %}
+<div class="case-heading">
+    <h1>{% if editing %}Edit {% endif %}{{ name }} <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span></h1>
+    <div class="hint">{{ case.case_number }} · Created {{ case.created_at|timezone:"America/New_York"|date:"M j, Y" }}</div>
+</div>

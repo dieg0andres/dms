@@ -8,6 +8,7 @@
         {% csrf_token %}
         <div>
             <h2>{{ letter.filename }}</h2>
+            <div>Case · <strong>{{ letter.case.case_name }}</strong></div>
             <div class="hint">{{ letter.case.case_number }} · Template v{{ letter.template_id }}</div>
             <div class="hint">Generated {{ letter.generated_at|timezone:"America/New_York"|date:"M j, Y · g:i:s A" }} ET</div>
             <p>This permanently deletes the Word file, the PDF and the letter’s record from this case. Copies you’ve already downloaded will stay on your device.</p>

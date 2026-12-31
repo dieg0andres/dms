@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Cases{% endblock %}
 {% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/cases.css' %}">{% endblock %}
-{% block layout %}case-page{% endblock %}
+{% block layout %}case-page case-directory{% endblock %}
 {% block actions_header %}{% endblock %}
 {% block table_label %}Cases{% endblock %}
 {% block table_class %}case-list{% endblock %}
@@ -22,7 +22,7 @@
     </div>
 {% endblock %}
 {% block search_input %}
-    <input type="search" name="q" aria-label="Find a case by number, patient, claim, provider or insurer" placeholder="Find a case" value="{{ query }}">
+    <input type="search" name="q" aria-label="Find a case by name, number, patient, claim, provider or insurer" placeholder="Search by case name, number or patient" value="{{ query }}">
 {% endblock %}
 {% block table_options %}
     <input type="hidden" name="status" value="{{ filters.status }}">
@@ -64,9 +64,13 @@
     {% for case in page %}
         <tr>
             <th scope="row">
-                <a href="{% url 'case_detail' case.pk %}">{{ case.patient_name }}</a>
-                <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span>
+                <a href="{% url 'case_detail' case.pk %}">{{ case.case_name }}</a>
+                <div class="case-meta">
+                    {{ case.case_number }}
+                    <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span>
+                </div>
             </th>
+            <td data-label="Patient">{{ case.patient_name }}</td>
             {% if not single_provider %}
                 <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.short_name }}</a></td>
             {% endif %}

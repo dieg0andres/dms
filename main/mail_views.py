@@ -8,6 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
+from .case_filters import search_cases
 from .case_views import can_access, require_access
 from .certified_mail import add_numbers, available_labels, change_mailing
 from .models import Case, CaseConflict, CertifiedMail
@@ -34,9 +35,12 @@ def directory(request):
     available = available_labels().count()
     query = request.POST.get("q", "").strip()
     if query:
+        number = "".join(query.split())
+        # Search a spaced tracking number as a unit, not as several short case numbers.
+        matching_cases = search_cases(Case.objects.all(), number if number.isdigit() else query, reference_only=True)
         labels = labels.filter(
-            Q(number__contains="".join(query.split())) | Q(cases__insurance_company__short_name__icontains=query)
-            | Q(cases__case_number__icontains=query)
+            Q(number__contains=number) | Q(cases__insurance_company__short_name__icontains=query)
+            | Q(cases__in=matching_cases)
         )
     statuses = {
         "All": Q(), "Available": Q(cases__isnull=True),
@@ -46,8 +50,9 @@ def directory(request):
     status = request.POST.get("show_status", request.POST.get("status", "All"))
     if status not in statuses:
         status = "All"
-    cases = Case.objects.select_related("insurance_company").only(
+    cases = Case.objects.select_related("provider", "insurance_company").only(
         "case_number", "mailing_id", "status", "psd_sent_date", "insurance_company__short_name",
+        "provider__short_name", "patient_last_name", "date_of_loss",
     )
     labels = labels.filter(statuses[status]).distinct().prefetch_related(Prefetch("cases", queryset=cases))
     return render(request, "main/certified_mail.html", {

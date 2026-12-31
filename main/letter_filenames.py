@@ -1,4 +1,4 @@
-"""Download names for saved demands. Migration 0015 also uses this format."""
+"""Case naming and PSD download names. Migration 0015 also uses the filename format."""
 
 from datetime import date
 from unicodedata import category, normalize
@@ -6,6 +6,12 @@ from unicodedata import category, normalize
 
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
 NAME_PUNCTUATION = " -'’&"
+
+
+def loss_stamp(loss):
+    if isinstance(loss, str):
+        loss = date.fromisoformat(loss)
+    return f"{loss.day:02d}{MONTHS[loss.month - 1]}{loss.year % 100:02d}"
 
 
 def _clean_name(value):
@@ -29,10 +35,7 @@ def demand_letter_filename(case):
         # Migration 0015 runs with historical providers, before short names exist.
         provider = _clean_name(case.provider.name).partition(" ")[0] or "Provider"
     surname = _clean_name(case.patient_last_name) or "Patient"
-    loss = case.date_of_loss
-    if isinstance(loss, str):
-        loss = date.fromisoformat(loss)
-    stamp = f"{loss.day:02d}{MONTHS[loss.month - 1]}{loss.year % 100:02d}"
+    stamp = loss_stamp(case.date_of_loss)
 
     # Keep the date and extension intact even on systems with a 255-byte limit.
     budget = 255 - len(f"PSD -  -  - {stamp}.docx")

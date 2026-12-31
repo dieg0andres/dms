@@ -1,12 +1,18 @@
 {% extends "main/case_base.html" %}
 {% load static %}
 {% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">{% endblock %}
-{% block title %}{% if case %}Edit {{ case.case_number }}{% else %}Add case{% endif %}{% endblock %}
+{% block title %}{% if case %}Edit case · {{ case.case_number }}{% else %}Add case{% endif %}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
 {% block back_url %}{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}{% endblock %}
-{% block back_label %}{% if case %}{{ case.case_number }}{% elif can_view %}Cases{% else %}Dashboard{% endif %}{% endblock %}
+{% block back_label %}{% if case %}Case details{% elif can_view %}Cases{% else %}Dashboard{% endif %}{% endblock %}
 {% block body %}
-    <div class="title-row"><h1>{% if case %}Edit {{ case.case_number }}{% else %}Add case{% endif %}</h1></div>
+    <div class="title-row">
+        {% if case %}
+            {% include "main/case_heading.html" with name=saved_name editing=True %}
+        {% else %}
+            <h1>Add case</h1>
+        {% endif %}
+    </div>
     <form class="panel case-record" method="post" enctype="multipart/form-data" autocomplete="off">
         {% csrf_token %}
         {% if form.errors or uploads.errors or closure.errors %}
@@ -106,7 +112,9 @@
                         <input type="checkbox" name="confirm_shared" value="yes">
                         Apply this sent date to all {{ case.mailing.members|length }} cases in this envelope
                     </label>
-                    <div class="hint">{% for member in case.mailing.members %}{{ member.case_number }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+                    {% for member in case.mailing.members %}
+                        {% include "main/case_reference.html" with case=member %}
+                    {% endfor %}
                 </div>
             {% endif %}
         </section>
@@ -122,7 +130,10 @@
             <dialog class="status-dialog" aria-labelledby="close-title"
                     {% if closure.errors and not form.errors and not uploads.errors and not uploads.files %}data-show-errors{% endif %}>
                 <h2 id="close-title">Close Case</h2>
-                <p>{{ case.case_number }} · <span id="close-patient">{{ case.patient_name }}</span></p>
+                <p class="case-reference">
+                    <strong id="close-name">{{ saved_name }}</strong>
+                    <span class="hint">{{ case.case_number }} · <span id="close-patient">{{ case.patient_name }}</span></span>
+                </p>
                 <div class="close-balance">Outstanding balance <strong id="close-balance"></strong></div>
                 <p class="hint">This saves your changes and closes the case today (Eastern time). Reopen it to make further changes.</p>
                 <fieldset disabled>
@@ -170,6 +181,7 @@
         <dialog id="delete-document-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
             <h2 id="delete-title">Delete document?</h2>
             <div id="delete-description">
+                <p class="case-reference"><strong>{{ saved_name }}</strong><span class="hint">{{ case.case_number }}</span></p>
                 <p class="delete-details"><strong></strong><span></span></p>
                 <p>This permanently deletes the saved file from the case. Canceling your case edits won’t restore it.</p>
             </div>

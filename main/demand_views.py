@@ -125,7 +125,7 @@ def letter_file(request, pk, letter_id, pdf=False):
 def letter_delete(request, pk, letter_id):
     if denied := require_access(request, "change"):
         return denied
-    letter = get_object_or_404(DemandLetter.objects.select_related("case"), case_id=pk, pk=letter_id)
+    letter = get_object_or_404(DemandLetter.objects.select_related("case__provider"), case_id=pk, pk=letter_id)
     back = reverse("case_detail", args=[pk]) + "#pre-suit-demand"
     if letter.case.is_closed:
         messages.error(request, "Reopen this case before deleting a letter.", extra_tags="demand")

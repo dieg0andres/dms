@@ -1,10 +1,35 @@
 .case-page { padding-top: 2rem; }
 .case-sheet { max-width: 920px; }
-.case-list tbody th, .case-list td:nth-child(3) { width: 18%; }
-.case-list td:nth-child(2) { width: 21%; }
+.case-heading { min-width: 0; }
+.case-reference { display: block; margin-top: .45rem; font-size: .92rem; white-space: normal; }
+.case-reference strong { font-weight: 600; }
+.case-reference .hint { display: block; margin-top: .1rem; font-weight: 400; }
+.case-directory { width: min(1380px, 94%); }
+.case-list tbody th { width: 31%; text-wrap: balance; }
+.case-list td[data-label="Patient"] { width: 15%; }
+.case-list td[data-label="Provider"] { width: 14%; }
+.case-meta {
+    display: flex;
+    align-items: center;
+    gap: .35rem .7rem;
+    flex-wrap: wrap;
+    margin-top: .3rem;
+    color: var(--muted);
+    font-size: .84rem;
+    font-weight: 450;
+}
 .case-list :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .case-list td a { font-weight: 500; }
 .case-list th:last-child .table-heading { justify-content: flex-end; }
+@media (min-width: 901px) and (max-width: 1370px) {
+    .case-list :is(td, th) { padding-inline: .5rem; }
+    .case-list th:first-child { padding-left: 1rem; }
+    .case-list :is(td, th):last-child { padding-right: 1rem; }
+    .case-list .table-sort { white-space: normal; }
+    .case-list td[data-label="Provider"] { min-width: 8rem; }
+    .case-list td[data-label="Insurer"] { width: 12%; }
+    .case-list tbody th a { font-size: .92rem; }
+}
 .case-record { --pad: clamp(1.25rem, 4vw, 2rem); }
 .case-record section { padding: 1.5rem var(--pad); }
 .case-record section + section { border-top: 1px solid var(--line); }
@@ -61,7 +86,8 @@
     .same-patient { position: absolute; right: 0; top: -2.45rem; }
 }
 @media (max-width: 900px) {
-    .case-list tbody th, .case-list td:nth-child(2), .case-list td:nth-child(3) { width: auto; }
+    .case-directory { width: 90%; }
+    .case-list tbody th, .case-list td[data-label] { width: auto; }
     .case-list td:last-child { grid-area: 1 / 2; display: block; }
     .case-list td:last-child::before { content: none; }
 }
@@ -211,7 +237,6 @@
 }
 .case-status::before { content: ""; width: .42rem; height: .42rem; border-radius: 50%; background: currentColor; }
 .case-status.active { background: #ddf6e9; color: #14624e; }
-.case-list .case-status { display: flex; width: fit-content; margin-top: .35rem; }
 .closure-summary { background: #f6f9fa; }
 .case-history { margin: 0; padding: 0; list-style: none; }
 .case-history li { position: relative; padding: 0 0 1.35rem 1.4rem; }

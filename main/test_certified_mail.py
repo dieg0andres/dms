@@ -78,6 +78,21 @@ class MailTests(DemandFixtures, TestCase):
         self.action(other)
         check_count(0)
 
+    def test_shared_envelopes_show_both_references_and_search_one_member_at_a_time(self):
+        self.assign_label()
+        other = self.another_case(patient_last_name="Del Río", date_of_loss="2026-10-02")
+        self.action(other, "share", self.case.mailing.revision)
+        for url in (self.directory, self.detail, self.edit):
+            page = self.client.get(url)
+            for member in (self.case, other):
+                self.assertContains(page, member.case_name)
+                self.assertContains(page, member.case_number)
+        for query in (other.case_name, "Del Río", "02OCT26", other.case_number):
+            result = self.client.post(self.directory, {"q": query})
+            self.assertEqual(list(result.context["page"]), [other.mailing])
+        result = self.client.post(self.directory, {"q": "Doe 02OCT26"})
+        self.assertFalse(result.context["page"])
+
     def test_batch_normalizes_and_preserves_order_with_line_errors_and_database_guards(self):
         self.assertContains(self.client.get("/"), self.directory)
         self.assertContains(self.client.get(self.directory), "No tracking numbers yet")

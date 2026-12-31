@@ -97,7 +97,9 @@ def case_list(request):
 def case_detail(request, pk):
     if denied := require_access(request, "view"):
         return denied
-    case = get_object_or_404(case_records().select_related("mailing").prefetch_related("mailing__cases"), pk=pk)
+    case = get_object_or_404(
+        case_records().select_related("mailing").prefetch_related("mailing__cases__provider"), pk=pk,
+    )
     history = list(case.history.all())
     can_change = can_access(request, "change")
     can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
@@ -127,7 +129,7 @@ def case_reopen(request, pk):
         except CaseConflict as exc:
             messages.error(request, str(exc))
         else:
-            messages.success(request, f"{case.case_number} was reopened.")
+            messages.success(request, "Case reopened.")
             return redirect("case_edit", pk=pk)
     return redirect("case_detail", pk=pk)
 
@@ -138,14 +140,17 @@ def case_reopen(request, pk):
 def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
         return denied
-    case = get_object_or_404(Case.objects.select_related("mailing").prefetch_related("mailing__cases"),
-                             pk=pk) if pk is not None else None
+    case = get_object_or_404(
+        Case.objects.select_related("provider", "mailing").prefetch_related("mailing__cases__provider"), pk=pk,
+    ) if pk is not None else None
     if case and case.is_closed:
         messages.error(request, "This case is closed. Reopen it before making changes.")
         return redirect("case_detail", pk=pk)
     data = request.POST if request.method == "POST" else None
     closing = case is not None and request.POST.get("action") == "close"
     closure = CloseCaseForm(data if closing else None, label_suffix="") if case else None
+    # ModelForm validation can change the instance even when edits aren't saved.
+    saved_name = case.case_name if case else None
     form = CaseForm(data, instance=case, label_suffix="")
     uploads = CaseDocumentsForm(data, request.FILES or None, label_suffix="")
     can_view = can_access(request, "view")
@@ -161,13 +166,14 @@ def case_form(request, pk=None):
             uploads.add_error(None, "Could not store the documents. No changes were saved.")
         else:
             action = "closed" if closing else "updated" if case else "created"
-            messages.success(request, f"{saved.case_number} was {action}.")
+            # The destination page identifies the case. Keep names out of message cookies.
+            messages.success(request, f"Case {action}." if can_view else f"Case created · {saved.case_number}")
             if "psd_sent_date" in form.changed_data and case and case.mailing_id and len(case.mailing.members) > 1:
                 messages.success(request, f"Updated the sent date for all {len(case.mailing.members)} cases.")
             if can_view:
                 return redirect("case_detail", pk=saved.pk)
             return redirect("case_add")
     return render(request, "main/case_form.html", {
-        "case": case, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
+        "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
         "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
     })

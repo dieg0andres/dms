@@ -17,7 +17,7 @@ from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
-from .letter_filenames import demand_letter_filename
+from .letter_filenames import demand_letter_filename, loss_stamp
 
 
 def normalize_tax_id(value):
@@ -323,7 +323,12 @@ class Case(models.Model):
         ]
 
     def __str__(self):
+        # Keep patient information out of Django logs and protected-delete messages.
         return self.case_number if self.pk else "New case"
+
+    @property
+    def case_name(self):
+        return f"{self.provider.short_name} - {self.patient_last_name} - {loss_stamp(self.date_of_loss)}"
 
     @property
     def is_closed(self):
