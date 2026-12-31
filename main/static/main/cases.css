@@ -5,19 +5,10 @@
 .case-reference strong { font-weight: 600; }
 .case-reference .hint { display: block; margin-top: .1rem; font-weight: 400; }
 .case-directory { width: min(1380px, 94%); }
-.case-list tbody th { width: 31%; text-wrap: balance; }
-.case-list td[data-label="Patient"] { width: 15%; }
-.case-list td[data-label="Provider"] { width: 14%; }
-.case-meta {
-    display: flex;
-    align-items: center;
-    gap: .35rem .7rem;
-    flex-wrap: wrap;
-    margin-top: .3rem;
-    color: var(--muted);
-    font-size: .84rem;
-    font-weight: 450;
-}
+.case-list tbody th { width: 23%; text-wrap: balance; }
+.case-list tbody th .case-status { display: flex; width: fit-content; margin-top: .3rem; }
+.case-list td[data-label="Provider"] { width: 21%; }
+.case-list td[data-label="Insurer"] { width: 18%; }
 .case-list :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .case-list td a { font-weight: 500; }
 .case-list th:last-child .table-heading { justify-content: flex-end; }
@@ -27,7 +18,6 @@
     .case-list :is(td, th):last-child { padding-right: 1rem; }
     .case-list .table-sort { white-space: normal; }
     .case-list td[data-label="Provider"] { min-width: 8rem; }
-    .case-list td[data-label="Insurer"] { width: 12%; }
     .case-list tbody th a { font-size: .92rem; }
 }
 .case-record { --pad: clamp(1.25rem, 4vw, 2rem); }

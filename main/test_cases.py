@@ -192,18 +192,24 @@ class CaseTests(TestCase):
         self.assertEqual(self.insurer.names.count(), 2)
         self.assertEqual(Case.objects.count(), 1)
 
-    def test_summary_opens_the_case_by_name_with_number_and_full_patient_visible(self):
+    def test_summary_opens_the_case_by_patient_with_status_in_the_same_cell(self):
         result = self.client.get(self.listing)
-        self.assertContains(result, f'<a href="{self.detail}">HBC West - Sample - 01FEB26</a>', html=True)
-        self.assertContains(result, self.case.case_number)
-        self.assertContains(result, '<td data-label="Patient">Jamie Alex Sample</td>', html=True)
+        self.assertNotContains(result, self.case.case_name)
+        self.assertNotContains(result, self.case.case_number)
+        self.assertNotContains(result, 'name="reference"')
+        self.assertContains(result, f'<th scope="row"><a href="{self.detail}">Jamie Alex Sample</a>'
+                                    '<span class="case-status active">Active</span></th>', html=True)
         self.assertContains(result, f'href="{reverse("provider_edit", args=[self.provider.pk])}">HBC West</a>')
         self.assertContains(result, '<td data-label="Date of loss">Feb 1, 2026</td>', html=True)
         self.assertEqual([column["label"] for column in result.context["columns"]], [
-            "Case", "Patient", "Provider", "Insurance company", "Date of loss", "Date created", "Balance",
+            "Patient", "Provider", "Insurance company", "Date of loss", "Date created", "Balance",
         ])
-        self.assertContains(result, 'name="sort"', count=7)
-        self.assertContains(result, 'name="table-filters"', count=7)
+        self.assertContains(result, 'name="sort"', count=6)
+        self.assertContains(result, 'name="table-filters"', count=6)
+        self.case.close(actor=None, reason=None, other_reason="Complete", comment="")
+        closed = self.client.post(self.listing, {"status": "closed"})
+        self.assertContains(closed, f'<th scope="row"><a href="{self.detail}">Jamie Alex Sample</a>'
+                                    '<span class="case-status closed">Closed</span></th>', html=True)
 
     def test_case_name_tracks_saved_corrections_without_renumbering(self):
         original = self.case.case_number
@@ -232,15 +238,14 @@ class CaseTests(TestCase):
     def test_duplicate_names_remain_separate_and_searchable(self):
         other = CaseForm({**self.data, "patient_first_name": "Robin"}).save()
         CaseForm({**self.data, "date_of_loss": "2025-02-01"}).save()
-        for key in ("q", "reference"):
-            for query in (other.case_name, "01feb26", "Sample 01FEB26"):
-                result = self.client.post(self.listing, {key: query})
-                self.assertCountEqual(result.context["page"], [self.case, other])
-                for case in (self.case, other):
-                    self.assertContains(result, case.case_number)
-                    self.assertContains(result, reverse("case_detail", args=[case.pk]))
-            result = self.client.post(self.listing, {key: other.case_number})
-            self.assertEqual(list(result.context["page"]), [other])
+        for query in (other.case_name, "01feb26", "Sample 01FEB26"):
+            result = self.client.post(self.listing, {"q": query})
+            self.assertCountEqual(result.context["page"], [self.case, other])
+            for case in (self.case, other):
+                url = reverse("case_detail", args=[case.pk])
+                self.assertContains(result, f'<a href="{url}">{case.patient_name}</a>', html=True)
+        result = self.client.post(self.listing, {"q": other.case_number})
+        self.assertEqual(list(result.context["page"]), [other])
 
     def test_case_search_and_pagination_use_short_name(self):
         for term in ("Jamie Sample", "Sample", "000A", self.case.case_number, "Harbor", "HBC", "Beacon"):
@@ -262,7 +267,7 @@ class CaseTests(TestCase):
             **self.data, "patient_first_name": "abby", "provider": provider.pk, "insurance_company": insurer.pk,
             "date_of_loss": "2026-02-10", "provider_charge": "9100", "amount_paid": "20",
         }).save()
-        for key, first in (("case", self.case), ("patient", other), ("provider", self.case), ("insurer", other),
+        for key, first in (("patient", other), ("provider", self.case), ("insurer", other),
                            ("loss", self.case), ("created", self.case), ("balance", self.case)):
             with self.subTest(key=key):
                 ascending = self.client.post(self.listing, {"sort": key})
@@ -301,7 +306,7 @@ class CaseTests(TestCase):
                 params[field] = miss
                 result = self.client.post(self.listing, params)
                 self.assertContains(result, "No matching cases")
-                self.assertContains(result, 'name="sort"', count=7)
+                self.assertContains(result, 'name="sort"', count=6)
                 cleared = self.client.post(self.listing, {**params, "clear": key})
                 self.assertEqual(list(cleared.context["page"]), [self.case])
                 self.assertEqual(len([col for col in cleared.context["columns"] if col["summary"]]), 5)
@@ -363,7 +368,7 @@ class CaseTests(TestCase):
             self.assertContains(one, "<span>HBC East</span>", html=True)
             self.assertNotContains(one, 'data-label="Provider"')
             self.assertNotContains(one, 'name="sort" value="provider"')
-            self.assertContains(one, 'name="sort"', count=6)
+            self.assertContains(one, 'name="sort"', count=5)
 
         data = {"provider_id": [east.pk, self.provider.pk], "sort": "provider", "q": "Sample"}
         multiple = self.client.post(self.listing, data)

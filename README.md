@@ -40,8 +40,9 @@ the digits visible to the current visitor.
 
 ### Cases
 
-At `/cases`, add a case or select its name to review and edit it. Cases start
-in newest-first order. Each name combines the provider’s current short name,
+At `/cases`, select a patient’s name to review and edit the case. The status
+appears below the patient’s name. Cases start in newest-first order.
+The case detail page shows a name that combines the provider’s current short name,
 the patient’s last name and the date of loss, as in
 **Harbor West - García-López - 01NOV26**. Corrections update the displayed name
 automatically. Two cases can have the same name. Use the permanent number

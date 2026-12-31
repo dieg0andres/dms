@@ -72,13 +72,9 @@
     {% for case in page %}
         <tr>
             <th scope="row">
-                <a href="{% url 'case_detail' case.pk %}">{{ case.case_name }}</a>
-                <div class="case-meta">
-                    {{ case.case_number }}
-                    <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span>
-                </div>
+                <a href="{% url 'case_detail' case.pk %}">{{ case.patient_name }}</a>
+                <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span>
             </th>
-            <td data-label="Patient">{{ case.patient_name }}</td>
             {% if not single_provider %}
                 <td data-label="Provider">
                     <a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.short_name }}</a>

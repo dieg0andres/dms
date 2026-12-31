@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from django import forms
-from django.db.models import BigIntegerField, CharField, F, Q, Value
+from django.db.models import BigIntegerField, F, Q, Value
 from django.db.models.functions import Cast, Concat, Greatest, Least, Lower, Replace, Round
 
 from .directory_filters import DIRECTORY_STATUSES
@@ -53,7 +53,6 @@ class CaseFilters(TableFilters):
     provider_status = forms.ChoiceField(label="Provider status", required=False, choices=DIRECTORY_STATUSES)
     insurer_status = forms.ChoiceField(label="Insurer status", required=False, choices=DIRECTORY_STATUSES)
     columns = {
-        "case": Column("Case", "case_sort", ("reference",)),
         "patient": Column("Patient", "patient_sort", ("patient",)),
         "provider": Column("Provider", "provider_sort", ("provider_id", "provider"), in_toolbar=True),
         "insurer": Column("Insurance company", "insurer_sort", ("insurer_id", "insurer")),
@@ -62,7 +61,6 @@ class CaseFilters(TableFilters):
         "balance": Column("Balance", "balance_cents", ("balance_min", "balance_max")),
     }
 
-    reference = forms.CharField(label="Case name or number", required=False, max_length=320)
     patient = forms.CharField(label="Patient name", required=False, max_length=352)
     provider_id = forms.MultipleChoiceField(label="Providers", required=False, widget=forms.CheckboxSelectMultiple)
     provider = forms.CharField(label="Or enter part of a provider name", required=False, max_length=200)
@@ -102,14 +100,11 @@ class CaseFilters(TableFilters):
         if self.cleaned_data["status"] != "all":
             cases = cases.filter(status=self.cleaned_data["status"])
         cases = search_cases(cases, query)
-        cases = search_cases(cases, self.cleaned_data["reference"], reference_only=True)
         # Match the displayed name with or without a middle name. Compare the
         # capped, nonnegative Case.balance in cents to avoid SQLite float noise.
         name = Concat("patient_first_name", Value(" "), "patient_middle_name", Value(" "), "patient_last_name")
         balance = Greatest(Least("provider_charge", Case.CHARGE_CAP) - F("amount_paid"), Decimal("0"))
         cases = cases.alias(
-            case_sort=Lower(Concat("provider__short_name", Value(" - "), "patient_last_name",
-                                   Value(" - "), "date_of_loss", output_field=CharField())),
             patient_sort=Lower(Replace(name, Value("  "), Value(" "))),
             provider_sort=Lower("provider__short_name"),
             insurer_sort=Lower("insurance_company__short_name"),
