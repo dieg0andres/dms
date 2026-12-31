@@ -109,6 +109,7 @@ tbody th a { font-size: .98rem; font-weight: 650; }
 tbody tr:last-child > * { border-bottom: 0; }
 #result_list .field-address { white-space: pre-line; }
 #result_list .field-masked_tax_id { white-space: nowrap; }
+.model-lawyer #result_list :is(.field-firm, .field-phone, .field-email) { overflow-wrap: anywhere; }
 #result_list :is(.field-address, .field-name, .field-contact, .field-short_name, .field-company) {
     overflow-wrap: anywhere;
     min-width: 8rem;
@@ -289,6 +290,7 @@ tbody tr:last-child > * { border-bottom: 0; }
     #result_list .action-checkbox { grid-area: 1 / 2; }
     #changelist #result_list tbody td.field-address { white-space: pre-line; }
     #result_list tbody td:not(.action-checkbox) { grid-column: 1 / -1; }
+    .model-lawyer #changelist #result_list tbody td:is(.field-firm, .field-phone, .field-email),
     #changelist #result_list tbody td:is(.field-address, .field-contact, .field-masked_tax_id, .field-created_at, .field-company) {
         padding-left: 6.7rem;
         position: relative;
@@ -306,6 +308,8 @@ tbody tr:last-child > * { border-bottom: 0; }
         width: 6.7rem;
     }
     #result_list .field-email::before { content: "Email"; }
+    .model-lawyer #result_list .field-firm::before { content: "Firm"; }
+    .model-lawyer #result_list .field-phone::before { content: "Phone"; }
     #result_list .field-first_name::before { content: "First name"; }
     #result_list .field-last_name::before { content: "Last name"; }
     #result_list .field-is_staff::before { content: "Staff"; }

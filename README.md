@@ -6,8 +6,9 @@ SQLite database per environment.
 ## Directories
 
 The dashboard at `/` links to cases, medical service providers, insurance
-companies, document templates and Django admin at `/admin/`. The provider and insurance company
-directories allow anyone who can reach them to add, edit and delete entries
+companies, lawyers, document templates and Django admin at `/admin/`.
+The provider, insurance company and lawyer directories
+allow anyone who can reach them to add, edit and delete entries
 without signing in. Use test data while access is open.
 
 ### Cases
@@ -105,6 +106,13 @@ is ignored by Git. Preserve needed backups and uploads before retiring
 a worktree. Before deployment review storage access, off-host backups and
 the proxy request limit for four files in one request.
 
+### Lawyers
+
+At `/lawyers`, select **Add lawyer** and enter a firm and a name. Phone
+number and email are optional. Search by any of the four fields. Select
+a name to edit the record. To remove it, choose **Delete lawyer** on the
+edit form and confirm. Lawyers are independent of cases.
+
 ### Medical service providers
 
 At `/medical-service-providers`, contact name, phone and email are optional
@@ -128,7 +136,7 @@ does not change the official names, and saved letters remain unchanged.
 
 ### Django admin
 
-On the local development server you can manage both directories and
+On the local development server you can manage all three directories and
 inspect Users, Groups and Permissions without an account. Lists mask tax
 IDs. The provider edit form shows the full number. Edit insurance company
 names on the company form. **Insurance companies** shows one record per
@@ -158,7 +166,7 @@ Run `./tools/check` before handoff and on the merged commit.
 
 ## Parallel development and local integration
 
-Keep reusable fictional providers, insurers, cases and templates in the
+Keep reusable fictional providers, insurers, lawyers, cases and templates in the
 [main development preview](http://127.0.0.1:8010/) started with `./tools/dev`
 from Mac master. The main database and documents persist across restarts
 and task cleanup. They are private to this checkout. Git cannot recover

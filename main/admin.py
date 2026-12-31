@@ -11,7 +11,7 @@ from config.admin import local_admin_preview
 from .forms import BaseCompanyNameFormSet, CaseForm
 from .models import (
     Case, CaseDocument, DemandLetter, DemandTemplate, InsuranceCompany,
-    InsuranceCompanyName, MedicalServiceProvider,
+    InsuranceCompanyName, Lawyer, MedicalServiceProvider,
 )
 
 
@@ -82,6 +82,16 @@ class DirectoryAdmin(LocalEditMixin, admin.ModelAdmin):
         if request.user.is_authenticated:
             return super().log_deletions(request, queryset)
         return []
+
+
+@admin.register(Lawyer)
+class LawyerAdmin(DirectoryAdmin):
+    list_display = ("name", "firm", "phone", "email")
+    search_fields = ("name", "firm", "phone", "email")
+    search_help_text = "Search by name, firm, phone or email."
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("created_at", "updated_at") if obj else ()
 
 
 @admin.register(Case)

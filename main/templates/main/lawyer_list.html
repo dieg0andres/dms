@@ -1,0 +1,78 @@
+{% extends "main/base.html" %}
+{% block title %}Lawyers{% endblock %}
+{% block content %}
+    <div class="title-row">
+        <h1>Lawyers</h1>
+        {% if page or query %}
+            <a class="button" href="{% url 'lawyer_add' %}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                Add lawyer
+            </a>
+        {% endif %}
+    </div>
+    <section class="panel" aria-label="Lawyer directory">
+        {% if page or query %}
+            <form class="search" role="search" action="{% url 'lawyer_list' %}">
+                <input type="search" name="q" aria-label="Search by name, firm, phone or email" placeholder="Find a lawyer" value="{{ query }}">
+                <button class="button secondary" type="submit">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                    Search
+                </button>
+                {% if query %}<a href="{% url 'lawyer_list' %}">Clear</a>{% endif %}
+                <span class="count">{{ page.paginator.count }} lawyer{{ page.paginator.count|pluralize }}</span>
+            </form>
+        {% endif %}
+        {% if page %}
+            <table class="lawyers">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Firm</th>
+                        <th scope="col">Phone number</th>
+                        <th scope="col">Email</th>
+                        <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lawyer in page %}
+                        <tr>
+                            <th scope="row"><a href="{% url 'lawyer_edit' lawyer.pk %}">{{ lawyer.name }}</a></th>
+                            <td data-label="Firm">{{ lawyer.firm }}</td>
+                            <td data-label="Phone">
+                                {% if lawyer.phone %}<a href="tel:{{ lawyer.phone }}">{{ lawyer.phone }}</a>{% else %}—{% endif %}
+                            </td>
+                            <td data-label="Email">
+                                {% if lawyer.email %}<a href="mailto:{{ lawyer.email|urlencode:'@+' }}">{{ lawyer.email }}</a>{% else %}—{% endif %}
+                            </td>
+                            <td>
+                                <a class="edit-link" href="{% url 'lawyer_edit' lawyer.pk %}" aria-label="Edit {{ lawyer }}">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+                                    Edit
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% include "main/pagination.html" %}
+        {% elif query %}
+            <div class="empty">
+                <h2>No matching lawyers</h2>
+                <p>Try a different search or <a href="{% url 'lawyer_list' %}">show all lawyers</a>.</p>
+            </div>
+        {% else %}
+            <div class="empty">
+                <svg class="dashboard-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <path d="M16 3v25M9 28h14M4 8h24M7 8 2 19h10L7 8Zm18 0-5 11h10L25 8Z"/>
+                    <path d="M2 19a5 4 0 0 0 10 0m8 0a5 4 0 0 0 10 0"/>
+                </svg>
+                <h2>No lawyers yet</h2>
+                <p>Start with a firm and a name. Phone and email are optional.</p>
+                <a class="button" href="{% url 'lawyer_add' %}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                    Add lawyer
+                </a>
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

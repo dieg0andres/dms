@@ -60,6 +60,27 @@ class MedicalServiceProvider(models.Model):
         return super().save(*args, **kwargs)
 
 
+class Lawyer(models.Model):
+    firm = models.CharField(max_length=200)
+    name = models.CharField(max_length=200)
+    phone = models.CharField("Phone number", max_length=32, blank=True)
+    email = models.EmailField(blank=True)
+    created_at = models.DateTimeField("Date created", auto_now_add=True)
+    updated_at = models.DateTimeField("Last updated", auto_now=True)
+
+    class Meta:
+        ordering = [Lower("name"), Lower("firm"), "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(firm="") & ~models.Q(name=""),
+                name="lawyer_has_firm_and_name",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.firm})"
+
+
 class InsuranceCompany(models.Model):
     short_name = models.CharField(max_length=200)
     address = models.TextField(max_length=500)
