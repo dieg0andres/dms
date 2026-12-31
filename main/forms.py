@@ -2,12 +2,16 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from django import forms
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Window
 from django.db.models.functions import Lower
 
 from .document_types import CONTENT_TYPES, matches_format
-from .models import Case, CaseDocument, DocumentKind, InsuranceCompany, InsuranceCompanyName, MedicalServiceProvider
+from .models import (
+    Case, CaseDocument, DocumentKind, InsuranceCompany, InsuranceCompanyName,
+    InsuranceCompanyPersonalContact, MedicalServiceProvider, MedicalServiceProviderContact,
+)
 
 
 class DocumentUploadField(forms.FileField):
@@ -73,6 +77,18 @@ class CaseDocumentsForm(forms.Form):
         return case
 
 
+def directory_records(model, name_field):
+    return model.objects.annotate(
+        same_name_count=Window(Count("pk"), partition_by=Lower(name_field)),
+    ).order_by(Lower(name_field), "address", "pk")
+
+
+def directory_label(record):
+    if record.same_name_count > 1:
+        return f"{record} — {record.address} (#{record.pk})"
+    return str(record)
+
+
 class CaseForm(forms.ModelForm):
     class Meta:
         model = Case
@@ -94,12 +110,8 @@ class CaseForm(forms.ModelForm):
         if not self.fields:  # View-only admin forms have no editable fields.
             return
         provider = self.fields["provider"]
-        provider.queryset = (
-            MedicalServiceProvider.objects.annotate(
-                offices=Window(Count("pk"), partition_by=Lower("name")),
-            ).order_by(Lower("name"), "address", "pk")
-        )
-        provider.label_from_instance = self.provider_label
+        provider.queryset = directory_records(MedicalServiceProvider, "name")
+        provider.label_from_instance = directory_label
         provider.empty_label = "Select a provider"
         insurer = self.fields["insurance_company"]
         insurer.queryset = (
@@ -110,33 +122,26 @@ class CaseForm(forms.ModelForm):
         for field in ("provider_charge", "amount_paid"):
             self.fields[field].widget.attrs.update(min="0", inputmode="decimal")
 
-    @staticmethod
-    def provider_label(provider):
-        if provider.offices > 1:
-            return f"{provider.name} — {provider.address} (#{provider.pk})"
-        return provider.name
-
 
 class ProviderForm(forms.ModelForm):
     class Meta:
         model = MedicalServiceProvider
-        fields = ["name", "address", "tax_id", "contact_name", "phone", "email"]
+        fields = ["name", "address", "tax_id"]
         labels = {"name": "Provider name"}
         widgets = {
             "address": forms.Textarea(attrs={"rows": 3}),
             "tax_id": forms.TextInput(attrs={"autocomplete": "off"}),
-            "phone": forms.TextInput(attrs={"type": "tel"}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, show_tax_id=False, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
-            # Never send the stored number to the open directory, even in a hidden input.
-            self.initial["tax_id"] = ""
             field = self.fields["tax_id"]
             field.required = False
-            field.widget.attrs["placeholder"] = self.instance.masked_tax_id
-            field.help_text = "Leave blank to keep the current ID or enter a new nine-digit ID."
+            if not show_tax_id:
+                self.initial["tax_id"] = ""
+                field.widget.attrs["placeholder"] = self.instance.masked_tax_id
+                field.help_text = "Leave blank to keep the current ID or enter a new nine-digit ID."
 
     def clean_tax_id(self):
         return self.cleaned_data["tax_id"] or self.instance.tax_id
@@ -145,7 +150,8 @@ class ProviderForm(forms.ModelForm):
 class InsuranceCompanyForm(forms.ModelForm):
     class Meta:
         model = InsuranceCompany
-        fields = ["short_name", "address", "department", "contact_name", "phone"]
+        fields = ["short_name", "address", "contact_name", "phone"]
+        labels = {"contact_name": "Name", "phone": "Phone number"}
         widgets = {
             "address": forms.Textarea(attrs={"rows": 3}),
             "phone": forms.TextInput(attrs={"type": "tel"}),
@@ -186,3 +192,36 @@ CompanyNameFormSet = forms.inlineformset_factory(
     fields=["name"],
     min_num=1, validate_min=True, extra=0,
 )
+
+
+class BaseContactFormSet(forms.BaseInlineFormSet):
+    def __init__(self, *args, page_number=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Page through saved people to keep each edit request small.
+        self.page = Paginator(self.queryset.order_by("pk"), 25).get_page(page_number)
+        self.queryset = self.page.object_list
+        # There are no spare rows. Every added person needs a name.
+        self.form_kwargs["empty_permitted"] = False
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+
+        # Check the parent and page for every ID, including rows marked for removal.
+        existing = set(self.get_queryset().values_list("pk", flat=True))
+        submitted = [form.instance.pk for form in self.initial_forms]
+        if (len(submitted) != len(existing) or set(submitted) != existing
+                or any(form.cleaned_data.get("id") for form in self.extra_forms)):
+            raise forms.ValidationError("The list of contacts has changed. Reload the page and try again.")
+
+
+def contact_formset(parent, contact):
+    return forms.inlineformset_factory(
+        parent, contact, formset=BaseContactFormSet, fields=["name", "phone", "email", "position"],
+        widgets={"phone": forms.TextInput(attrs={"type": "tel"})}, extra=0,
+    )
+
+
+PersonalContactFormSet = contact_formset(InsuranceCompany, InsuranceCompanyPersonalContact)
+ProviderContactFormSet = contact_formset(MedicalServiceProvider, MedicalServiceProviderContact)

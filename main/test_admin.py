@@ -45,12 +45,15 @@ class ProviderTests(TestCase):
         second.save()
         self.assertEqual(MedicalServiceProvider.objects.count(), 2)
 
-    def sign_in(self, *actions):
+    def sign_in(self, *actions, contacts=False):
         user = get_user_model().objects.create_user("staff", is_staff=True)
+        models = ["medicalserviceprovider"]
+        if contacts:
+            models.append("medicalserviceprovidercontact")
         user.user_permissions.set(
             Permission.objects.filter(
                 content_type__app_label="main",
-                codename__in=[f"{action}_medicalserviceprovider" for action in actions],
+                codename__in=[f"{action}_{model}" for action in actions for model in models],
             )
         )
         self.client.force_login(user)
@@ -59,9 +62,10 @@ class ProviderTests(TestCase):
         return reverse(f"admin:main_medicalserviceprovider_{action}", args=args)
 
     def test_staff_with_permissions_can_manage_providers(self):
-        self.sign_in("add", "view", "change", "delete")
+        self.sign_in("add", "view", "change", "delete", contacts=True)
         listing = self.admin_url("changelist")
-        response = self.client.post(self.admin_url("add"), self.data)
+        data = {**self.data, "contacts-INITIAL_FORMS": 0, "contacts-TOTAL_FORMS": 0}
+        response = self.client.post(self.admin_url("add"), data)
         self.assertRedirects(response, listing)
         provider = MedicalServiceProvider.objects.get()
         self.assertEqual(provider.tax_id, "012345678")
@@ -79,10 +83,12 @@ class ProviderTests(TestCase):
         self.assertContains(response, "Date created")
         self.assertContains(response, "Last updated")
         self.assertNotContains(response, 'name="created_at"')
-        response = self.client.post(edit, {**self.data, "email": "office@example.org"})
+        response = self.client.post(edit, {
+            **data, "contacts-TOTAL_FORMS": 1, "contacts-0-name": "Jo", "contacts-0-email": "office@example.org",
+        })
         self.assertRedirects(response, listing)
         provider.refresh_from_db()
-        self.assertEqual(provider.email, "office@example.org")
+        self.assertEqual(provider.contacts.get().email, "office@example.org")
         self.assertEqual(provider.created_at, created_at)
         self.assertGreater(provider.updated_at, created_at)
 
@@ -103,6 +109,25 @@ class ProviderTests(TestCase):
         response = self.client.get(self.admin_url("changelist"), {"tax_id__startswith": "01"})
         self.assertEqual(response.status_code, 400)
 
+    def test_provider_permission_alone_does_not_allow_admin_contact_access(self):
+        self.sign_in("view", "change", "delete")
+        provider = MedicalServiceProvider.objects.create(**self.data)
+        person = provider.contacts.create(name="Restricted", position="Coordinator")
+        listing = self.admin_url("changelist")
+        self.assertNotContains(self.client.get(listing), person.name)
+        self.assertNotContains(self.client.get(listing, {"q": person.position}), provider.name)
+        index = reverse("admin:main_medicalserviceprovidercontact_changelist")
+        self.assertEqual(self.client.get(index).status_code, 403)
+        edit = self.admin_url("change", provider.pk)
+        self.assertNotContains(self.client.get(edit), person.name)
+        data = {
+            **self.data, "contacts-TOTAL_FORMS": 1, "contacts-INITIAL_FORMS": 1,
+            "contacts-0-id": person.pk, "contacts-0-DELETE": "on",
+        }
+        self.assertRedirects(self.client.post(edit, data), listing)
+        self.assertEqual(self.client.post(self.admin_url("delete", provider.pk), {"post": "yes"}).status_code, 403)
+        self.assertEqual(provider.contacts.get(), person)
+
     def test_staff_without_permissions_cannot_list_providers(self):
         self.sign_in()
         self.assertEqual(self.client.get(self.admin_url("changelist")).status_code, 403)
@@ -110,16 +135,17 @@ class ProviderTests(TestCase):
     @override_settings(DEBUG=True)
     def test_local_provider_admin_needs_no_account(self):
         client = Client(HTTP_HOST="127.0.0.1", REMOTE_ADDR="127.0.0.1")
+        data = {**self.data, "contacts-INITIAL_FORMS": 0, "contacts-TOTAL_FORMS": 0}
         listing = self.admin_url("changelist")
         self.assertContains(client.get("/admin/"), listing)
-        self.assertRedirects(client.post(self.admin_url("add"), self.data), listing)
+        self.assertRedirects(client.post(self.admin_url("add"), data), listing)
         provider = MedicalServiceProvider.objects.get()
         self.assertContains(client.get(listing), provider.name)
         self.assertFalse(get_user_model().objects.exists())
 
         edit = self.admin_url("change", provider.pk)
         self.assertEqual(client.get(edit).status_code, 200)
-        self.assertRedirects(client.post(edit, {**self.data, "name": "New name"}), listing)
+        self.assertRedirects(client.post(edit, {**data, "name": "New name"}), listing)
         provider.refresh_from_db()
         self.assertEqual(provider.name, "New name")
 

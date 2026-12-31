@@ -10,11 +10,24 @@ companies, document templates and Django admin at `/admin/`. The provider and in
 directories allow anyone who can reach them to add, edit and delete entries
 without signing in. Use test data while access is open.
 
+In Cases and both directories, select a column heading to sort and select
+it again to reverse the order. Use the funnel beside the heading to filter.
+Choose a provider or insurer from the list for an exact match, or type part
+of a name. Duplicate names include an address and record number. Date and
+amount ranges include both endpoints. Search, filters and sorting carry
+across pages. The forms use POST to keep search terms out of the URL.
+
+In the directories, **Contacts** and **Personal contacts** sort by count.
+Filter for records with or without contacts, or search the contacts by
+name, phone, email or position. **Official contact** sorts by name and
+accepts a name or phone number. **Tax ID** sorts and filters using only
+the digits visible to the current visitor.
+
 ### Cases
 
-At `/cases`, add a case or open its number to review and edit it. Search by
-case number, patient, claim or policy number, provider or insurer short name.
-Case search uses POST to keep these terms out of the URL.
+At `/cases`, add a case or open the patient’s name to review and edit it.
+Cases start in newest-first order. Case numbers stay on individual records.
+Search by case number, patient, claim or policy number, provider or insurer short name.
 Use the local loopback preview or sign in as staff with the appropriate
 case permissions. Deletion is available in Django admin.
 
@@ -43,24 +56,78 @@ Existing case access checks still apply outside local development.
 1. Download the active master, edit a copy in Word and save as `.docx`.
    For an empty installation, start with a master from the business.
 2. Upload a draft up to 10 MB. DMS checks the Word package and all 15
-   required bracketed fields listed on the page. Optionally put
-   `[DEPARTMENT, if available]` on its own line between the insurer contact
-   and address. It prints the insurer's current department or leaves the line
-   blank. Earlier templates without this field still work. Fields can repeat, span
-   formatting runs and contain extra spaces. Use trusted files. This check
+   required bracketed fields listed on the page. Fields can repeat, span
+   formatting runs and contain extra spaces. DMS leaves the old
+   `[DEPARTMENT, if available]` placeholder blank in letters made from
+   earlier templates. Use trusted files. This check
    does not scan for malware or verify the letter's legal language.
 3. Download the sample Word letter with fictional data. Activate the draft
    when ready. Restore a previous version from history to use it again.
 4. In **Cases**, open the case and use **Generate demand letter**.
    DMS inserts all official insurer names in entry order, one per line.
+   `[INSURANCE COMPANY CONTACT NAME]` uses the insurer's official contact.
+   Personal contacts never appear on the letter.
    The tracking number is optional. A missing number leaves a line to fill in.
-   Dates on letters use Eastern time. Download any saved copy under **Saved letters**.
+   Dates on letters use Eastern time. Under **Saved letters**, choose
+   **Download Word**, **Download PDF** or **Print** for the copy you want.
    Generating a letter never changes the sent date or sends mail.
+
+Saved letters and Word downloads share a name such as
+`PSD - Harbor - García-López - 01NOV26.docx`. It uses the first word of the
+provider name, the patient's last name and the date of loss. DMS strips
+periods, number signs and unsafe filename characters from names while
+keeping accents, apostrophes and hyphens. It keeps the original text inside
+the letter. Each generation saves a separate copy, even if the names match.
+Migration 0015 labels older letters using the linked case at migration time.
+Subsequent case edits leave saved filenames unchanged.
+
+**Generate demand letter** saves Word first. A background job converts
+that exact file to PDF and saves it beside the Word file. You can use the
+case or download Word immediately. You can also leave the page. Each
+conversion uses a private temporary directory and LibreOffice profile.
+
+**Download PDF** and **Print** read the same verified PDF. If you click
+while conversion is running, DMS waits for that job. Once saved, the PDF
+stays unchanged across edits to the case, master, installed fonts or
+LibreOffice version. The download uses the Word filename ending in `.pdf`.
+
+**Print** opens desktop Chrome’s print preview for the selected saved
+letter. Both PDF actions require case view access.
+Choose a printer and confirm in Chrome, or cancel to return to the
+case. Either way the case dates stay unchanged. Keep Chrome’s built-in
+PDF viewer enabled. If the viewer is disabled, use **Download PDF**.
+The printer only needs to be available to the computer running Chrome.
+
+Each DMS server creating new PDFs needs LibreOffice Writer and the fonts
+used by the master. The application deployment does not install them. DMS looks
+for `soffice` or `libreoffice` on the service PATH, then in the standard
+macOS application location. Set `DMS_SOFFICE` to an absolute executable
+path if needed. Verify a sample against Word after setting up the converter
+or changing the master, since substitute fonts can affect page breaks.
+If conversion is unavailable, Word and existing PDFs remain accessible.
+
+Migration 0016 adds the PDF path, size and checksum to each letter record.
+The migration leaves existing files alone. Each web process uses one
+background thread for queued conversions after the Word save commits.
+The queue is in memory. For older letters, interrupted jobs or failed
+conversions, the next PDF download or print request creates and saves the
+missing PDF from the verified Word file. A lock on the Word file keeps
+concurrent requests from converting the same letter twice. The backup
+helper checks both files when a PDF has been saved.
+
+Case editors can use **Delete** beside either download and confirm the
+filename, generation time and template version. DMS permanently removes
+the saved Word file, its PDF and the letter's database record. Deleting
+during conversion prevents the pending PDF from being saved.
+Other letters, the master, case uploads and copies already downloaded
+stay intact. The generated date follows the latest remaining letter in
+Eastern time and clears when the last one is deleted. The sent date and
+tracking number remain unchanged.
 
 Migration 0008 adds `DemandTemplate` and `DemandLetter`. SQLite stores
 versions, paths, file sizes, checksums, timestamps and case references.
 Master versions are global files in `case-documents/document-templates/pre-suit-demand/`.
-Each generated letter has its own file in `case-documents/<case number>/letters/`
+Each generated letter has its own files in `case-documents/<case number>/letters/`
 and records its source version. A saved letter prevents deletion of its case
 and source master. Django admin has read-only indexes for both models.
 These are private runtime files. A code checkout or migration alone does
@@ -77,6 +144,13 @@ Word (`.doc` and `.docx`), single-file Pages (`.pages`) and plain text
 format markers and preserves the original bytes. It does not scan for
 malware or convert files. Saving a replacement removes the previous copy.
 There is no version history. Deleting a case also removes its documents.
+
+From a case, choose **Manage documents** and then **Delete** beside
+**Replace file**. Confirm the document type and filename. DMS immediately
+removes the saved file and its database record. The slot returns to
+**Choose file**. You can continue editing the case. Canceling the case
+edit will not restore a deleted file. If you have selected a replacement
+for that slot, use **Clear selection** to show **Delete** again.
 
 Migration 0006 creates a document table. SQLite stores the case reference,
 document type, original filename, size, content type, upload timestamp and
@@ -107,18 +181,42 @@ the proxy request limit for four files in one request.
 
 ### Medical service providers
 
-At `/medical-service-providers`, contact name, phone and email are optional
-and searchable. The directory shows only the last four digits of a saved tax ID.
-Leave the tax ID blank on edit to keep it. The database stores all nine
-digits, including leading zeros. Separate offices can share a tax ID.
+At `/medical-service-providers`, save a provider with no contacts or use
+**Add contact** for each person at that office. Each contact needs a name.
+Phone number, email and position are optional. Search by any of these fields
+and expand the contact count in the directory to see the results. Edit a
+contact on the provider form or choose **Remove** and save to delete it.
+The editor shows 25 saved contacts per page. Save before switching pages.
+
+Each `MedicalServiceProviderContact.provider_id` points to one provider
+office. Offices with the same name or tax ID have separate contact lists.
+
+The provider list and edit form show all nine tax ID digits, including
+leading zeros, in the local preview and for signed-in staff with permission
+to change providers. Other visitors see only the last four digits. Leaving
+the tax ID blank when editing keeps the saved number.
+
+Migration 0014 moves each populated set of old contact fields into one
+contact for that office. It uses **Office** for a phone or email with no
+name and creates no contact for blank fields. Rolling back stops if the old
+fields cannot hold all the people or their positions.
 
 ### Insurance companies
 
 At `/insurance-companies`, enter a short name, at least one official company
-name, an address and a contact name. Department and phone number are optional. Use
-**Add another official name** to add more. The directory and case screens
-show the short name. The directory also finds matches by official name,
-address, department, contact or phone and lists each insurer once.
+name, an address and one **Official contact**. The official contact's name
+is required and the phone number is optional.
+
+Use **Add personal contact** for each person you work with at that insurer.
+Only the name is required. Phone number, email and position are optional.
+Edit people on the company form, or choose **Remove** and save to delete
+them. **Undo** cancels a removal before saving. The form shows up to 25
+saved people per page. Save changes before switching pages.
+
+The directory and case screens show the short name. Search the directory
+by any company name, address, official contact name or phone, or any of
+the four personal contact fields. Each matching insurer appears once.
+Expand its personal contact count to see the people and their details.
 
 Migration 0009 uses the previous display name for the initial short name
 and retains every existing name as an official name with its original ID.
@@ -126,18 +224,30 @@ Review those names before creating letters. Every new demand letter reads
 all current official names from the linked insurer. Changing the short name
 does not change the official names, and saved letters remain unchanged.
 
+Migration 0012 drops the insurer department column and its stored values.
+It leaves existing Word templates and generated letters unchanged.
+
+Migration 0013 keeps `InsuranceCompany.contact_name` and `phone` as the
+single official contact, preserving existing values. Each new
+`InsuranceCompanyPersonalContact` has its own ID and a required
+`company_id` referencing `InsuranceCompany.id`. A company can have zero or
+more people, including people who share a name. Renaming the company keeps
+those links intact. Deleting a company also deletes its personal contacts.
+
 ### Django admin
 
 On the local development server you can manage both directories and
 inspect Users, Groups and Permissions without an account. Lists mask tax
-IDs. The provider edit form shows the full number. Edit insurance company
-names on the company form. **Insurance companies** shows one record per
-company with its shared contact information. **Official company names**
-is a read-only index of the related table with one row per name.
+IDs. The provider edit form shows the full number. Manage contacts on the
+provider form. **Provider contacts** is a separate read-only index.
+Edit insurance company
+names and personal contacts on the company form. **Insurance companies**
+shows each company's official contact. **Official company names** and
+**Personal contacts** provide separate read-only indexes.
 Anonymous changes update timestamps but have no user history in Django
 admin. Outside local development, admin requires a staff login and the
 corresponding view, add, change and delete permissions. Grant permissions
-for both insurance companies and their names to manage both.
+on each directory and its related names or contacts as needed.
 
 ## Develop
 

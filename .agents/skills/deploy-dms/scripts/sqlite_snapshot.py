@@ -79,7 +79,13 @@ def verify(path, *, standalone=False):
             if table not in tables:  # Backups before introduction of this document type.
                 continue
             digest = "NULL" if table == "main_casedocument" else "sha256"
-            for name, size, expected in db.execute(f"SELECT file, size, {digest} FROM {table}"):
+            query = f"SELECT file, size, {digest} FROM {table}"
+            if table == "main_demandletter" and any(
+                column[1] == "pdf_file" for column in db.execute("PRAGMA table_info(main_demandletter)")
+            ):
+                # Earlier letters and conversions still in progress only have Word.
+                query += " UNION ALL SELECT pdf_file, pdf_size, pdf_sha256 FROM main_demandletter WHERE pdf_file != ''"
+            for name, size, expected in db.execute(query):
                 # Only look up known relative paths. Never open a path supplied by a DB row.
                 item = files.get(name)
                 if item is None or item[0] != size:

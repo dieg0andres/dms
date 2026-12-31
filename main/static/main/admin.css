@@ -183,8 +183,8 @@ tbody tr:last-child > * { border-bottom: 0; }
 .change-form .aligned .flex-container { flex-wrap: wrap; }
 .change-form .aligned label.required { color: var(--ink); }
 .change-form .aligned .form-row div.help { font-size: .85rem; margin-top: .35rem; }
-.change-form.model-medicalserviceprovider .aligned .field-contact_name label::after,
-.change-form .aligned :is(.field-department, .field-phone, .field-email) label::after {
+.change-form :is(#personal_contacts-group, #contacts-group) .field-position label::after,
+.change-form .aligned :is(.field-phone, .field-email) label::after {
     content: "(optional)";
     font-weight: 400;
     font-size: .85rem;
@@ -212,6 +212,9 @@ tbody tr:last-child > * { border-bottom: 0; }
 #names-group input[type=checkbox] { width: 1.15rem; height: 1.15rem; accent-color: var(--teal); }
 #names-group td.field-name { overflow-wrap: anywhere; }
 #names-group tr.add-row a { font-size: .9rem; }
+:is(#personal_contacts-group, #contacts-group) .inline_label { margin-left: .3rem; }
+:is(#personal_contacts-group, #contacts-group) .form-row { padding-block: .55rem; }
+.change-form .pagination { display: flex; flex-wrap: wrap; gap: 1rem; margin-block: .75rem; }
 .submit-row input[type=submit]:not(.default), .submit-row a.closelink {
     background: white; border: 1px solid var(--border-color); color: var(--ink);
 }
@@ -295,7 +298,9 @@ tbody tr:last-child > * { border-bottom: 0; }
     }
     #result_list tbody td::before { color: var(--muted); position: absolute; left: 0; }
     #result_list .field-address::before { content: "Address"; }
-    #result_list .field-contact::before { content: "Contact"; }
+    #result_list .field-contact::before { content: "Contacts"; }
+    .model-insurancecompany #changelist #result_list tbody td.field-contact { padding-left: 8.75rem; }
+    .model-insurancecompany #result_list .field-contact::before { content: "Official contact"; }
     #result_list .field-company::before { content: "Company"; }
     #result_list .field-masked_tax_id::before { content: "Tax ID"; }
     #result_list .field-created_at::before { content: "Date created"; }

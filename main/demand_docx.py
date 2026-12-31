@@ -9,7 +9,7 @@ from xml.parsers.expat import ExpatError
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 from zlib import error as ZlibError
 
-# Required in every master, including versions saved before department support.
+# Required in every master.
 FIELDS = (
     "DATE",
     "INSURANCE COMPANY NAMES",
@@ -27,8 +27,9 @@ FIELDS = (
     "MEDICAL SERVICE PROVIDER TAX ID",
     "CERTIFIED MAIL TRACKING NUMBER",
 )
-DEPARTMENT_FIELD = "DEPARTMENT, IF AVAILABLE"
-SUPPORTED_FIELDS = (*FIELDS, DEPARTMENT_FIELD)
+# Older Word masters can still be used. Leave the retired placeholder blank.
+LEGACY_DEPARTMENT_FIELD = "DEPARTMENT, IF AVAILABLE"
+SUPPORTED_FIELDS = (*FIELDS, LEGACY_DEPARTMENT_FIELD)
 MAX_DOCX_SIZE = 10 * 1024 * 1024
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 DOCUMENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
@@ -144,7 +145,7 @@ def _merge(doc, fields, values):
             fields.append(key)
             if values is None or key not in SUPPORTED_FIELDS:
                 continue
-            value = values.get(key, "" if key == DEPARTMENT_FIELD else None)
+            value = "" if key == LEGACY_DEPARTMENT_FIELD else values.get(key)
             if not isinstance(value, str):
                 raise TemplateError(f"Missing value for [{key}].")
             if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", value):

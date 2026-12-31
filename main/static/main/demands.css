@@ -52,8 +52,32 @@
 .generate-letter .demand-actions { margin-top: 1rem; }
 .generate-letter .demand-actions:first-of-type { margin-top: 0; }
 .saved-title { margin: 1.5rem 0 0; font-size: 1rem; }
+.letter-info { flex: 1; min-width: 0; }
+.letter-actions { display: flex; align-items: center; gap: 0 1rem; flex-wrap: wrap; }
+.print-letter {
+    color: #066d62;
+    font: inherit;
+    font-weight: 550;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}
+.letter-actions :is(a, button) { white-space: nowrap; padding: .5rem 0; }
+.print-letter:hover:not(:disabled) { text-decoration: underline; }
+.print-letter:disabled { color: var(--muted); cursor: wait; }
+.print-status { flex-basis: 100%; color: var(--muted); font-size: .88rem; }
+.print-status:empty { display: none; }
+.print-status.error { color: var(--danger); }
+.letter-print-frame { position: fixed; inset: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+.letter-actions .delete-letter { color: var(--danger); }
 @media (max-width: 650px) {
     .master-file { align-items: start; }
     .upload-master button, .master .demand-actions > .button { width: 100%; }
     .demand-row { align-items: start; flex-direction: column; }
+    .letter-actions {
+        width: 100%;
+        justify-content: space-between;
+        column-gap: .5rem;
+        font-size: clamp(.8rem, 4vw, .87rem);
+    }
 }

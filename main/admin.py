@@ -8,10 +8,10 @@ from django.utils.html import format_html, format_html_join
 
 from config.admin import local_admin_preview
 
-from .forms import BaseCompanyNameFormSet, CaseForm
+from .forms import BaseCompanyNameFormSet, BaseContactFormSet, CaseForm
 from .models import (
     Case, CaseDocument, DemandLetter, DemandTemplate, InsuranceCompany,
-    InsuranceCompanyName, MedicalServiceProvider,
+    InsuranceCompanyName, InsuranceCompanyPersonalContact, MedicalServiceProvider, MedicalServiceProviderContact,
 )
 
 
@@ -155,17 +155,57 @@ class CaseDocumentAdmin(admin.ModelAdmin):
         return super().lookup_allowed(lookup, value, request)
 
 
-@admin.register(MedicalServiceProvider)
-class MedicalServiceProviderAdmin(DirectoryAdmin):
-    list_display = ("name", "address", "contact", "masked_tax_id", "created_at")
-    search_fields = ("name", "address", "contact_name", "phone", "email")
-    search_help_text = "Search by provider, address, contact name, phone or email."
-    readonly_fields = ("masked_tax_id", "created_at", "updated_at")
+class ContactInline(LocalEditMixin, admin.StackedInline):
+    formset = BaseContactFormSet
+    template = "admin/contact_inline.html"
+    fields = ("name", "phone", "email", "position")
+    extra = 0
 
-    @admin.display(description="Contact", ordering="contact_name", empty_value="—")
+
+class ContactDirectoryAdmin(DirectoryAdmin):
+    def get_formset_kwargs(self, request, obj, inline, prefix):
+        kwargs = super().get_formset_kwargs(request, obj, inline, prefix)
+        if isinstance(inline, ContactInline):
+            kwargs["page_number"] = request.GET.get("contacts")
+        return kwargs
+
+
+class ProviderContactInline(ContactInline):
+    model = MedicalServiceProviderContact
+    verbose_name = "contact"
+
+
+@admin.register(MedicalServiceProvider)
+class MedicalServiceProviderAdmin(ContactDirectoryAdmin):
+    list_display = ("name", "address", "contact", "masked_tax_id", "created_at")
+    search_fields = ("name", "address")
+    search_help_text = "Search by provider, address or available contact details."
+    readonly_fields = ("masked_tax_id", "created_at", "updated_at")
+    inlines = (ProviderContactInline,)
+
+    def can_view_contacts(self, request):
+        return self.admin_site.get_model_admin(MedicalServiceProviderContact).has_view_permission(request)
+
+    def get_list_display(self, request):
+        fields = super().get_list_display(request)
+        return fields if self.can_view_contacts(request) else tuple(field for field in fields if field != "contact")
+
+    def get_search_fields(self, request):
+        fields = super().get_search_fields(request)
+        if self.can_view_contacts(request):
+            return (*fields, "contacts__name", "contacts__phone", "contacts__email", "contacts__position")
+        return fields
+
+    def get_queryset(self, request):
+        providers = super().get_queryset(request)
+        return providers.prefetch_related("contacts") if self.can_view_contacts(request) else providers
+
+    @admin.display(description="Contacts", empty_value="—")
     def contact(self, provider):
-        details = (provider.contact_name, provider.phone, provider.email)
-        return format_html_join("", "<div>{}</div>", ((value,) for value in details if value)) or None
+        return format_html_join("", "<div>{}</div>", (
+            (" · ".join(filter(None, (person.name, person.position, person.phone, person.email))),)
+            for person in provider.contacts.all()
+        )) or None
 
     @admin.display(description="Tax ID")
     def masked_tax_id(self, provider):
@@ -173,10 +213,7 @@ class MedicalServiceProviderAdmin(DirectoryAdmin):
 
     def get_fields(self, request, obj=None):
         can_edit = obj is None or self.has_change_permission(request, obj)
-        fields = [
-            "name", "address", "tax_id" if can_edit else "masked_tax_id",
-            "contact_name", "phone", "email",
-        ]
+        fields = ["name", "address", "tax_id" if can_edit else "masked_tax_id"]
         if obj is not None:
             fields.extend(["created_at", "updated_at"])
         return fields
@@ -205,12 +242,16 @@ class CompanyNameInline(LocalEditMixin, admin.TabularInline):
         return super().get_formset(request, obj, validate_min=True, **kwargs)
 
 
+class PersonalContactInline(ContactInline):
+    model = InsuranceCompanyPersonalContact
+
+
 @admin.register(InsuranceCompany)
-class InsuranceCompanyAdmin(DirectoryAdmin):
+class InsuranceCompanyAdmin(ContactDirectoryAdmin):
     list_display = ("short_name", "address", "contact", "created_at")
-    search_fields = ("short_name", "names__name", "address", "department", "contact_name", "phone")
-    search_help_text = "Search by any company name, address, department, contact name or phone."
-    inlines = (CompanyNameInline,)
+    search_fields = ("short_name", "names__name", "address", "contact_name", "phone")
+    search_help_text = "Search by any company name, address, official contact name or phone."
+    inlines = (CompanyNameInline, PersonalContactInline)
 
     def get_readonly_fields(self, request, obj=None):
         return ("created_at", "updated_at") if obj else ()
@@ -221,22 +262,15 @@ class InsuranceCompanyAdmin(DirectoryAdmin):
             local_admin_preview(request) or request.user.has_perm("main.add_insurancecompanyname")
         )
 
-    @admin.display(description="Contact", ordering="contact_name", empty_value="—")
+    @admin.display(description="Official contact", ordering="contact_name", empty_value="—")
     def contact(self, company):
-        details = (company.contact_name, company.department, company.phone)
+        details = (company.contact_name, company.phone)
         return format_html_join("", "<div>{}</div>", ((value,) for value in details if value)) or None
 
 
-@admin.register(InsuranceCompanyName)
-class InsuranceCompanyNameAdmin(LocalPreviewMixin, admin.ModelAdmin):
-    """Manage names through their company so the last name cannot be removed."""
-
-    list_display = ("name", "company")
-    search_fields = ("name",)
-    ordering = ("name",)
-
-    def get_queryset(self, request):
-        return super().get_queryset(request).select_related("company")
+class DirectoryChildAdmin(LocalPreviewMixin, admin.ModelAdmin):
+    """Read-only indexes. Manage related records on their parent's form."""
+    list_select_related = True
 
     def has_add_permission(self, request):
         return False
@@ -245,11 +279,36 @@ class InsuranceCompanyNameAdmin(LocalPreviewMixin, admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
-        # Django checks this permission for each name in a company deletion.
+        # Django checks this permission for each related record in a parent deletion.
         view = getattr(request.resolver_match, "url_name", None)
-        if view not in {"main_insurancecompany_delete", "main_insurancecompany_changelist"}:
+        parent = self.parent_model._meta.model_name
+        if view not in {f"main_{parent}_delete", f"main_{parent}_changelist"}:
             return False
         return local_admin_preview(request) or super().has_delete_permission(request, obj)
+
+
+@admin.register(MedicalServiceProviderContact)
+class ProviderContactAdmin(DirectoryChildAdmin):
+    parent_model = MedicalServiceProvider
+    list_display = ("name", "provider", "phone", "email", "position")
+    search_fields = ("name", "provider__name", "provider__address", "phone", "email", "position")
+    ordering = ("name", "pk")
+
+
+@admin.register(InsuranceCompanyName)
+class InsuranceCompanyNameAdmin(DirectoryChildAdmin):
+    parent_model = InsuranceCompany
+    list_display = ("name", "company")
+    search_fields = ("name",)
+    ordering = ("name",)
+
+
+@admin.register(InsuranceCompanyPersonalContact)
+class PersonalContactAdmin(DirectoryChildAdmin):
+    parent_model = InsuranceCompany
+    list_display = ("name", "company", "phone", "email", "position")
+    search_fields = ("name", "company__short_name", "phone", "email", "position")
+    ordering = ("name", "pk")
 
 
 class DemandArchiveAdmin(LocalPreviewMixin, admin.ModelAdmin):
@@ -277,12 +336,19 @@ class DemandTemplateAdmin(DemandArchiveAdmin):
 
 @admin.register(DemandLetter)
 class DemandLetterAdmin(DemandArchiveAdmin):
-    list_display = ("case", "template", "generated_at", "download")
+    list_display = ("case", "template", "generated_at", "download", "pdf_download")
     list_select_related = ("case", "template")
-    readonly_fields = (*list_display, "size", "sha256")
+    readonly_fields = (*list_display, "size", "sha256", "pdf_size", "pdf_sha256")
     fields = readonly_fields
 
-    @admin.display(description="Letter")
+    @admin.display(description="Word")
     def download(self, obj):
         url = reverse("demand_download", args=[obj.case_id, obj.pk])
         return format_html('<a href="{}">Download</a>', url)
+
+    @admin.display(description="PDF")
+    def pdf_download(self, obj):
+        if obj.pdf_file:
+            url = reverse("demand_pdf", args=[obj.case_id, obj.pk])
+            return format_html('<a href="{}">Download</a>', url)
+        return "—"

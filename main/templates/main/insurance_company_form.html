@@ -8,7 +8,7 @@
         Insurance companies
     </a>
     <h1>{% if company %}Edit insurance company{% else %}Add insurance company{% endif %}</h1>
-    <form class="panel editor" method="post">
+    <form class="panel editor" method="post" action="{{ request.get_full_path }}">
         {% csrf_token %}
         {{ form.non_field_errors }}
         <div>
@@ -30,20 +30,33 @@
             <template id="empty-name">
                 {% include "main/company_name_row.html" with row=names.empty_form number="__number__" %}
             </template>
-            <button type="button" id="add-name" hidden>
+            <button type="button" class="add-row" id="add-name" data-kind="name" data-prefix="{{ names.prefix }}" hidden>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
                 Add another official name
             </button>
         </fieldset>
-        {% for field in form %}
-            {% if field.name != "short_name" %}
-                <div{% if field.name == "contact_name" or field.name == "phone" %} class="half"{% endif %}>
-                    {{ field.label_tag }}{% if not field.field.required %} <span class="hint">(optional)</span>{% endif %}
-                    {{ field }}
-                    {{ field.errors }}
+        <div>
+            {{ form.address.label_tag }}
+            {{ form.address }}
+            {{ form.address.errors }}
+        </div>
+        <section class="contact-section" aria-labelledby="official-title">
+            <h2 id="official-title">Official contact</h2>
+            <p class="hint">This name appears on demand letters.</p>
+            <div class="contact-fields">
+                <div>
+                    {{ form.contact_name.label_tag }}
+                    {{ form.contact_name }}
+                    {{ form.contact_name.errors }}
                 </div>
-            {% endif %}
-        {% endfor %}
+                <div>
+                    {{ form.phone.label_tag }} <span class="hint">(optional)</span>
+                    {{ form.phone }}
+                    {{ form.phone.errors }}
+                </div>
+            </div>
+        </section>
+        {% include "main/contact_editor.html" with title="Personal contacts" add_label="Add personal contact" %}
         {% if company %}
             <div class="hint timestamps">
                 <span>Created {{ company.created_at|date:"M j, Y" }}</span>
@@ -56,5 +69,5 @@
             <button class="button" type="submit">{% if company %}Save changes{% else %}Save company{% endif %}</button>
         </div>
     </form>
-    <script src="{% static 'main/company_names.js' %}"></script>
+    <script src="{% static 'main/directory_rows.js' %}"></script>
 {% endblock %}

@@ -94,5 +94,19 @@
             <button class="button" type="submit">{% if case %}Save changes{% else %}Save case{% endif %}</button>
         </div>
     </form>
+    {% if case %}
+        <dialog id="delete-document-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+            <h2 id="delete-title">Delete document?</h2>
+            <div id="delete-description">
+                <p class="delete-details"><strong></strong><span></span></p>
+                <p>This permanently deletes the saved file from the case. Canceling your case edits won’t restore it.</p>
+            </div>
+            <p class="notice error" role="alert" hidden></p>
+            <div class="actions">
+                <button type="button" class="button secondary" autofocus>Cancel</button>
+                <button type="button" class="button destructive">Delete document</button>
+            </div>
+        </dialog>
+    {% endif %}
     <script src="{% static 'main/cases.js' %}"></script>
 {% endblock %}

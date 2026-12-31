@@ -8,7 +8,7 @@
         <div>
             <h2>{{ provider.name }}</h2>
             <p>{{ provider.address|linebreaksbr }}</p>
-            <p>This will permanently delete the provider from the directory.</p>
+            <p>This will permanently delete the provider and all its contacts from the directory.</p>
         </div>
         <div class="actions">
             <a class="cancel" href="{% url 'provider_edit' provider.pk %}">Cancel</a>

@@ -1,0 +1,33 @@
+<th scope="col"{% if column.sorted %} aria-sort="{% if column.descending %}descending{% else %}ascending{% endif %}"{% endif %}>
+    <div class="table-heading">
+        <button class="table-sort" name="sort" value="{{ column.next_order }}"
+                title="Sort by {{ column.label }} {% if column.sorted and not column.descending %}descending{% else %}ascending{% endif %}">
+            {{ column.label }}
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+                {% if not column.sorted %}<path d="m5 6 3-3 3 3M5 10l3 3 3-3"/>
+                {% elif column.descending %}<path d="M8 2v12m-5-5 5 5 5-5"/>
+                {% else %}<path d="M8 14V2M3 7l5-5 5 5"/>{% endif %}
+            </svg>
+        </button>
+        <details class="table-filter{% if column.summary %} is-active{% endif %}{% if column.invalid %} is-invalid{% endif %}"
+                 name="table-filters"{% if column.invalid %} open{% endif %}>
+            <summary title="Filter by {{ column.label }}" aria-label="Filter by {{ column.label }}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+            </summary>
+            <div class="table-filter-menu" role="group" aria-label="{{ column.label }} filter">
+                {% if column.fields|length > 1 and column.fields.0.widget_type != "select" %}<strong>{{ column.label }}</strong>{% endif %}
+                {% for field in column.fields %}
+                    <div>
+                        {{ field.label_tag }}
+                        {{ field }}
+                        {{ field.errors }}
+                    </div>
+                {% endfor %}
+                <div class="table-filter-actions">
+                    {% if column.summary %}<button class="button secondary" name="clear" value="{{ column.key }}" formnovalidate>Clear</button>{% endif %}
+                    <button type="submit" class="button">Apply</button>
+                </div>
+            </div>
+        </details>
+    </div>
+</th>

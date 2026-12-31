@@ -12,7 +12,7 @@
             <a class="admin-link" href="{% url 'document_templates' %}">Document templates
         {% elif opts.model_name == "case" or opts.model_name == "casedocument" or opts.model_name == "demandletter" %}
             <a class="admin-link" href="{% url 'case_list' %}">Cases
-        {% elif opts.model_name == "insurancecompany" or opts.model_name == "insurancecompanyname" %}
+        {% elif opts.model_name == "insurancecompany" or opts.model_name == "insurancecompanyname" or opts.model_name == "insurancecompanypersonalcontact" %}
             <a class="admin-link" href="{% url 'insurance_company_list' %}">Insurance companies
         {% else %}
             <a class="admin-link" href="{% url 'provider_list' %}">Provider directory

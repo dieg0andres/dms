@@ -43,11 +43,10 @@
                 <button class="button secondary" type="submit">Upload draft</button>
             </form>
             <details>
-                <summary>View {{ fields|length }} required fields and 1 optional field</summary>
+                <summary>View {{ fields|length }} required fields</summary>
                 <ul class="field-key">
                     {% for field in fields %}<li>[{{ field }}]</li>{% endfor %}
                 </ul>
-                <p class="hint">Optional field <code>[DEPARTMENT, if available]</code> goes between the contact and address. The line stays blank if the insurer has no department.</p>
             </details>
         </section>
         <section>

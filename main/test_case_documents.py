@@ -65,6 +65,9 @@ class CaseDocumentTests(TestCase):
     def download_url(self, document):
         return reverse("case_document", args=[document.case_id, document.pk])
 
+    def delete_url(self, document):
+        return reverse("case_document_delete", args=[document.case_id, document.pk])
+
     def test_form_and_detail_show_all_four_optional_slots(self):
         case = self.create_case()
         self.assertFalse(case.documents.exists())
@@ -221,6 +224,100 @@ class CaseDocumentTests(TestCase):
         case.refresh_from_db()
         self.assertEqual(case.claim_number, self.data["claim_number"])
         self.assertEqual(case.documents.get().filename, "old.pdf")
+
+    def test_delete_only_removes_the_selected_attachment_and_allows_new_upload(self):
+        case = self.create_case(**{kind.value: pdf("same.pdf", kind.value.encode()) for kind in DocumentKind})
+        page = self.client.get(self.edit)
+        self.assertContains(page, 'class="delete-document"', count=4)
+        self.assertNotContains(self.client.get(self.detail), 'class="delete-document"')
+        self.assertNotContains(self.client.get(reverse("case_add")), 'class="delete-document"')
+        original = Case.objects.values().get(pk=case.pk)
+        remaining = self.files()
+        for doc in list(case.documents.all()):
+            with self.subTest(kind=doc.kind):
+                url = self.delete_url(doc)
+                self.assertContains(page, f'data-url="{url}"')
+                self.assertContains(page, f'data-revision="{doc.upload_revision}"')
+                self.assertNotContains(page, doc.file.name)
+                with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                    response = self.client.post(url, {
+                        "revision": doc.upload_revision, "claim_number": "Unsaved", "comments": "Unsaved",
+                    })
+                self.assertEqual(response.status_code, 204)
+                self.assertIn("no-store", response["Cache-Control"])
+                self.assertFalse(callbacks)
+                self.assertFalse(CaseDocument.objects.filter(pk=doc.pk).exists())
+                self.assertEqual(Case.objects.values().get(pk=case.pk), original)
+                remaining.remove(doc.file.name)
+                self.assertEqual(self.files(), remaining)
+                self.assertEqual(set(case.documents.values_list("file", flat=True)), remaining)
+                with self.assertLogs("django.request", level="WARNING"):
+                    self.assertEqual(self.client.get(self.download_url(doc)).status_code, 404)
+                    self.assertEqual(self.client.post(url, {"revision": doc.upload_revision}).status_code, 404)
+        self.assertNotContains(self.client.get(self.edit), 'class="delete-document"')
+        self.assertContains(self.client.get(self.detail), "Not uploaded", count=4)
+        self.assertRedirects(self.client.post(self.edit, {**self.data, "ledger": pdf("new.pdf")}), self.detail)
+        self.assertEqual(case.documents.get().filename, "new.pdf")
+
+    def test_delete_rejects_a_stale_tab_even_after_replacement_with_the_same_filename(self):
+        case = self.create_case(ledger=pdf())
+        old = case.documents.get()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.edit, {**self.data, "ledger": pdf(body=b"Newer")})
+        current = case.documents.get()
+        self.assertEqual(old.pk, current.pk)
+        self.assertNotEqual(old.upload_revision, current.upload_revision)
+        with self.assertLogs("django.request", level="WARNING"):
+            for data in ({}, {"revision": old.upload_revision}):
+                self.assertEqual(self.client.post(self.delete_url(old), data).status_code, 409)
+        with self.assertRaises(CaseDocument.DoesNotExist):
+            old.delete_upload()
+        self.assertEqual(case.documents.get().file.name, current.file.name)
+        self.assertEqual(self.files(), {current.file.name})
+        self.assertEqual(Path(current.file.path).read_bytes(), pdf(body=b"Newer").read())
+
+    def test_delete_requires_csrf_post_matching_case_and_change_access(self):
+        case = self.create_case(ledger=pdf())
+        doc = case.documents.get()
+        url = self.delete_url(doc)
+        data = {"revision": doc.upload_revision}
+        other = self.create_case()
+        csrf_client = Client(HTTP_HOST="localhost", enforce_csrf_checks=True)
+        remote = Client(HTTP_HOST="testserver")
+        self.assertRedirects(remote.post(url, data), f"/admin/login/?next={url}", fetch_redirect_response=False)
+        user = User.objects.create_user("reader", is_staff=True)
+        user.user_permissions.add(Permission.objects.get(codename="view_case"))
+        remote.force_login(user)
+        with self.assertLogs("django", level="WARNING"):
+            self.assertEqual(remote.post(url, data).status_code, 403)
+            self.assertEqual(csrf_client.post(url, data).status_code, 403)
+            self.assertEqual(self.client.get(url).status_code, 405)
+            self.assertEqual(self.client.delete(url).status_code, 405)
+            wrong = reverse("case_document_delete", args=[other.pk, doc.pk])
+            self.assertEqual(self.client.post(wrong, data).status_code, 404)
+        self.assertEqual(self.files(), {doc.file.name})
+        self.assertEqual(case.documents.get().file.name, doc.file.name)
+        user.user_permissions.add(Permission.objects.get(codename="change_case"))
+        self.assertEqual(remote.post(url, data).status_code, 204)
+        self.assertFalse(self.files())
+
+    def test_delete_rolls_back_storage_and_database_failures_and_can_clear_a_missing_file(self):
+        case = self.create_case(ledger=pdf())
+        doc = case.documents.get()
+        url = self.delete_url(doc)
+        data = {"revision": doc.upload_revision}
+        for failure in (
+            patch.object(doc.file.storage, "delete", side_effect=PermissionError),
+            patch.object(connection, "savepoint_commit", side_effect=[IntegrityError("commit"), None]),
+        ):
+            with failure, self.assertLogs("django.request", level="ERROR"):
+                self.assertEqual(self.client.post(url, data).status_code, 503)
+            self.assertEqual(case.documents.get().file.name, doc.file.name)
+            self.assertEqual(self.files(), {doc.file.name})
+            self.assertEqual(Path(doc.file.path).read_bytes(), pdf().read())
+        Path(doc.file.path).unlink()
+        self.assertEqual(self.client.post(url, data).status_code, 204)
+        self.assertFalse(case.documents.exists())
 
     def test_second_file_failure_rolls_back_new_paths_and_preserves_originals(self):
         case = self.create_case(assignment_of_benefits=pdf("old.pdf"))

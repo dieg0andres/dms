@@ -1,0 +1,8 @@
+{% if page.has_other_pages %}
+    <p class="hint">Save your changes before switching contact pages.</p>
+    <nav aria-label="Contact pages" class="pagination">
+        {% if page.has_previous %}<a href="{% querystring contacts=page.previous_page_number %}#{{ prefix }}-group">Previous</a>{% endif %}
+        <span>Contacts {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</span>
+        {% if page.has_next %}<a href="{% querystring contacts=page.next_page_number %}#{{ prefix }}-group">Next</a>{% endif %}
+    </nav>
+{% endif %}

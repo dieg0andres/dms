@@ -1,16 +1,22 @@
 import re
 import uuid
+from contextlib import ExitStack
 from decimal import Decimal
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
-from django.db.models.functions import Lower, Trim
+from django.db.models.functions import Length, Lower, Trim
+from django.db.models.lookups import GreaterThan
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+
+from .letter_filenames import demand_letter_filename
 
 
 def normalize_tax_id(value):
@@ -26,9 +32,6 @@ class MedicalServiceProvider(models.Model):
     tax_id = models.CharField(
         "Tax ID", max_length=11, help_text="Nine digits, with or without hyphens."
     )
-    contact_name = models.CharField(max_length=200, blank=True)
-    phone = models.CharField(max_length=32, blank=True)
-    email = models.EmailField(blank=True)
     created_at = models.DateTimeField("Date created", auto_now_add=True)
     updated_at = models.DateTimeField("Last updated", auto_now=True)
 
@@ -63,9 +66,8 @@ class MedicalServiceProvider(models.Model):
 class InsuranceCompany(models.Model):
     short_name = models.CharField(max_length=200)
     address = models.TextField(max_length=500)
-    department = models.CharField(max_length=200, blank=True)
-    contact_name = models.CharField(max_length=200)
-    phone = models.CharField("Phone number", max_length=32, blank=True)
+    contact_name = models.CharField("Official contact name", max_length=200)
+    phone = models.CharField("Official contact phone number", max_length=32, blank=True)
     created_at = models.DateTimeField("Date created", auto_now_add=True)
     updated_at = models.DateTimeField("Last updated", auto_now=True)
 
@@ -73,6 +75,9 @@ class InsuranceCompany(models.Model):
         verbose_name_plural = "insurance companies"
         constraints = [
             models.CheckConstraint(condition=~models.Q(short_name=""), name="insurer_has_short_name"),
+            models.CheckConstraint(
+                condition=GreaterThan(Length(Trim("contact_name")), 0), name="insurer_has_official_contact",
+            ),
         ]
 
     def __str__(self):
@@ -95,6 +100,44 @@ class InsuranceCompanyName(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class DirectoryContact(models.Model):
+    name = models.CharField(max_length=200)
+    phone = models.CharField("Phone number", max_length=32, blank=True)
+    email = models.EmailField("Email", blank=True)
+    position = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["pk"]
+
+    def __str__(self):
+        return self.name
+
+
+class MedicalServiceProviderContact(DirectoryContact):
+    provider = models.ForeignKey(MedicalServiceProvider, related_name="contacts", on_delete=models.CASCADE)
+
+    class Meta(DirectoryContact.Meta):
+        verbose_name = "provider contact"
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Length(Trim("name")), 0), name="provider_contact_has_name",
+            ),
+        ]
+
+
+class InsuranceCompanyPersonalContact(DirectoryContact):
+    company = models.ForeignKey(InsuranceCompany, related_name="personal_contacts", on_delete=models.CASCADE)
+
+    class Meta(DirectoryContact.Meta):
+        verbose_name = "personal contact"
+        constraints = [
+            models.CheckConstraint(
+                condition=GreaterThan(Length(Trim("name")), 0), name="insurer_personal_contact_has_name",
+            ),
+        ]
 
 
 class Case(models.Model):
@@ -231,6 +274,34 @@ class CaseDocument(models.Model):
     def __str__(self):
         return f"{self.case} — {self.get_kind_display()}"
 
+    @property
+    def upload_revision(self):
+        # Replacements keep the row ID but get a unique private storage path.
+        return sha256(self.file.name.encode()).hexdigest()
+
+    def delete_upload(self):
+        """Delete the selected upload without saving any other case edits."""
+        storage, name = self.file.storage, self.file.name
+        with ExitStack() as rollback:
+            with transaction.atomic(durable=True):
+                row = CaseDocument.objects.filter(case_id=self.case_id, pk=self.pk)
+                # Claim this exact upload before deleting it. Clearing the path
+                # prevents post_delete from scheduling a second removal.
+                if not row.filter(file=name).update(file=""):
+                    raise CaseDocument.DoesNotExist
+                row.delete()
+                try:
+                    with storage.open(name, "rb") as source:
+                        data = source.read()
+                except FileNotFoundError:
+                    pass  # Remove the broken database link, too.
+                else:
+                    storage.delete(name)
+                    rollback.callback(storage.save, name, ContentFile(data))
+            rollback.pop_all()
+
+    delete_upload.alters_data = True
+
     def retire_file(self):
         if self.file:
             transaction.on_commit(partial(self.file.storage.delete, self.file.name), robust=True)
@@ -248,6 +319,10 @@ def template_path(version, filename):
 
 def letter_path(letter, filename):
     return f"{letter.case.case_number}/letters/{uuid.uuid4().hex}.docx"
+
+
+def letter_pdf_path(letter, filename):
+    return Path(letter.file.name).with_suffix(".pdf").as_posix()
 
 
 class DemandTemplate(models.Model):
@@ -278,12 +353,19 @@ class DemandLetter(models.Model):
     case = models.ForeignKey(Case, on_delete=models.PROTECT, related_name="demand_letters")
     template = models.ForeignKey(DemandTemplate, on_delete=models.PROTECT, related_name="letters")
     generated_at = models.DateTimeField(auto_now_add=True)
+    filename = models.CharField(max_length=255, editable=False)
     file = models.FileField(
         storage=FileSystemStorage(file_permissions_mode=0o600, directory_permissions_mode=0o700),
         upload_to=letter_path, max_length=200, editable=False,
     )
     size = models.PositiveIntegerField("Size in bytes")
     sha256 = models.CharField(max_length=64, editable=False)
+    pdf_file = models.FileField(
+        storage=FileSystemStorage(file_permissions_mode=0o600, directory_permissions_mode=0o700),
+        upload_to=letter_pdf_path, max_length=200, editable=False, blank=True,
+    )
+    pdf_size = models.PositiveIntegerField("PDF size in bytes", null=True, editable=False)
+    pdf_sha256 = models.CharField("PDF checksum", max_length=64, blank=True, editable=False)
 
     class Meta:
         ordering = ["-pk"]
@@ -292,5 +374,11 @@ class DemandLetter(models.Model):
         return f"{self.case} pre-suit demand #{self.pk}"
 
     @property
-    def filename(self):
-        return f"{self.case.case_number}-PSD-{self.pk}-v{self.template_id}.docx"
+    def pdf_filename(self):
+        return f"{self.filename.removesuffix('.docx')}.pdf"
+
+    def save(self, *args, **kwargs):
+        # Freeze the name with the document, even if the case is corrected later.
+        if self._state.adding:
+            self.filename = demand_letter_filename(self.case)
+        super().save(*args, **kwargs)

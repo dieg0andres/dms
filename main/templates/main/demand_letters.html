@@ -1,4 +1,4 @@
-{% load tz %}
+{% load static tz %}
 {% if can_edit %}
     {% if master %}
         <form class="generate-letter" method="post" action="{% url 'demand_generate' case.pk %}">
@@ -20,12 +20,23 @@
 {% if letters %}
     <h3 class="saved-title">Saved letters</h3>
     {% for letter in letters %}
+        {% url 'demand_pdf' case.pk letter.pk as pdf_url %}
         <div class="demand-row">
-            <div>
-                <strong>Letter #{{ letter.pk }}</strong> <span class="version-tag">Template v{{ letter.template_id }}</span>
+            <div class="letter-info">
+                <strong>{{ letter.filename }}</strong> <span class="version-tag">Template v{{ letter.template_id }}</span>
                 <div class="hint">{{ letter.generated_at|timezone:"America/New_York"|date:"M j, Y · g:i:s A" }} ET</div>
             </div>
-            <a href="{% url 'demand_download' case.pk letter.pk %}" aria-label="Download Word letter {{ letter.pk }}">Download Word</a>
+            <div class="letter-actions">
+                <a href="{% url 'demand_download' case.pk letter.pk %}" aria-label="Download Word document {{ letter.filename }}">Download Word</a>
+                <a href="{{ pdf_url }}" aria-label="Download PDF {{ letter.pdf_filename }}">Download PDF</a>
+                <button type="button" class="print-letter" data-pdf-url="{{ pdf_url }}" hidden
+                        aria-label="Print {{ letter.filename }} generated {{ letter.generated_at|timezone:'America/New_York'|date:'M j, Y g:i:s A' }} ET">Print</button>
+                {% if can_edit %}
+                    <a class="delete-letter" href="{% url 'demand_delete' case.pk letter.pk %}" aria-label="Delete {{ letter.filename }} generated {{ letter.generated_at|timezone:'America/New_York'|date:'M j, Y g:i:s A' }} ET">Delete</a>
+                {% endif %}
+            </div>
+            <div class="print-status" role="status"></div>
         </div>
     {% endfor %}
+    <script src="{% static 'main/print_letter.js' %}"></script>
 {% endif %}

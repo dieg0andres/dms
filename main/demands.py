@@ -1,20 +1,21 @@
-"""One global pre-suit demand master and independent, immutable case letters."""
+"""One global pre-suit demand master and independent, saved case letters."""
 
+from contextlib import ExitStack
 from datetime import date
 from decimal import Decimal
-from hashlib import sha256
 from zoneinfo import ZoneInfo
 
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
-from .demand_docx import DEPARTMENT_FIELD, MAX_DOCX_SIZE, TemplateError, fill_template, validate_template
+from .demand_docx import MAX_DOCX_SIZE, TemplateError, fill_template, validate_template
+from .demand_files import read_document, schedule_pdf, store_document
 from .models import Case, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
 
 
-def letter_date():
-    return timezone.localdate(timezone=ZoneInfo("America/New_York"))
+def letter_date(generated_at=None):
+    return timezone.localdate(generated_at, timezone=ZoneInfo("America/New_York"))
 
 
 def case_values(case, names, today):
@@ -29,7 +30,6 @@ def case_values(case, names, today):
         "DATE": f"{today:%B} {today.day}, {today.year}",
         "INSURANCE COMPANY NAMES": "\n".join(names),
         "INSURANCE COMPANY CONTACT NAME": case.insurance_company.contact_name,
-        DEPARTMENT_FIELD: case.insurance_company.department.strip(),
         "INSURANCE COMPANY ADDRESS": case.insurance_company.address,
         "POLICY HOLDER LAST NAME, FIRST NAME": holder,
         "CLAIM / POLICY NUMBER": case.claim_number,
@@ -50,7 +50,7 @@ def sample_values():
     sample = Case(
         provider=MedicalServiceProvider(name="Sample Medical Center", tax_id="000000000"),
         insurance_company=InsuranceCompany(
-            short_name="Sample", contact_name="Sample Claims Team", department="PIP Benefits",
+            short_name="Sample", contact_name="Sample Claims Team",
             address="100 Example Avenue\nSample City, FL 00000",
         ),
         patient_first_name="Jamie", patient_last_name="Example", policyholder_is_patient=True,
@@ -59,30 +59,6 @@ def sample_values():
         tracking_number="SAMPLE 0000 0000 0000 0000",
     )
     return case_values(sample, ["Sample Insurance Company", "Sample Insurance Group"], letter_date())
-
-
-def read_document(record):
-    with record.file.open("rb") as source:
-        data = source.read(record.size + 1)
-    if len(data) != record.size or sha256(data).hexdigest() != record.sha256:
-        raise TemplateError("The saved file has changed. Restore it from a verified backup.")
-    return data
-
-
-def store_document(record, data):
-    """Insert before writing so the paired SQLite/file backup cannot split a save."""
-    record.size = len(data)
-    record.sha256 = sha256(data).hexdigest()
-    try:
-        with transaction.atomic():
-            record.save(force_insert=True)
-            record.file.save("document.docx", ContentFile(data), save=False)
-            record.save(update_fields=["file"])
-    except Exception:
-        if record.file:
-            record.file.delete(save=False)
-        raise
-    return record
 
 
 def upload_template(upload):
@@ -119,9 +95,39 @@ def generate_letter(case_id, expected_version):
                 raise TemplateError("Add an official name to the insurance company before generating a letter.")
             data = fill_template(read_document(version), case_values(case, names, today))
             letter = store_document(DemandLetter(case=case, template=version), data)
+            schedule_pdf(letter)
     except Exception:
         # The outer transaction itself can fail to commit after the file is written.
         if letter is not None:
             letter.file.delete(save=False)
         raise
     return letter
+
+
+def delete_letter(letter):
+    """Remove one generation and keep the case date in sync with its remaining letters."""
+    with ExitStack() as rollback:
+        # Own the commit so a failed unlink rolls back SQLite and a failed
+        # commit can restore the same private file before returning.
+        with transaction.atomic(durable=True):
+            # Acquire the writer slot before fetching the file names. The PDF
+            # may have finished since the confirmation page or POST lookup.
+            case = Case.objects.filter(pk=letter.case_id)
+            case.update(psd_generated_date=None)
+            letters = DemandLetter.objects.filter(case_id=letter.case_id)
+            current = letters.get(pk=letter.pk, file=letter.file.name)
+            current.delete()
+            latest = letters.order_by("-generated_at", "-pk").values_list("generated_at", flat=True).first()
+            if latest:
+                case.update(psd_generated_date=letter_date(latest))
+
+            for field, pdf in ((current.file, False), (current.pdf_file, True)):
+                if not field:
+                    continue
+                try:
+                    data = read_document(current, pdf=pdf)
+                except FileNotFoundError:
+                    continue  # Clean up the other file even if one is missing.
+                field.storage.delete(field.name)
+                rollback.callback(field.storage.save, field.name, ContentFile(data))
+        rollback.pop_all()

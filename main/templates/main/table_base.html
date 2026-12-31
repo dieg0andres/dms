@@ -1,0 +1,75 @@
+{% extends "main/base.html" %}
+{% load static %}
+{% block styles %}<link rel="stylesheet" href="{% static 'main/tables.css' %}">{% endblock %}
+{% block content %}
+    {% block heading %}{% endblock %}
+    <form class="panel table-panel" method="post" action="{{ request.path }}" aria-label="{% block table_label %}{% endblock %}" autocomplete="off">
+        {% if show_table %}
+            {% csrf_token %}
+            <input type="hidden" name="order" value="{{ filters.order }}">
+            <div class="search" role="search">
+                {% block search_input %}{% endblock %}
+                <button class="button secondary" type="submit">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                    Search
+                </button>
+                {% if query or filtered %}<a class="clear-all" href="{{ request.path }}">Clear all</a>{% endif %}
+                {% if not filters.errors %}
+                    <span class="count">{{ page.paginator.count }} {% if page.paginator.count == 1 %}{{ filters.singular }}{% else %}{{ filters.plural }}{% endif %}</span>
+                {% endif %}
+            </div>
+            {% if filtered %}
+                <div class="table-filter-tags" role="group" aria-label="Active filters">
+                    {% for column in columns %}
+                        {% if column.summary %}
+                            <button name="clear" value="{{ column.key }}" formnovalidate aria-label="Remove {{ column.label }} filter">
+                                <span><strong>{{ column.label }}</strong> · {{ column.summary }}</span>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                            </button>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            {% endif %}
+            <table class="summary-table {% block table_class %}{% endblock %}">
+                <thead>
+                    <tr>
+                        {% for column in columns %}
+                            {% include "main/table_column.html" %}
+                        {% endfor %}
+                        {% block actions_header %}
+                            <th scope="col" class="table-actions"><span class="sr-only">Actions</span></th>
+                        {% endblock %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% block rows %}{% endblock %}
+                </tbody>
+            </table>
+            {% if page.has_other_pages %}
+                {% if request.method == "GET" and query %}
+                    {% include "main/pagination.html" %}
+                {% else %}
+                    <nav class="pagination" aria-label="Pages">
+                        {% if page.has_previous %}<button class="button secondary" name="page" value="{{ page.previous_page_number }}">Previous</button>{% endif %}
+                        <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+                        {% if page.has_next %}<button class="button secondary" name="page" value="{{ page.next_page_number }}">Next</button>{% endif %}
+                    </nav>
+                {% endif %}
+            {% endif %}
+            {% if filters.errors %}
+                <div class="empty" role="alert">
+                    <h2>Check your filters</h2>
+                    <p>Correct the highlighted fields or <a href="{{ request.path }}">clear all filters</a>.</p>
+                </div>
+            {% elif not page %}
+                <div class="empty">
+                    <h2>No matching {{ filters.plural }}</h2>
+                    <p>Try a different search or filter, or <a href="{{ request.path }}">show all {{ filters.plural }}</a>.</p>
+                </div>
+            {% endif %}
+        {% else %}
+            {% block empty %}{% endblock %}
+        {% endif %}
+    </form>
+    <script src="{% static 'main/tables.js' %}"></script>
+{% endblock %}

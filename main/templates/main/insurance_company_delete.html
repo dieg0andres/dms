@@ -11,7 +11,7 @@
                 <div>{{ entry.name }}</div>
             {% endfor %}
             <p>{{ company.address|linebreaksbr }}</p>
-            <p>This will permanently delete the company and all its names from the directory.</p>
+            <p>This will permanently delete the company, all its official names and all its personal contacts.</p>
         </div>
         <div class="actions">
             <a class="cancel" href="{% url 'insurance_company_edit' company.pk %}">Cancel</a>

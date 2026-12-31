@@ -1,7 +1,8 @@
+from django.db import IntegrityError, transaction
 from django.test import Client, TestCase
 from django.urls import reverse
 
-from .models import InsuranceCompany, InsuranceCompanyName
+from .models import InsuranceCompany, InsuranceCompanyName, InsuranceCompanyPersonalContact
 
 
 class InsuranceCompanyTests(TestCase):
@@ -17,11 +18,15 @@ class InsuranceCompanyTests(TestCase):
         cls.rows = [cls.company.names.create(name=name) for name in cls.names]
         cls.edit = reverse("insurance_company_edit", args=[cls.company.pk])
 
-    def form_data(self, names, existing=()):
+    def form_data(self, names, existing=(), contacts=()):
         return {
             "address": "17 Main Road",
             "contact_name": "Sam Lee",
             "short_name": "Harbor",
+            "personal_contacts-INITIAL_FORMS": sum("id" in row for row in contacts),
+            "personal_contacts-TOTAL_FORMS": len(contacts),
+            **{f"personal_contacts-{i}-{key}": value
+               for i, row in enumerate(contacts) for key, value in row.items()},
             "names-TOTAL_FORMS": len(names),
             "names-INITIAL_FORMS": len(existing),
             **{f"names-{i}-name": name for i, name in enumerate(names)},
@@ -44,24 +49,136 @@ class InsuranceCompanyTests(TestCase):
         self.assertRedirects(self.client.post(self.add, data), self.listing)
         company = InsuranceCompany.objects.get(address="17 Main Road")
         self.assertEqual(company.contact_name, data["contact_name"])
-        self.assertEqual(company.department, "")
         self.assertEqual(company.phone, "")
+        self.assertFalse(company.personal_contacts.exists())
         self.assertEqual(company.short_name, "Harbor")
         self.assertEqual(list(company.names.values_list("name", flat=True)), names)
 
-    def test_department_can_be_saved_searched_and_cleared(self):
-        data = self.form_data(self.names, self.rows)
-        department = "Claims & Appeals"
-        self.assertRedirects(self.client.post(self.edit, {**data, "department": department}), self.listing)
-        form = self.client.get(self.edit).context["form"]
-        self.assertFalse(form.fields["department"].required)
-        self.assertEqual(form["department"].value(), department)
-        result = self.client.get(self.listing, {"q": "appeals"})
-        self.assertContains(result, "Claims &amp; Appeals", count=1)
-        self.assertRedirects(self.client.post(self.edit, {**data, "department": ""}), self.listing)
-        self.company.refresh_from_db()
-        self.assertEqual(self.company.department, "")
-        self.assertContains(self.client.get(self.listing, {"q": "appeals"}), "No matching companies")
+    def test_department_is_absent_from_directory_and_forms(self):
+        for url in (self.listing, self.add, self.edit):
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertEqual(page.status_code, 200)
+                self.assertNotIn(b"department", page.content.lower())
+
+    def test_official_and_personal_contacts_are_independent(self):
+        page = self.client.get(self.edit)
+        self.assertContains(page, "Official contact")
+        self.assertContains(page, "Personal contacts")
+        self.assertContains(page, "Add personal contact")
+        self.assertContains(page, 'value="Alex Rivera"')
+        self.assertContains(page, 'value="555-0174"')
+        self.assertTrue(page.context["form"].fields["contact_name"].required)
+        self.assertFalse(page.context["form"].fields["phone"].required)
+        self.assertEqual(page.context["contacts"].total_form_count(), 0)
+
+        # People with the same name still have independent IDs.
+        contacts = [
+            {"name": "Jo Diaz", "phone": "555-0159", "email": "jo@example.org", "position": "Adjuster"},
+            {"name": "Jo Diaz"},
+        ]
+        data = self.form_data(["Harbor Mutual"], contacts=contacts)
+        self.assertRedirects(self.client.post(self.add, data), self.listing)
+        company = InsuranceCompany.objects.get(short_name="Harbor")
+        first, second = company.personal_contacts.all()
+        self.assertEqual((first.name, first.phone, first.email, first.position),
+                         ("Jo Diaz", "555-0159", "jo@example.org", "Adjuster"))
+        self.assertEqual((second.name, second.phone, second.email, second.position), ("Jo Diaz", "", "", ""))
+        self.assertFalse(self.company.personal_contacts.exists())
+
+        edit = reverse("insurance_company_edit", args=[company.pk])
+        rows = [{"id": first.pk, "name": "Jordan Diaz"}, {"id": second.pk, "DELETE": "on"}, {"name": "Lee"}]
+        changes = self.form_data(["Harbor Group"], company.names.all(), rows)
+        changes["short_name"] = "HBR"
+        self.assertRedirects(self.client.post(edit, changes), self.listing)
+        first.refresh_from_db()
+        self.assertEqual((first.name, first.phone, first.email, first.position), ("Jordan Diaz", "", "", ""))
+        self.assertFalse(company.personal_contacts.filter(pk=second.pk).exists())
+        self.assertEqual(list(company.personal_contacts.values_list("name", flat=True)), ["Jordan Diaz", "Lee"])
+        removals = [{"id": row.pk, "DELETE": "on"} for row in company.personal_contacts.all()]
+        data = self.form_data(["Harbor Group"], company.names.all(), removals)
+        self.assertRedirects(self.client.post(edit, data), self.listing)
+        company.refresh_from_db()
+        self.assertFalse(company.personal_contacts.exists())
+        self.assertEqual(company.contact_name, "Sam Lee")
+
+    def test_invalid_contact_cannot_partially_save_the_company_or_other_rows(self):
+        person = self.company.personal_contacts.create(name="Existing")
+        for bad, field in (({}, "name"), ({"name": " ", "phone": "123"}, "name"),
+                           ({"name": "Lee", "email": "bad"}, "email")):
+            with self.subTest(bad=bad):
+                contacts = [{"id": person.pk, "DELETE": "on"}, {"name": "New person"}, bad]
+                data = self.form_data(["New name", *self.names[1:]], self.rows, contacts)
+                response = self.client.post(self.edit, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(field, response.context["contacts"].forms[2].errors)
+                self.assertContains(response, 'value="New person"')
+                self.company.refresh_from_db()
+                self.assertEqual(self.company.contact_name, "Alex Rivera")
+                self.assertEqual(self.company.names.first().name, self.names[0])
+                self.assertEqual(self.company.personal_contacts.get(), person)
+
+        data = self.form_data(["Harbor"], contacts=[{"name": "Personal only"}])
+        response = self.client.post(self.add, {**data, "contact_name": " "})
+        self.assertContains(response, "This field is required.")
+        self.assertEqual(InsuranceCompany.objects.count(), 1)
+
+    def test_database_requires_names_for_both_contact_types(self):
+        for value in ("", "   "):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                InsuranceCompany.objects.filter(pk=self.company.pk).update(contact_name=value)
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                self.company.personal_contacts.create(name=value)
+
+    def test_contact_ids_are_checked_even_when_deleting_or_adding(self):
+        other = InsuranceCompany.objects.create(short_name="HBR", address="17 Main Road", contact_name="Sam Lee")
+        person = self.company.personal_contacts.create(name="Jo")
+        foreign = other.personal_contacts.create(name="Chris")
+        own = {"id": person.pk, "name": "Jo"}
+        for rows in (
+            [], [own, own], [{"id": foreign.pk, "name": "Changed"}], [{"id": foreign.pk, "DELETE": "on"}],
+            [own, {"name": "New", "company": other.pk}],
+        ):
+            with self.subTest(rows=rows):
+                data = self.form_data(self.names, self.rows, rows)
+                self.assertEqual(self.client.post(self.edit, data).status_code, 200)
+                self.company.refresh_from_db()
+                self.assertEqual(self.company.short_name, "PGR")
+                self.assertEqual(self.company.personal_contacts.get().name, "Jo")
+                self.assertEqual(other.personal_contacts.get().name, "Chris")
+
+    def test_directory_searches_personal_fields_and_returns_each_company_once(self):
+        self.company.personal_contacts.create(
+            name="Evan <Jones>", email="ej@example.org", phone="555-0188", position="Adjuster",
+        )
+        self.company.personal_contacts.create(name="Casey", position="Adjuster")
+        for query in ("JONES", "0188", "ej@example", "adjuster"):
+            with self.subTest(query=query):
+                response = self.client.get(self.listing, {"q": query})
+                self.assertContains(response, "1 company")
+                self.assertContains(response, self.company.address, count=1)
+                self.assertContains(response, self.company.contact_name)
+                self.assertContains(response, "Evan &lt;Jones&gt;")
+                self.assertContains(response, 'href="mailto:ej@example.org"')
+                self.assertContains(response, 'href="tel:555-0188"')
+                self.assertContains(response, "<details open>")
+
+    def test_large_contact_list_edits_only_the_requested_page(self):
+        InsuranceCompanyPersonalContact.objects.bulk_create([
+            InsuranceCompanyPersonalContact(company=self.company, name=f"Person {index}") for index in range(201)
+        ])
+        url = self.edit + "?contacts=9"
+        response = self.client.get(url)
+        self.assertContains(response, "Contacts 201–201 of 201")
+        self.assertContains(response, 'value="Person 200"')
+        self.assertNotContains(response, 'value="Person 0"')
+        last = self.company.personal_contacts.last()
+        rows = [{"id": last.pk, "name": "Updated"}, {"name": "New"}]
+        data = self.form_data(self.names, self.rows, rows)
+        self.assertRedirects(self.client.post(url, data), self.listing)
+        self.assertEqual(self.company.personal_contacts.count(), 202)
+        self.assertEqual(self.company.personal_contacts.first().name, "Person 0")
+        self.assertEqual(self.company.personal_contacts.get(pk=last.pk).name, "Updated")
 
     def test_search_any_name_address_contact_or_phone_shows_only_short_name(self):
         other = InsuranceCompany.objects.create(short_name="HBR", address="17 Main Road", contact_name="Sam Lee")
@@ -154,6 +271,7 @@ class InsuranceCompanyTests(TestCase):
         self.assertEqual(other.names.get().name, "Harbor Mutual")
 
     def test_delete_requires_confirmation_and_removes_all_names(self):
+        self.company.personal_contacts.create(name="Test person")
         url = reverse("insurance_company_delete", args=[self.company.pk])
         self.assertContains(self.client.get(url), "csrfmiddlewaretoken")
         self.assertEqual(Client(enforce_csrf_checks=True).post(url).status_code, 403)
@@ -161,3 +279,4 @@ class InsuranceCompanyTests(TestCase):
         self.assertRedirects(self.client.post(url), self.listing)
         self.assertFalse(InsuranceCompany.objects.exists())
         self.assertFalse(InsuranceCompanyName.objects.exists())
+        self.assertFalse(InsuranceCompanyPersonalContact.objects.exists())

@@ -1,8 +1,16 @@
-{% extends "main/case_base.html" %}
+{% extends "main/table_base.html" %}
+{% load static %}
 {% block title %}Cases{% endblock %}
-{% block back_url %}{% url 'home' %}{% endblock %}
-{% block back_label %}Dashboard{% endblock %}
-{% block body %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/cases.css' %}">{% endblock %}
+{% block layout %}case-page{% endblock %}
+{% block actions_header %}{% endblock %}
+{% block table_label %}Cases{% endblock %}
+{% block table_class %}case-list{% endblock %}
+{% block heading %}
+    <a class="back" href="{% url 'home' %}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Dashboard
+    </a>
     <div class="title-row">
         <h1>Cases</h1>
         {% if can_add %}
@@ -12,64 +20,26 @@
             </a>
         {% endif %}
     </div>
-    <section class="panel" aria-label="Cases">
-        {% if page or query %}
-            <form class="search" method="post" role="search" autocomplete="off">
-                {% csrf_token %}
-                <input type="search" name="q" aria-label="Find a case by number, patient, claim, provider or insurer" placeholder="Find a case" value="{{ query }}">
-                <button class="button secondary" type="submit">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-                    Search
-                </button>
-                {% if query %}<a href="{% url 'case_list' %}">Clear</a>{% endif %}
-                <span class="count">{{ page.paginator.count }} case{{ page.paginator.count|pluralize }}</span>
-            </form>
-        {% endif %}
-        {% if page %}
-            <table class="case-list">
-                <thead>
-                    <tr>
-                        <th scope="col">Case number</th>
-                        <th scope="col">Patient</th>
-                        <th scope="col">Provider</th>
-                        <th scope="col">Insurance company</th>
-                        <th scope="col">Date created</th>
-                        <th scope="col">Balance</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for case in page %}
-                        <tr>
-                            <th scope="row"><a href="{% url 'case_detail' case.pk %}">{{ case.case_number }}</a></th>
-                            <td data-label="Patient">{{ case.patient_name }}</td>
-                            <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.name }}</a></td>
-                            <td data-label="Insurer">{{ case.insurance_company.short_name }}</td>
-                            <td data-label="Created">{{ case.created_at|date:"M j, Y" }}</td>
-                            <td data-label="Balance">${{ case.balance|floatformat:"2g" }}</td>
-                        </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% if page.has_other_pages %}
-                <form class="pagination" method="post" aria-label="Pages">
-                    {% csrf_token %}
-                    <input type="hidden" name="q" value="{{ query }}">
-                    {% if page.has_previous %}<button class="button secondary" name="page" value="{{ page.previous_page_number }}">Previous</button>{% endif %}
-                    <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-                    {% if page.has_next %}<button class="button secondary" name="page" value="{{ page.next_page_number }}">Next</button>{% endif %}
-                </form>
-            {% endif %}
-        {% elif query %}
-            <div class="empty">
-                <h2>No matching cases</h2>
-                <p>Try a different search or <a href="{% url 'case_list' %}">show all cases</a>.</p>
-            </div>
-        {% else %}
-            <div class="empty">
-                <svg class="dashboard-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg>
-                <h2>No cases yet</h2>
-                {% if can_add %}<p>Add a case when you have the provider’s documents.</p>{% endif %}
-            </div>
-        {% endif %}
-    </section>
+{% endblock %}
+{% block search_input %}
+    <input type="search" name="q" aria-label="Find a case by number, patient, claim, provider or insurer" placeholder="Find a case" value="{{ query }}">
+{% endblock %}
+{% block rows %}
+    {% for case in page %}
+        <tr>
+            <th scope="row"><a href="{% url 'case_detail' case.pk %}">{{ case.patient_name }}</a></th>
+            <td data-label="Provider"><a href="{% url 'provider_edit' case.provider_id %}">{{ case.provider.name }}</a></td>
+            <td data-label="Insurer">{{ case.insurance_company.short_name }}</td>
+            <td data-label="Date of loss">{{ case.date_of_loss|date:"M j, Y" }}</td>
+            <td data-label="Date created">{{ case.created_at|date:"M j, Y" }}</td>
+            <td data-label="Balance">${{ case.balance|floatformat:"2g" }}</td>
+        </tr>
+    {% endfor %}
+{% endblock %}
+{% block empty %}
+    <div class="empty">
+        <svg class="dashboard-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></svg>
+        <h2>No cases yet</h2>
+        {% if can_add %}<p>Add a case when you have the provider’s documents.</p>{% endif %}
+    </div>
 {% endblock %}

@@ -1,15 +1,17 @@
 from django.contrib import messages
-from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
 from django.db.models.deletion import ProtectedError
-from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_safe
 
-from .forms import CompanyNameFormSet, InsuranceCompanyForm, ProviderForm
+from config.admin import local_preview
+
+from .directory_filters import InsuranceCompanyFilters, ProviderFilters
+from .forms import (
+    CompanyNameFormSet, InsuranceCompanyForm, PersonalContactFormSet, ProviderContactFormSet, ProviderForm,
+)
 from .models import InsuranceCompany, MedicalServiceProvider
 
 
@@ -18,24 +20,30 @@ def dashboard(request):
     return render(request, "main/dashboard.html")
 
 
+def can_view_provider_tax_ids(request):
+    # The directory itself is open, even outside the local preview.
+    user = request.user
+    return local_preview(request) or (
+        user.is_active and user.is_staff and user.has_perm("main.change_medicalserviceprovider")
+    )
+
+
+def directory_data(request):
+    # Keep old search and page links working. New filters use POST so contact
+    # details and tax IDs stay out of URLs and request logs.
+    if request.method == "POST":
+        return request.POST
+    return {key: request.GET[key] for key in ("q", "page") if key in request.GET}
+
+
 @never_cache
-@require_safe
+@sensitive_post_parameters()
+@require_http_methods(["GET", "HEAD", "POST"])
 def provider_list(request):
-    query = request.GET.get("q", "").strip()
-    providers = MedicalServiceProvider.objects.order_by(Lower("name"), "pk")
-    if query:
-        providers = providers.filter(
-            Q(name__icontains=query)
-            | Q(address__icontains=query)
-            | Q(contact_name__icontains=query)
-            | Q(phone__icontains=query)
-            | Q(email__icontains=query)
-        )
-    page = Paginator(providers, 25).get_page(request.GET.get("page"))
-    return render(request, "main/provider_list.html", {
-        "page": page,
-        "query": query,
-    })
+    show_tax_ids = can_view_provider_tax_ids(request)
+    filters = ProviderFilters(directory_data(request), show_tax_ids=show_tax_ids)
+    context = filters.context(MedicalServiceProvider.objects.all())
+    return render(request, "main/provider_list.html", {**context, "show_tax_ids": show_tax_ids})
 
 
 @never_cache
@@ -43,17 +51,19 @@ def provider_list(request):
 @require_http_methods(["GET", "POST"])
 def provider_form(request, pk=None):
     provider = get_object_or_404(MedicalServiceProvider, pk=pk) if pk is not None else None
-    form = ProviderForm(
-        request.POST if request.method == "POST" else None,
-        instance=provider,
-        label_suffix="",
+    data = request.POST if request.method == "POST" else None
+    form = ProviderForm(data, instance=provider, label_suffix="", show_tax_id=can_view_provider_tax_ids(request))
+    contacts = ProviderContactFormSet(
+        data, instance=form.instance, page_number=request.GET.get("contacts"), form_kwargs={"label_suffix": ""},
     )
-    if request.method == "POST" and form.is_valid():
-        saved = form.save()
+    if data is not None and all([form.is_valid(), contacts.is_valid()]):
+        with transaction.atomic():
+            saved = form.save()
+            contacts.save()
         action = "updated" if provider else "added"
         messages.success(request, f"{saved.name} was {action}.")
         return redirect("provider_list")
-    return render(request, "main/provider_form.html", {"form": form, "provider": provider})
+    return render(request, "main/provider_form.html", {"form": form, "contacts": contacts, "provider": provider})
 
 
 @never_cache
@@ -72,21 +82,11 @@ def provider_delete(request, pk):
 
 
 @never_cache
-@require_safe
+@sensitive_post_parameters()
+@require_http_methods(["GET", "HEAD", "POST"])
 def insurance_company_list(request):
-    query = request.GET.get("q", "").strip()
-    companies = InsuranceCompany.objects.order_by(Lower("short_name"), "pk")
-    if query:
-        companies = companies.filter(
-            Q(short_name__icontains=query)
-            | Q(names__name__icontains=query)
-            | Q(address__icontains=query)
-            | Q(department__icontains=query)
-            | Q(contact_name__icontains=query)
-            | Q(phone__icontains=query)
-        ).distinct()
-    page = Paginator(companies, 25).get_page(request.GET.get("page"))
-    return render(request, "main/insurance_company_list.html", {"page": page, "query": query})
+    filters = InsuranceCompanyFilters(directory_data(request))
+    return render(request, "main/insurance_company_list.html", filters.context(InsuranceCompany.objects.all()))
 
 
 @never_cache
@@ -96,15 +96,19 @@ def insurance_company_form(request, pk=None):
     data = request.POST if request.method == "POST" else None
     form = InsuranceCompanyForm(data, instance=company, label_suffix="")
     names = CompanyNameFormSet(data, instance=form.instance)
-    if data is not None and form.is_valid() and names.is_valid():
+    contacts = PersonalContactFormSet(
+        data, instance=form.instance, page_number=request.GET.get("contacts"), form_kwargs={"label_suffix": ""},
+    )
+    if data is not None and all([form.is_valid(), names.is_valid(), contacts.is_valid()]):
         with transaction.atomic():
             saved = form.save()
             names.save()
+            contacts.save()
         action = "updated" if company else "added"
         messages.success(request, f"{saved} was {action}.")
         return redirect("insurance_company_list")
     return render(request, "main/insurance_company_form.html", {
-        "form": form, "names": names, "company": company,
+        "form": form, "names": names, "contacts": contacts, "company": company,
     })
 
 

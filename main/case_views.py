@@ -1,17 +1,17 @@
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
-from django.db.models import Q
-from django.http import FileResponse, Http404
+from django.db import DatabaseError
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
 from config.admin import local_preview
 
+from .case_filters import CaseFilters
 from .forms import CaseDocumentsForm, CaseForm
 from .models import Case, CaseDocument, DemandTemplate, DocumentKind
 
@@ -60,25 +60,30 @@ def case_document(request, pk, document_id):
 
 
 @never_cache
+@require_POST
+def case_document_delete(request, pk, document_id):
+    if denied := require_access(request, "change"):
+        return denied
+    document = get_object_or_404(CaseDocument, case_id=pk, pk=document_id)
+    if request.POST.get("revision") != document.upload_revision:
+        return HttpResponse(status=409)
+    try:
+        document.delete_upload()
+    except CaseDocument.DoesNotExist:
+        return HttpResponse(status=409)
+    except (OSError, DatabaseError):
+        return HttpResponse(status=503)
+    return HttpResponse(status=204)
+
+
+@never_cache
 @sensitive_post_parameters()
 @require_http_methods(["GET", "HEAD", "POST"])
 def case_list(request):
     if denied := require_access(request, "view"):
         return denied
-    # Keep patient and claim searches out of URLs, history and access logs.
-    query = request.POST.get("q", "").strip()
-    cases = case_records()
-    for term in query.split(maxsplit=7):
-        cases = cases.filter(
-            Q(case_number__icontains=term) | Q(claim_number__icontains=term)
-            | Q(patient_first_name__icontains=term) | Q(patient_last_name__icontains=term)
-            | Q(patient_middle_name__icontains=term) | Q(provider__name__icontains=term)
-            | Q(insurance_company__short_name__icontains=term)
-        )
-    page = Paginator(cases, 25).get_page(request.POST.get("page"))
-    return render(request, "main/case_list.html", {
-        "page": page, "query": query, "can_add": can_access(request, "add"),
-    })
+    context = CaseFilters(request.POST).context(case_records())
+    return render(request, "main/case_list.html", {**context, "can_add": can_access(request, "add")})
 
 
 @never_cache

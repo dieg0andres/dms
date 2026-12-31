@@ -1,0 +1,23 @@
+{% extends "main/base.html" %}
+{% load tz %}
+{% block title %}Delete saved letter{% endblock %}
+{% block layout %}narrow{% endblock %}
+{% block content %}
+    <h1>Delete saved letter?</h1>
+    <form method="post" class="panel editor">
+        {% csrf_token %}
+        <div>
+            <h2>{{ letter.filename }}</h2>
+            <div class="hint">{{ letter.case.case_number }} · Template v{{ letter.template_id }}</div>
+            <div class="hint">Generated {{ letter.generated_at|timezone:"America/New_York"|date:"M j, Y · g:i:s A" }} ET</div>
+            <p>This permanently deletes the Word file, the PDF and the letter’s record from this case. Copies you’ve already downloaded will stay on your device.</p>
+            {% if letter.case.psd_sent_date %}
+                <p>The case’s sent date of {{ letter.case.psd_sent_date|date:"M j, Y" }} will stay unchanged.</p>
+            {% endif %}
+        </div>
+        <div class="actions">
+            <a class="cancel" href="{{ back }}">Cancel</a>
+            <button class="button destructive" type="submit">Delete letter</button>
+        </div>
+    </form>
+{% endblock %}

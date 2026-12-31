@@ -1,5 +1,6 @@
 from django.contrib import messages
-from django.http import Http404, HttpResponse
+from django.db import DatabaseError
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import content_disposition_header
@@ -8,14 +9,16 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from .case_views import require_access
 from .demand_docx import FIELDS, TemplateError, fill_template
-from .demands import activate_template, generate_letter, read_document, sample_values, upload_template
+from .demand_files import letter_pdf
+from .demand_pdf import PDFConversionError
+from .demands import activate_template, delete_letter, generate_letter, read_document, sample_values, upload_template
 from .models import Case, DemandLetter, DemandTemplate
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
-def download(data, filename):
-    response = HttpResponse(data, content_type=DOCX)
+def download(data, filename, content_type=DOCX):
+    response = HttpResponse(data, content_type=content_type)
     response["Content-Disposition"] = content_disposition_header(True, filename)
     return response
 
@@ -91,18 +94,49 @@ def generate(request, pk):
         messages.error(request, "Could not read the master or save the letter. No letter was created.",
                        extra_tags="demand")
     else:
-        messages.success(request, f"Letter #{letter.pk} saved using version {letter.template_id}. Nothing was sent.",
+        messages.success(request, f"Demand letter saved using version {letter.template_id}. "
+                         "The PDF is prepared in the background. Nothing was sent.",
                          extra_tags="demand")
     return redirect(reverse("case_detail", args=[pk]) + "#pre-suit-demand")
 
 
 @never_cache
 @require_safe
-def letter_file(request, pk, letter_id):
+def letter_file(request, pk, letter_id, pdf=False):
     if denied := require_access(request, "view"):
         return denied
-    letter = get_object_or_404(DemandLetter.objects.select_related("case"), case_id=pk, pk=letter_id)
+    letter = get_object_or_404(DemandLetter, case_id=pk, pk=letter_id)
     try:
+        if pdf:
+            return download(letter_pdf(letter), letter.pdf_filename, "application/pdf")
         return download(read_document(letter), letter.filename)
-    except (OSError, TemplateError):
+    except (DemandLetter.DoesNotExist, OSError, TemplateError):
         raise Http404("This saved letter is unavailable.") from None
+    except PDFConversionError as exc:
+        # Print requests stay on the case page and show the error by the letter.
+        if request.get_preferred_type(["text/html", "application/json"]) == "application/json":
+            return JsonResponse({"error": str(exc)}, status=503)
+        messages.error(request, str(exc), extra_tags="demand")
+        return redirect(reverse("case_detail", args=[pk]) + "#pre-suit-demand")
+
+
+@never_cache
+@require_http_methods(["GET", "HEAD", "POST"])
+def letter_delete(request, pk, letter_id):
+    if denied := require_access(request, "change"):
+        return denied
+    letter = get_object_or_404(DemandLetter.objects.select_related("case"), case_id=pk, pk=letter_id)
+    back = reverse("case_detail", args=[pk]) + "#pre-suit-demand"
+    if request.method != "POST":
+        return render(request, "main/demand_letter_delete.html", {"letter": letter, "back": back})
+    try:
+        delete_letter(letter)
+    except DemandLetter.DoesNotExist:
+        raise Http404("This saved letter is unavailable.") from None
+    except TemplateError as exc:
+        messages.error(request, str(exc), extra_tags="demand")
+    except (OSError, DatabaseError):
+        messages.error(request, "Could not delete the saved letter. Please try again.", extra_tags="demand")
+    else:
+        messages.success(request, "Saved letter deleted.", extra_tags="demand")
+    return redirect(back)

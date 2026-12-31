@@ -113,6 +113,28 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse(list(self.directory.glob("prechange-*")))
         self.assertFalse(list(self.directory.glob(".dms-backup-*")))
 
+    def test_paired_letter_snapshots_check_the_pdf_once_it_is_saved(self):
+        self.documents.mkdir()
+        word = self.documents / "letter.docx"
+        word.write_bytes(b"doc")
+        with self.db:
+            self.db.execute("CREATE TABLE main_demandletter(file, size, sha256, pdf_file, pdf_size, pdf_sha256)")
+            self.db.execute("INSERT INTO main_demandletter VALUES (?, 3, ?, '', NULL, '')",
+                            (word.name, hashlib.sha256(b"doc").hexdigest()))
+        helper.snapshot(self.source)
+        with self.db:
+            self.db.execute("UPDATE main_demandletter SET pdf_file='letter.pdf', pdf_size=3, pdf_sha256=?",
+                            (hashlib.sha256(b"pdf").hexdigest(),))
+        with self.assertRaisesRegex(RuntimeError, "Missing case document"):
+            helper.snapshot(self.source)
+        (self.documents / "letter.pdf").write_bytes(b"pdf")
+        saved = helper.snapshot(self.source)
+        copy = saved.parent / "case-documents" / "letter.pdf"
+        self.assertEqual(copy.read_bytes(), b"pdf")
+        copy.write_bytes(b"bad")
+        with self.assertRaisesRegex(RuntimeError, "checksum"):
+            helper.verify(saved, standalone=True)
+
     def test_no_links_or_special_files(self):
         self.documents.symlink_to(self.directory)
         with self.assertRaises(RuntimeError):

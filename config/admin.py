@@ -33,8 +33,9 @@ class DMSAdminSite(AdminSite):
         view = request.resolver_match.url_name or ""
         return view in {"index", "app_list", "jsi18n"} or view.startswith(
             (
-                "main_medicalserviceprovider_", "main_insurancecompany_",
-                "main_insurancecompanyname_", "main_case_", "main_casedocument_",
+                "main_medicalserviceprovider_", "main_medicalserviceprovidercontact_",
+                "main_insurancecompany_", "main_insurancecompanyname_", "main_insurancecompanypersonalcontact_",
+                "main_case_", "main_casedocument_",
                 "main_demandtemplate_", "main_demandletter_", "auth_",
             )
         )

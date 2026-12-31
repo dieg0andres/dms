@@ -5,7 +5,7 @@
         {{ row.name }}
         {% if not row.DELETE.value %}{{ row.name.errors }}{{ row.non_field_errors }}{% endif %}
     </div>
-    <label class="remove-name">
+    <label class="remove-row">
         {{ row.DELETE }}
         <span>Remove</span><span>Undo</span>
         <span class="sr-only"> name {{ number }}</span>

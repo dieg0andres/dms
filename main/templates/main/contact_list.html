@@ -1,0 +1,15 @@
+{% if contacts %}
+    <details{% if query or filters.cleaned_data.contacts %} open{% endif %}>
+        <summary>{{ contacts|length }} contact{{ contacts|length|pluralize }}</summary>
+        {% for contact in contacts %}
+            <div class="contact-details">
+                <strong>{{ contact.name }}</strong>
+                {% if contact.position %}<div>{{ contact.position }}</div>{% endif %}
+                {% if contact.phone %}<a href="tel:{{ contact.phone }}">{{ contact.phone }}</a>{% endif %}
+                {% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}
+            </div>
+        {% endfor %}
+    </details>
+{% else %}
+    <span>—</span>
+{% endif %}

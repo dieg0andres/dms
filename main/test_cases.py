@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from django.contrib.auth.models import Permission, User
@@ -192,17 +192,173 @@ class CaseTests(TestCase):
         self.assertEqual(self.insurer.names.count(), 2)
         self.assertEqual(Case.objects.count(), 1)
 
+    def test_summary_opens_the_case_by_patient_and_shows_loss_before_created(self):
+        result = self.client.get(self.listing)
+        self.assertNotContains(result, "Case number")
+        self.assertNotContains(result, self.case.case_number)
+        self.assertContains(result, f'<a href="{self.detail}">Jamie Alex Sample</a>', html=True)
+        self.assertContains(result, f'href="{reverse("provider_edit", args=[self.provider.pk])}">Harbor Clinic</a>')
+        self.assertContains(result, '<td data-label="Date of loss">Feb 1, 2026</td>', html=True)
+        self.assertEqual([column["label"] for column in result.context["columns"]], [
+            "Patient", "Provider", "Insurance company", "Date of loss", "Date created", "Balance",
+        ])
+        self.assertContains(result, 'name="sort"', count=6)
+        self.assertContains(result, 'name="table-filters"', count=6)
+        self.assertContains(self.client.get(self.detail), self.case.case_number)
+
     def test_case_search_and_pagination_use_short_name(self):
         for term in ("Jamie Sample", "Sample", "000A", self.case.case_number, "Harbor", "Beacon"):
             result = self.client.post(self.listing, {"q": term})
-            self.assertContains(result, self.case.case_number)
+            self.assertContains(result, f'href="{self.detail}"')
             self.assertIn("no-store", result["Cache-Control"])
-        self.assertNotContains(self.client.post(self.listing, {"q": "Alternate"}), self.case.case_number)
+        self.assertNotContains(self.client.post(self.listing, {"q": "Alternate"}), f'href="{self.detail}"')
         for _ in range(25):
             CaseForm(self.data).save()
         second = self.client.post(self.listing, {"q": "Jamie", "page": 2})
         self.assertEqual(len(second.context["page"]), 1)
-        self.assertContains(second, self.case.case_number)
+        self.assertContains(second, f'href="{self.detail}"')
+
+    def test_all_summary_columns_sort_both_ways_before_pagination(self):
+        provider = MedicalServiceProvider.objects.create(name="Zebra", address="Road", tax_id="001234567")
+        insurer = InsuranceCompany.objects.create(short_name="alpha", address="Street", contact_name="Test")
+        insurer.names.create(name="Alpha Co")
+        other = CaseForm({
+            **self.data, "patient_first_name": "abby", "provider": provider.pk, "insurance_company": insurer.pk,
+            "date_of_loss": "2026-02-10", "provider_charge": "9100", "amount_paid": "20",
+        }).save()
+        for key, first in (("patient", other), ("provider", self.case), ("insurer", other),
+                           ("loss", self.case), ("created", self.case), ("balance", self.case)):
+            with self.subTest(key=key):
+                ascending = self.client.post(self.listing, {"sort": key})
+                rows = list(ascending.context["page"])
+                self.assertEqual(rows[0], first)
+                self.assertContains(ascending, 'aria-sort="ascending"', count=1)
+                self.assertContains(ascending, f'name="sort" value="-{key}"')
+                descending = self.client.post(self.listing, {"sort": f"-{key}"})
+                self.assertEqual(list(descending.context["page"]), rows[::-1])
+                self.assertContains(descending, 'aria-sort="descending"', count=1)
+        fallback = self.client.post(self.listing, {"sort": "provider__tax_id"})
+        self.assertEqual(fallback.context["filters"].order, "-created")
+        self.assertEqual(list(fallback.context["page"]), [other, self.case])
+
+    def test_combined_filters_match_displayed_fields_and_include_date_endpoints(self):
+        Case.objects.filter(pk=self.case.pk).update(created_at=datetime(2026, 3, 7, 23, 59, 59, tzinfo=timezone.utc))
+        data = {
+            "q": "000A", "patient": "sample JAMIE", "provider": "harb", "insurer": "eac",
+            "loss_from": "2026-02-01", "loss_to": "2026-02-01",
+            "created_from": "2026-03-07", "created_to": "2026-03-07",
+            "balance_min": "4171.86", "balance_max": "4171.86",
+        }
+        result = self.client.post(self.listing, data)
+        self.assertEqual(list(result.context["page"]), [self.case])
+        self.assertContains(result, 'name="clear" value="patient" formnovalidate')
+        self.assertContains(result, "Date of loss</strong> · Feb 1, 2026")
+        self.assertContains(result, "Balance</strong> · $4,171.86")
+        self.assertNotContains(result, "?patient=")
+        for field, miss in (("patient", "Harbor"), ("provider", "Beacon"), ("insurer", "Alternate"),
+                            ("loss_from", "2026-02-02"), ("loss_to", "2026-01-31"),
+                            ("created_from", "2026-03-08"), ("created_to", "2026-03-06"),
+                            ("balance_min", "4171.87"), ("balance_max", "4171.85")):
+            with self.subTest(field=field):
+                key = field.split("_")[0]
+                params = {k: v for k, v in data.items() if not k.startswith(key)}
+                params[field] = miss
+                result = self.client.post(self.listing, params)
+                self.assertContains(result, "No matching cases")
+                self.assertContains(result, 'name="sort"', count=6)
+                cleared = self.client.post(self.listing, {**params, "clear": key})
+                self.assertEqual(list(cleared.context["page"]), [self.case])
+                self.assertEqual(len([col for col in cleared.context["columns"] if col["summary"]]), 5)
+
+    def test_directory_filters_include_unused_records_in_alphabetical_order(self):
+        office = MedicalServiceProvider.objects.create(name="alpine", address="West", tax_id="098765432")
+        insurer = InsuranceCompany.objects.create(short_name="atlas", address="East", contact_name="Sam")
+        insurer.names.create(name="Atlas Ltd")
+        result = self.client.post(self.listing, {"provider_id": office.pk})
+        self.assertContains(result, "No matching cases")
+        self.assertContains(result, '<select name="provider_id"')
+        self.assertContains(result, '<select name="insurer_id"')
+        self.assertContains(result, f'<option value="{office.pk}" selected>alpine</option>', html=True)
+        fields = result.context["filters"].fields
+        self.assertEqual(fields["provider_id"].choices[1:], [
+            (str(office.pk), "alpine"), (str(self.provider.pk), self.provider.name),
+        ])
+        self.assertEqual(fields["insurer_id"].choices[1:], [
+            (str(insurer.pk), "atlas"), (str(self.insurer.pk), self.insurer.short_name),
+        ])
+        self.assertNotContains(result, office.tax_id)
+        self.assertNotContains(result, "Atlas Ltd")
+
+    def test_pick_one_directory_record_or_search_across_similar_names(self):
+        office = MedicalServiceProvider.objects.create(
+            name=self.provider.name, address="30 East Street", tax_id=self.provider.tax_id,
+        )
+        insurer = InsuranceCompany.objects.create(
+            short_name=self.insurer.short_name, address="2 Main Street", contact_name="Sam",
+        )
+        insurer.names.create(name="Another Beacon")
+        other = CaseForm({**self.data, "provider": office.pk, "insurance_company": insurer.pk}).save()
+        for key, record, term in (("provider", office, "HArb"), ("insurer", insurer, "EAC")):
+            with self.subTest(key=key):
+                result = self.client.post(self.listing, {f"{key}_id": record.pk})
+                self.assertEqual(list(result.context["page"]), [other])
+                self.assertContains(result, f"{record.address} (#{record.pk})")
+                self.assertNotContains(result, office.tax_id)
+                partial = self.client.post(self.listing, {key: term})
+                self.assertCountEqual(partial.context["page"], [self.case, other])
+                self.assertContains(partial, f"Contains “{term}”")
+        selected = {"provider_id": office.pk, "insurer_id": self.insurer.pk}
+        self.assertContains(self.client.post(self.listing, selected), "No matching cases")
+        cleared = self.client.post(self.listing, {**selected, "clear": "provider"})
+        self.assertEqual(list(cleared.context["page"]), [self.case])
+
+    def test_unknown_or_conflicting_directory_filters_can_be_cleared(self):
+        for key, record in (("provider", self.provider), ("insurer", self.insurer)):
+            for data in ({f"{key}_id": "unknown"}, {f"{key}_id": record.pk, key: "text"}):
+                with self.subTest(data=data):
+                    result = self.client.post(self.listing, data)
+                    self.assertContains(result, "Check your filters")
+                    self.assertNotContains(result, f'href="{self.detail}"')
+                    cleared = self.client.post(self.listing, {**data, "clear": key})
+                    self.assertEqual(list(cleared.context["page"]), [self.case])
+
+    def test_balance_sort_and_filter_match_the_displayed_cents(self):
+        for paid in ("9999.99", "10000.01", "9990.00", "9900.00"):
+            CaseForm({**self.data, "amount_paid": paid}).save()
+        result = self.client.post(self.listing, {"sort": "balance"})
+        self.assertEqual([case.balance for case in result.context["page"]], [
+            Decimal("0"), Decimal("0.01"), Decimal("10"), Decimal("100"), Decimal("4171.86"),
+        ])
+        for value in ("0", "0.01", "10.00", "4171.86"):
+            result = self.client.post(self.listing, {"balance_min": value, "balance_max": value})
+            self.assertEqual([case.balance for case in result.context["page"]], [Decimal(value)])
+
+    def test_invalid_filters_keep_controls_for_correction(self):
+        for data in ({"created_to": "bad"}, {"loss_from": "2026-01-02", "loss_to": "2026-01-01"},
+                     {"balance_min": "-1"}, {"balance_max": "0.001"}, {"balance_min": "3", "balance_max": "1"}):
+            with self.subTest(data=data):
+                result = self.client.post(self.listing, data)
+                self.assertContains(result, "Check your filters")
+                self.assertContains(result, 'aria-invalid="true"')
+                self.assertNotContains(result, f'href="{self.detail}"')
+
+    def test_filter_order_and_ties_survive_pagination(self):
+        for _ in range(25):
+            CaseForm({**self.data, "patient_first_name": "Avery"}).save()
+        CaseForm({**self.data, "patient_last_name": "Excluded"}).save()
+        data = {
+            "q": "Harbor", "patient": "Sample", "order": "patient", "balance_min": "0",
+            "provider_id": self.provider.pk, "insurer_id": self.insurer.pk,
+        }
+        first = self.client.post(self.listing, data)
+        self.assertNotContains(first, f'href="{self.detail}"')
+        self.assertContains(first, 'name="page" value="2"')
+        self.assertContains(first, 'name="order" value="patient"')
+        second = self.client.post(self.listing, {**data, "page": 2})
+        self.assertEqual(list(second.context["page"]), [self.case])
+        self.assertContains(second, "Page 2 of 2")
+        self.assertContains(second, f'<option value="{self.provider.pk}" selected>Harbor Clinic</option>', html=True)
+        self.assertContains(second, f'<option value="{self.insurer.pk}" selected>Beacon</option>', html=True)
 
     def test_local_preview_admin_and_csrf(self):
         self.assertContains(self.client.get("/admin/"), reverse("admin:main_case_changelist"))

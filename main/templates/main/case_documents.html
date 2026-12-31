@@ -22,6 +22,9 @@
                     {% elif not slot.field %}
                         <div class="hint">Not uploaded</div>
                     {% endif %}
+                    {% if slot.field and slot.document %}
+                        <div class="document-status hint" role="status"></div>
+                    {% endif %}
                 </div>
             </div>
             {% if slot.field %}
@@ -29,8 +32,14 @@
                     {{ slot.field }}
                     <label for="{{ slot.field.id_for_label }}" class="button secondary" hidden>
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>
-                        {% if slot.document %}Replace file{% else %}Choose file{% endif %}
+                        <span>{% if slot.document %}Replace file{% else %}Choose file{% endif %}</span>
                     </label>
+                    {% if slot.document %}
+                        <button type="button" class="delete-document" hidden aria-haspopup="dialog"
+                                aria-label="Delete {{ slot.label }}" data-kind="{{ slot.label }}"
+                                data-url="{% url 'case_document_delete' case.pk slot.document.pk %}"
+                                data-revision="{{ slot.document.upload_revision }}">Delete</button>
+                    {% endif %}
                     <span class="selection" aria-live="polite"></span>
                     <button class="clear-file" type="button" hidden>Clear selection</button>
                     {{ slot.field.errors }}

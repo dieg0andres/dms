@@ -1,0 +1,20 @@
+<section class="contact-section" id="{{ contacts.prefix }}-group" aria-labelledby="contacts-title">
+    <h2 id="contacts-title">{{ title }}</h2>
+    <p class="hint">Contacts are optional. Only the name is required for each person.</p>
+    {{ contacts.management_form }}
+    {{ contacts.non_form_errors }}
+    {% include "main/contact_pages.html" with page=contacts.page prefix=contacts.prefix %}
+    <div id="contact-rows">
+        {% for row in contacts %}
+            {% include "main/contact_row.html" with number=contacts.page.start_index|default:1|add:forloop.counter0 %}
+        {% endfor %}
+    </div>
+    <template id="empty-contact">
+        {% include "main/contact_row.html" with row=contacts.empty_form number="__number__" %}
+    </template>
+    <button type="button" class="add-row" id="add-contact" data-kind="contact" data-prefix="{{ contacts.prefix }}"
+            data-start="{{ contacts.page.start_index|default:1 }}" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+        {{ add_label }}
+    </button>
+</section>

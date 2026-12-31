@@ -1,0 +1,24 @@
+<fieldset class="contact-row">
+    <legend class="sr-only">Contact {{ number }}</legend>
+    {% for hidden in row.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+    <div class="contact-heading">
+        <strong>Contact {{ number }}</strong>
+        <label class="remove-row">
+            {{ row.DELETE }}
+            <span>Remove</span><span>Undo</span>
+            <span class="sr-only"> contact {{ number }}</span>
+        </label>
+    </div>
+    {% if not row.DELETE.value %}{{ row.non_field_errors }}{% endif %}
+    <div class="contact-fields">
+        {% for field in row.visible_fields %}
+            {% if field.name != "DELETE" %}
+                <div>
+                    {{ field.label_tag }}{% if not field.field.required %} <span class="hint">(optional)</span>{% endif %}
+                    {{ field }}
+                    {% if not row.DELETE.value %}{{ field.errors }}{% endif %}
+                </div>
+            {% endif %}
+        {% endfor %}
+    </div>
+</fieldset>
