@@ -74,6 +74,13 @@ class CaseTests(TestCase):
         self.case.delete()
         self.assertEqual(self.client.get(self.add).context["form"].initial, {})
 
+    def test_save_and_add_another_is_only_for_new_cases(self):
+        html = self.client.get(self.add).content.decode()
+        self.assertLess(html.index(">Save case</button>"), html.index(">Save and add another</button>"))
+        self.assertNotContains(self.client.get(self.edit), "Save and add another")
+        self.assertRedirects(self.client.post(self.edit, {**self.data, "action": "add_another"}), self.detail)
+        self.assertEqual(Case.objects.count(), 1)
+
     def test_comments_section_position_and_optional_entry(self):
         for url in (self.add, self.edit, self.detail):
             with self.subTest(url=url):
@@ -552,7 +559,9 @@ class CaseTests(TestCase):
         for url in (self.edit, self.add, self.admin_edit):
             self.assertEqual(self.client.post(url, self.data).status_code, 403)
         user.user_permissions.set([Permission.objects.get(codename="add_case")])
-        self.assertEqual(self.client.get(self.add).context["form"].initial, {})
+        add_only = self.client.get(self.add)
+        self.assertEqual(add_only.context["form"].initial, {})
+        self.assertNotContains(add_only, "Save and add another")
         self.assertRedirects(self.client.post(self.add, self.data), self.add)
         self.assertEqual(self.client.get(self.detail).status_code, 403)
         user.user_permissions.set([Permission.objects.get(codename="change_case")])

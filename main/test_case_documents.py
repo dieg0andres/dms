@@ -73,6 +73,32 @@ class CaseDocumentTests(TestCase):
     def delete_url(self, document):
         return reverse("case_document_delete", args=[document.case_id, document.pk])
 
+    def test_save_and_add_another_saves_upload_and_opens_fresh_case(self):
+        add = reverse("case_add")
+        response = self.client.post(add, {
+            **self.data, "action": "add_another", "ledger": pdf(), "comments": "First case only",
+        }, follow=True)
+        self.assertRedirects(response, add)
+        saved = Case.objects.get()
+        self.assertEqual(saved.documents.get().filename, "claim.pdf")
+        self.assertContains(response, f"Case created · {saved.case_number}")
+        self.assertNotContains(response, "First case only")
+        form = response.context["form"]
+        self.assertFalse(form.is_bound)
+        self.assertEqual(form.initial, {"provider": saved.provider_id, "insurance_company": saved.insurance_company_id})
+        self.assertFalse(response.context["uploads"].is_bound)
+        self.assertNotContains(response, "claim.pdf")
+
+    def test_save_and_add_another_keeps_invalid_entry_on_screen(self):
+        response = self.client.post(reverse("case_add"), {
+            **self.data, "action": "add_another", "ledger": SimpleUploadedFile("bad.pdf", b"invalid"),
+        })
+        self.assertContains(response, "Save and add another")
+        self.assertIn("ledger", response.context["uploads"].errors)
+        self.assertEqual(response.context["form"]["claim_number"].value(), self.data["claim_number"])
+        self.assertFalse(Case.objects.exists())
+        self.assertFalse(self.files())
+
     def test_form_and_detail_show_all_four_optional_slots(self):
         case = self.create_case()
         self.assertFalse(case.documents.exists())

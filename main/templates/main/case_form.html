@@ -125,6 +125,9 @@
             {% endif %}
             <a class="cancel" href="{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
             <button class="button" type="submit">{% if case %}Save changes{% else %}Save case{% endif %}</button>
+            {% if not case and can_view %}
+                <button class="button secondary" type="submit" name="action" value="add_another">Save and add another</button>
+            {% endif %}
         </div>
         {% if case %}
             <dialog class="status-dialog" aria-labelledby="close-title"
