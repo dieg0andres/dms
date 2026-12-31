@@ -17,6 +17,7 @@ from django.db.models import ProtectedError
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
+from .certified_mail import add_numbers, change_mailing
 from .demand_files import letter_pdf
 from .demand_pdf import PDFConversionError
 from .demands import delete_letter, letter_date, read_document
@@ -46,10 +47,15 @@ class DemandFixtures:
             insurance_company=self.insurer, claim_number="010-AA", date_of_loss="2026-01-01",
             patient_first_name="Jamie", patient_middle_name="Jo", patient_last_name="Doe",
             policyholder_is_patient=True, service_start="2026-01-02", service_end="2026-01-03",
-            provider_charge="12400.00", amount_paid="100.22", tracking_number="0000 9999",
+            provider_charge="12400.00", amount_paid="100.22",
         )
         self.generate_url = reverse("demand_generate", args=[self.case.pk])
         self.detail = reverse("case_detail", args=[self.case.pk])
+
+    def assign_label(self):
+        add_numbers("0000 9999 0000 9999 0000 99")
+        change_mailing(self.case.pk, "assign", str(self.insurer.pk), None)
+        self.case.refresh_from_db()
 
     def upload(self, data, name="master.docx"):
         return self.client.post(self.page, {"template": SimpleUploadedFile(name, data)})
@@ -303,6 +309,7 @@ class DemandTests(DemandFixtures, TestCase):
         self.assertEqual(self.client.get(reverse("demand_download", args=args)).content, read_document(letter))
 
     def test_delete_removes_only_the_selected_copy_and_updates_generated_date_in_eastern_time(self):
+        self.assign_label()
         master = self.master()
         original = read_document(master)
         self.case.psd_sent_date = date(2026, 6, 2)
@@ -354,7 +361,7 @@ class DemandTests(DemandFixtures, TestCase):
             self.case.refresh_from_db()
             self.assertEqual(self.case.psd_generated_date, expected_date)
             self.assertEqual(self.case.psd_sent_date, date(2026, 6, 2))
-            self.assertEqual(self.case.tracking_number, "0000 9999")
+            self.assertEqual(self.case.tracking_number, "0000 9999 0000 9999 0000 99")
             for remaining in self.case.demand_letters.all():
                 self.assertTrue(read_document(remaining))
                 self.assertEqual(read_document(remaining, pdf=True), b"saved PDF")
@@ -478,6 +485,7 @@ class DemandTests(DemandFixtures, TestCase):
         self.assertRegex(name, r"^PSD - 醫+ - 謝+ - 29FEB04\.docx$")
 
     def test_generate_from_current_case_keep_original_and_do_not_send(self):
+        self.assign_label()
         self.case.comments = "Internal note about the ledger."
         self.case.save(update_fields=["comments"])
         v1 = self.master(ALL + " [MEDICAL SERVICE PROVIDER NAME ]")
@@ -506,12 +514,14 @@ class DemandTests(DemandFixtures, TestCase):
         self.assertEqual(merged.count("Sample Clinic"), 2)
         self.assertEqual(merged.count("Doe, Jamie Jo"), 2)
         for item in ("Example Insurer", "Other Name", "Example Claims", "1 & 2 Way", "Suite 7", "010-AA",
-                     "012345678", "12,400.00", "100.22", "9,899.78", "01/02/2026", "01/03/2026", "0000 9999"):
+                     "012345678", "12,400.00", "100.22", "9,899.78", "01/02/2026", "01/03/2026",
+                     "0000 9999 0000 9999 0000 99"):
             self.assertIn(item, merged)
         v2 = self.master("Updated " + ALL)
+        change_mailing(self.case.pk, "unassign", str(self.insurer.pk), self.case.mailing.revision)
         Case.objects.filter(pk=self.case.pk).update(
             policyholder_is_patient=False, policyholder_last_name="Test", policyholder_first_name="Sam",
-            patient_last_name="New", tracking_number="", psd_sent_date=date(2026, 1, 10),
+            patient_last_name="New", psd_sent_date=date(2026, 1, 10),
         )
         self.insurer.short_name = "EXM2"
         self.insurer.save()

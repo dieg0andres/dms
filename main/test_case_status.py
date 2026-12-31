@@ -304,7 +304,7 @@ class CaseStatusMigrationTests(TransactionTestCase):
             policyholder_is_patient=True, claim_number="Old", date_of_loss="2025-01-01", service_start="2025-01-02",
             service_end="2025-01-02", provider_charge="500", amount_paid="500", comments="Original",
         )
-        MigrationExecutor(connection).migrate([("main", "0018_case_status")])
+        MigrationExecutor(connection).migrate(latest)
         case = Case.objects.get(pk=record.pk)
         self.assertEqual((case.case_number, case.status, case.comments, case.balance),
                          (record.case_number, "active", "Original", Decimal("0")))

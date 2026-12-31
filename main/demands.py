@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from .demand_docx import MAX_DOCX_SIZE, TemplateError, fill_template, validate_template
 from .demand_files import read_document, schedule_pdf, store_document
-from .models import Case, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
+from .models import Case, CertifiedMail, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
 
 
 def letter_date(generated_at=None):
@@ -56,7 +56,7 @@ def sample_values():
         patient_first_name="Jamie", patient_last_name="Example", policyholder_is_patient=True,
         claim_number="SAMPLE-123", service_start=date(2026, 2, 2), service_end=date(2026, 2, 9),
         provider_charge=Decimal("1500.00"), amount_paid=Decimal("400.00"),
-        tracking_number="SAMPLE 0000 0000 0000 0000",
+        mailing=CertifiedMail(number="0" * 22),
     )
     return case_values(sample, ["Sample Insurance Company", "Sample Insurance Group"], letter_date())
 

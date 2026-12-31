@@ -88,7 +88,7 @@ class CaseTests(TestCase):
         self.assertNotEqual(new.case_number, self.case.case_number)
         self.assertEqual(new.case_number, f"DMS-{new.pk:06d}")
         self.assertEqual(new.balance, Decimal("4171.86"))
-        self.assertEqual(new.tracking_number, "0012 3456")
+        self.assertEqual(new.tracking_number, "")
         self.assertEqual(new.psd_sent_date, date(2026, 3, 3))
         self.assertIsNone(new.psd_generated_date)
 

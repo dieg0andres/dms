@@ -1,0 +1,302 @@
+from datetime import UTC, date, datetime
+from unittest.mock import patch
+
+from django.contrib.auth.models import Permission, User
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.exceptions import IrreversibleError
+from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.urls import reverse
+
+from .certified_mail import add_numbers, pending_envelopes
+from .forms import CaseForm
+from .models import Case, CaseConflict, CertifiedMail, InsuranceCompany
+from .test_demands import DemandFixtures, text
+
+
+FIRST = "0000 0000 0000 0000 0000 97"
+SECOND = "0000000000000000000001"
+THIRD = "0000000000000000000022"
+
+
+@override_settings(DEBUG=True)
+class MailTests(DemandFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.directory = reverse("certified_mail")
+        self.edit = reverse("case_edit", args=[self.case.pk])
+        self.data = {
+            "provider": self.case.provider_id, "insurance_company": self.insurer.pk,
+            "patient_first_name": "Jamie", "patient_last_name": "Doe", "policyholder_is_patient": "on",
+            "claim_number": "010-AA", "date_of_loss": "2026-01-01", "service_start": "2026-01-02",
+            "service_end": "2026-01-03", "provider_charge": "12400.00", "amount_paid": "100.22",
+        }
+
+    def another_case(self, **kwargs):
+        return CaseForm({**self.data, **kwargs}).save()
+
+    def action(self, case, action="assign", revision=""):
+        result = self.client.post(reverse("case_mailing", args=[case.pk]), {
+            "insurer": case.insurance_company_id, "action": action, "revision": revision,
+        }, follow=True)
+        case.refresh_from_db()
+        return result
+
+    def edit_case(self, **kwargs):
+        self.case.refresh_from_db()
+        return self.client.post(self.edit, {
+            **self.data, "mailing_revision": self.case.mailing.revision if self.case.mailing_id else "",
+            "psd_sent_date": self.case.psd_sent_date or "", **kwargs,
+        }, follow=True)
+
+    def close_case(self, **kwargs):
+        return self.edit_case(action="close", reason="other", other_reason="Test", **kwargs)
+
+    def shared_pair(self):
+        self.assign_label()
+        other = self.another_case()
+        self.action(other, "share", self.case.mailing.revision)
+        self.assertEqual(self.case.mailing_id, other.mailing_id)
+        return other
+
+    def test_batch_normalizes_and_preserves_order_with_line_errors_and_database_guards(self):
+        self.assertContains(self.client.get("/"), self.directory)
+        self.assertContains(self.client.get(self.directory), "No tracking numbers yet")
+        self.assertContains(self.client.post(self.directory, {"numbers": " \n "}, follow=True), "at least one")
+        batch = f"{FIRST}\r\n\n{SECOND}\n{FIRST.replace(' ', '')}\n<script>\n{'５' * 22}\n{THIRD}"
+        response = self.client.post(self.directory, {"numbers": batch})
+        for item in ("Added 3 tracking numbers", "3 entries skipped", "Line 4", "Repeated in this batch",
+                     "&lt;script&gt;", "Enter exactly 22 digits", "3 labels available", FIRST):
+            self.assertContains(response, item)
+        self.assertEqual(list(CertifiedMail.objects.values_list("number", flat=True)),
+                         [FIRST.replace(" ", ""), SECOND, THIRD])
+        self.assertContains(self.client.post(self.directory, {"numbers": FIRST}), "Already in inventory")
+        for value in (SECOND, "1" * 21, "2" * 23, "a" * 22):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                CertifiedMail.objects.create(number=value)
+
+    def test_first_available_in_entry_order_and_no_double_assignment_or_manual_input(self):
+        self.assertContains(self.action(self.case), "No labels available")
+        add_numbers(f"{FIRST}\n{SECOND}")
+        stale_case = Case.objects.get(pk=self.case.pk)
+        with patch("main.certified_mail.timezone.now", return_value=datetime(2027, 1, 1, 2, tzinfo=UTC)):
+            self.action(self.case)
+        self.assertEqual(self.case.mailing.assigned_on, date(2026, 12, 31))
+        self.assertEqual(self.case.tracking_number, FIRST)
+        self.assertContains(self.action(self.case), "already has a tracking number")
+        with self.assertRaises(CaseConflict):
+            stale_case.save()
+        for url in (reverse("case_add"), self.edit, reverse("admin:main_case_change", args=[self.case.pk])):
+            page = self.client.get(url)
+            self.assertNotContains(page, 'name="tracking_number"')
+            self.assertNotContains(page, 'name="mailing"')
+        self.edit_case(tracking_number=SECOND, mailing=CertifiedMail.objects.last().pk)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.tracking_number, FIRST)
+        self.assertEqual(CertifiedMail.objects.last().status, "Available")
+
+    def test_choice_of_multiple_envelopes_and_search_by_status_number_case_and_insurer(self):
+        add_numbers(f"{FIRST}\n{SECOND}")
+        self.action(self.case)
+        other = self.another_case()
+        prompt = self.client.get(reverse("case_detail", args=[other.pk]))
+        for value in ("Share an envelope?", "Use existing number", "Assign new number", "Cancel",
+                      FIRST, self.case.case_number):
+            self.assertContains(prompt, value)
+        self.assertEqual(CertifiedMail.objects.last().status, "Available")
+        self.action(other, "assign")  # A new match appeared after the page loaded.
+        self.assertIsNone(other.mailing_id)
+        self.action(other, "new")
+        self.assertEqual(other.mailing.number, SECOND)
+        extra = self.another_case()
+        self.assertEqual(len(self.client.get(reverse("case_detail", args=[extra.pk])).context["envelopes"]), 2)
+        self.action(extra, "share", other.mailing.revision)  # No unused labels left.
+        self.assertEqual(extra.mailing, other.mailing)
+        for query in (other.case_number, str(other.mailing)):
+            result = self.client.post(self.directory, {"status": "Assigned", "q": query})
+            self.assertEqual(list(result.context["page"]), [other.mailing])
+            self.assertContains(result, "2 cases")
+            self.assertContains(result, reverse("case_detail", args=[extra.pk]))
+        result = self.client.post(self.directory, {"q": self.insurer.short_name})
+        self.assertEqual(len(result.context["page"]), 2)
+        self.assertFalse(self.client.post(self.directory, {"status": "Available"}).context["page"])
+
+    def test_new_assignment_requires_active_unsent_case_and_exact_insurer_for_sharing(self):
+        self.assign_label()
+        insurer = InsuranceCompany.objects.create(short_name=self.insurer.short_name, address="Elsewhere", contact_name="Joe")
+        insurer.names.create(name="Different insurer")
+        other = self.another_case(insurance_company=insurer.pk)
+        self.assertNotContains(self.action(other, "share", self.case.mailing.revision), "Share an envelope?")
+        self.assertIsNone(other.mailing_id)
+        add_numbers(SECOND)
+        self.action(other)
+        self.assertEqual(other.mailing.number, SECOND)
+        sent = self.another_case(psd_sent_date="2026-01-01")
+        self.assertNotContains(self.action(sent, "share", self.case.mailing.revision), "Assign tracking number")
+        self.assertIsNone(sent.mailing_id)
+        self.edit_case(insurance_company=insurer.pk)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.insurance_company, self.insurer)
+
+    def test_closed_target_and_closed_source_block_fresh_and_stale_requests(self):
+        self.assign_label()
+        add_numbers(SECOND)
+        revision = self.case.mailing.revision
+        other = self.another_case()
+        self.close_case()
+        self.assertFalse(pending_envelopes(self.insurer.pk))
+        self.assertNotContains(self.action(self.case, "unassign", revision), "Unassign")
+        self.assertTrue(self.case.is_closed)
+        self.assertEqual(self.case.mailing.status, "Assigned")
+        self.assertContains(self.action(other, "share", revision), "no longer available")
+        self.assertIsNone(other.mailing_id)
+        self.action(other)
+        self.assertEqual(other.mailing.number, SECOND)
+        self.action(self.case, "share", other.mailing.revision)
+        self.assertNotEqual(self.case.mailing_id, other.mailing_id)
+        self.client.post(reverse("case_reopen", args=[self.case.pk]), {
+            "confirm": "yes", "closure_id": self.case.history.first().pk,
+        })
+        self.close_case(return_label="on")
+        self.assertNotContains(self.action(self.case), "Assign tracking number")
+        self.action(self.case, "share", other.mailing.revision)
+        self.assertIsNone(self.case.mailing_id)
+        self.assertEqual(CertifiedMail.objects.first().status, "Available")
+        self.assertIsNone(CertifiedMail.objects.first().assigned_on)
+
+    def test_return_and_shared_closure_preserve_other_members_and_original_queue_position(self):
+        other = self.shared_pair()
+        mailing = other.mailing
+        assigned = mailing.assigned_on
+        add_numbers(SECOND)
+        self.assertContains(self.close_case(return_label="on"), "must stay with the other cases")
+        self.case.refresh_from_db()
+        self.assertFalse(self.case.is_closed)
+        self.assertEqual(mailing.cases.count(), 2)
+        self.close_case()
+        self.case.refresh_from_db()
+        self.assertTrue(self.case.is_closed)
+        self.assertIsNone(self.case.mailing_id)
+        mailing.refresh_from_db()
+        self.assertEqual(mailing.members, [other])
+        self.assertEqual(mailing.assigned_on, assigned)
+        self.action(other, "unassign", mailing.revision)
+        self.assertIsNone(other.mailing_id)
+        self.action(other)
+        self.assertEqual(other.mailing_id, mailing.pk)
+
+    def test_sent_confirmation_is_atomic_and_cannot_silently_change_members_or_reuse_sent_label(self):
+        other = self.shared_pair()
+        stale = self.case.mailing.revision
+        extra = self.another_case()
+        self.action(extra, "share", stale)
+        sent = "2026-12-31"
+        self.assertContains(self.edit_case(psd_sent_date=sent), "Confirm the sent date")
+        self.assertContains(self.edit_case(psd_sent_date=sent, confirm_shared="yes", mailing_revision=stale),
+                            "envelope changed")
+        self.assertFalse(Case.objects.filter(psd_sent_date__isnull=False).exists())
+        self.assertContains(self.edit_case(psd_sent_date=sent, confirm_shared="yes"), "all 3 cases")
+        self.assertEqual(Case.objects.filter(psd_sent_date=sent).count(), 3)
+        self.assertFalse(pending_envelopes(self.insurer.pk))
+        self.assertContains(self.client.post(self.directory, {"show_status": "Sent"}), "Dec 31, 2026")
+        self.action(other, "unassign", other.mailing.revision)
+        self.edit_case(psd_sent_date="")
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.psd_sent_date, date(2026, 12, 31))
+        self.assertEqual(self.case.mailing_id, other.mailing_id)
+        self.assertEqual(self.case.mailing.status, "Sent")
+        self.assertNotContains(self.client.get(self.detail), "Unassign")
+        with self.assertLogs("django.request", level="WARNING"):
+            delete = reverse("admin:main_case_delete", args=[other.pk])
+            self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
+        with self.assertRaises(CaseConflict), transaction.atomic():
+            other.delete()
+        self.close_case()
+        result = self.client.post(reverse("case_edit", args=[other.pk]), {
+            **self.data, "mailing_revision": other.mailing.revision,
+            "psd_sent_date": "2027-01-01", "confirm_shared": "yes",
+        })
+        self.assertContains(result, "Reopen all cases")
+        self.assertEqual(Case.objects.filter(psd_sent_date=sent).count(), 3)
+
+    def test_saved_letters_warn_after_changes_and_keep_their_original_contents(self):
+        version = self.master()
+        self.generate(version)
+        self.assign_label()
+        detail = self.client.get(self.detail)
+        self.assertContains(detail, "The tracking number has changed")
+        self.generate(version)
+        latest, original = self.case.demand_letters.all()
+        self.assertIn(self.case.tracking_number, text(latest.file.read()))
+        self.assertNotIn(self.case.tracking_number, text(original.file.read()))
+        self.action(self.case, "unassign", self.case.mailing.revision)
+        self.assertContains(self.client.get(self.detail), "The tracking number has changed", count=1)
+
+    def test_admin_inventory_read_only_and_csrf_protected_actions(self):
+        self.assign_label()
+        index = reverse("admin:main_certifiedmail_changelist")
+        self.assertContains(self.client.get("/admin/"), index)
+        self.assertContains(self.client.get(index), self.case.tracking_number)
+        details = reverse("admin:main_certifiedmail_change", args=[self.case.mailing_id])
+        self.assertContains(self.client.get(details), self.case.tracking_number)
+        edit = reverse("admin:main_case_change", args=[self.case.pk])
+        self.assertNotContains(self.client.get(edit), 'name="psd_sent_date"')
+        self.client.post(edit, {**self.data, "psd_sent_date": "2026-01-01", "tracking_number": SECOND})
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.psd_sent_date)
+        strict = Client(HTTP_HOST="localhost", enforce_csrf_checks=True)
+        with self.assertLogs("django.security.csrf", level="WARNING"):
+            for url in (self.directory, reverse("case_mailing", args=[self.case.pk])):
+                self.assertEqual(strict.post(url, {}).status_code, 403)
+
+    @override_settings(DEBUG=False)
+    def test_mail_needs_case_permissions(self):
+        url = reverse("case_mailing", args=[self.case.pk])
+        self.assertRedirects(self.client.get(self.directory), f"/admin/login/?next={self.directory}",
+                             fetch_redirect_response=False)
+        user = User.objects.create_user("reader", is_staff=True)
+        user.user_permissions.add(Permission.objects.get(codename="view_case"))
+        self.client.force_login(user)
+        self.assertNotContains(self.client.get(self.directory), "Add tracking numbers")
+        self.assertNotContains(self.client.get(self.detail), "Assign tracking number")
+        self.assertEqual(self.client.post(self.directory, {"numbers": FIRST}).status_code, 403)
+        self.assertEqual(self.client.post(url, {"action": "assign"}).status_code, 403)
+        user.user_permissions.add(Permission.objects.get(codename="change_case"))
+        self.assertRedirects(self.client.post(self.directory, {"numbers": FIRST}), self.directory)
+        self.action(self.case)
+        self.assertEqual(self.case.tracking_number, FIRST)
+
+
+class CertifiedMailMigrationTests(TransactionTestCase):
+    def test_old_manual_values_are_preserved_and_only_valid_labels_are_linked(self):
+        executor = MigrationExecutor(connection)
+        latest = executor.loader.graph.leaf_nodes()
+        self.addCleanup(lambda: MigrationExecutor(connection).migrate(latest))
+        previous = [("main", "0018_case_status")]
+        executor.migrate(previous)
+        old = executor.loader.project_state(previous).apps
+        provider = old.get_model("main", "MedicalServiceProvider").objects.create(
+            name="Demo", address="One", tax_id="012345678")
+        insurer = old.get_model("main", "InsuranceCompany").objects.create(
+            short_name="Demo", contact_name="Test", address="Two")
+        values = [FIRST, FIRST.replace(" ", ""), SECOND, "", "TEST 123"]
+        for i, value in enumerate(values):
+            old.get_model("main", "Case").objects.create(
+                provider=provider, insurance_company=insurer, patient_first_name="Example", patient_last_name="Case",
+                policyholder_is_patient=True, claim_number=str(i), date_of_loss="2026-01-01",
+                service_start="2026-01-02", service_end="2026-01-02", provider_charge=100, amount_paid=0,
+                tracking_number=value, psd_sent_date="2026-03-03" if i == 2 else None,
+                status="closed" if i == 0 else "active",
+            )
+        MigrationExecutor(connection).migrate(latest)
+        self.assertEqual(list(Case.objects.order_by("pk").values_list("previous_tracking_number", flat=True)), values)
+        first, second = CertifiedMail.objects.all()
+        self.assertEqual(first.status, "Assigned")
+        self.assertEqual(first.cases.count(), 2)
+        self.assertIsNone(first.assigned_on)
+        self.assertFalse(pending_envelopes(insurer.pk))  # One member is closed.
+        self.assertEqual(second.status, "Sent")
+        self.assertEqual(second.sent_date, date(2026, 3, 3))
+        self.assertEqual(add_numbers(SECOND)[0], 0)
+        with self.assertRaises(IrreversibleError):
+            MigrationExecutor(connection).migrate(previous)

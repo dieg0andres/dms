@@ -1,5 +1,6 @@
 {% extends "main/case_base.html" %}
 {% load static %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">{% endblock %}
 {% block title %}{% if case %}Edit {{ case.case_number }}{% else %}Add case{% endif %}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
 {% block back_url %}{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}{% endblock %}
@@ -30,6 +31,7 @@
                     {{ form.insurance_company.label_tag }}
                     {{ form.insurance_company }}
                     {{ form.insurance_company.errors }}
+                    {% if case.mailing_id %}<div class="hint">{{ form.insurance_company.help_text }}</div>{% endif %}
                     {% if not form.insurance_company.field.queryset.exists %}
                         <a class="hint" href="{% url 'insurance_company_add' %}">Add an insurance company first</a>
                     {% endif %}
@@ -78,16 +80,35 @@
             {{ form.comments }}
             {{ form.comments.errors }}
         </section>
-        <section>
+        <section id="pre-suit-demand">
             <h2>Pre-suit demand</h2>
             <div class="case-grid two">
-                {% include "main/case_field.html" with field=form.tracking_number optional=True full=True %}
+                <div class="full">
+                    <span class="field-label">Certified mail tracking number</span>
+                    {% if case.mailing_id %}
+                        <input type="hidden" name="mailing_revision" value="{{ case.mailing.revision }}">
+                        <div class="mail-number">{{ case.tracking_number }}</div>
+                    {% elif case %}
+                        <div class="hint">Manage tracking numbers on the <a href="{% url 'case_detail' case.pk %}#pre-suit-demand">case page</a>.</div>
+                    {% else %}
+                        <div class="hint">You can assign a tracking number after saving the case.</div>
+                    {% endif %}
+                </div>
                 <div>
                     <span class="field-label">Pre-suit demand generated date</span>
                     <div class="read-only">{{ case.psd_generated_date|date:"M j, Y"|default:"Not generated" }}</div>
                 </div>
                 {% include "main/case_field.html" with field=form.psd_sent_date optional=True %}
             </div>
+            {% if case.mailing.members|length > 1 %}
+                <div class="shared-date" data-original="{{ form.initial.psd_sent_date|date:'Y-m-d' }}">
+                    <label class="mail-check">
+                        <input type="checkbox" name="confirm_shared" value="yes">
+                        Apply this sent date to all {{ case.mailing.members|length }} cases in this envelope
+                    </label>
+                    <div class="hint">{% for member in case.mailing.members %}{{ member.case_number }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+                </div>
+            {% endif %}
         </section>
         {% include "main/case_documents.html" %}
         <div class="actions">
@@ -127,6 +148,16 @@
                         <div class="hint">This reason will be available for all cases.</div>
                     </div>
                     {% include "main/case_field.html" with field=closure.comment optional=True %}
+                    {% if case.mailing_id and not form.initial.psd_sent_date %}
+                        <div id="close-mail">
+                            {% if case.mailing.members|length > 1 %}
+                                <p>This case will leave the unsent envelope. The other cases will keep {{ case.tracking_number }}.</p>
+                            {% else %}
+                                <label class="mail-check">{{ closure.return_label }} Return unused label {{ case.tracking_number }} to inventory</label>
+                                <p class="hint">Check only if the label is still usable. Otherwise it stays reserved on this closed case.</p>
+                            {% endif %}
+                        </div>
+                    {% endif %}
                     <div class="actions">
                         <button type="button" class="button secondary" data-cancel-status>Cancel</button>
                         <button type="submit" class="button">Close Case</button>
@@ -150,5 +181,6 @@
         </dialog>
     {% endif %}
     <script src="{% static 'main/cases.js' %}"></script>
+    {% if case.mailing_id %}<script src="{% static 'main/certified_mail.js' %}"></script>{% endif %}
     {% if case %}<script src="{% static 'main/case_status.js' %}"></script>{% endif %}
 {% endblock %}

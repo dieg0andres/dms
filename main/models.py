@@ -193,6 +193,55 @@ class CaseConflict(PermissionDenied):
     """The case is no longer in the state required for this operation."""
 
 
+class CertifiedMail(models.Model):
+    """One physical label, in entry order. Linked cases make up the envelope."""
+
+    number = models.CharField("Tracking number", max_length=22, unique=True)
+    assigned_on = models.DateField(null=True, editable=False)
+
+    class Meta:
+        verbose_name = "certified mail label"
+        ordering = ["pk"]
+        constraints = [
+            # SQLite's built-in GLOB works during offline backup integrity checks.
+            models.CheckConstraint(
+                condition=models.Func(models.Value("[0-9]" * 22), models.F("number"),
+                                      function="GLOB", output_field=models.BooleanField()),
+                name="certified_mail_22_digits",
+            ),
+        ]
+
+    def __str__(self):
+        return " ".join(self.number[i:i + 4] for i in range(0, len(self.number), 4))
+
+    @property
+    def members(self):
+        return list(self.cases.all())
+
+    @property
+    def sent_date(self):
+        return next((c.psd_sent_date for c in self.members if c.psd_sent_date), None)
+
+    @property
+    def status(self):
+        if not self.members:
+            return "Available"
+        return "Sent" if self.sent_date else "Assigned"
+
+    @property
+    def revision(self):
+        # Match a confirmation to the exact membership and mailing state shown.
+        return str(self.pk) + "".join(
+            f"/{case.pk}-{case.status}-{case.psd_sent_date}" for case in self.members
+        )
+
+    def can_share_with(self, insurer_id):
+        return bool(self.members) and all(
+            c.status == Case.Status.ACTIVE and not c.psd_sent_date and c.insurance_company_id == insurer_id
+            for c in self.members
+        )
+
+
 def actor_name(user):
     return user.get_username() if user and user.is_authenticated else ""
 
@@ -240,7 +289,10 @@ class Case(models.Model):
         max_digits=12, decimal_places=2, validators=[MinValueValidator(0)],
     )
     comments = models.TextField(blank=True)
-    tracking_number = models.CharField("Certified mail tracking number", max_length=100, blank=True)
+    previous_tracking_number = models.CharField(max_length=100, blank=True, editable=False)
+    mailing = models.ForeignKey(
+        CertifiedMail, related_name="cases", on_delete=models.PROTECT, null=True, editable=False,
+    )
     psd_generated_date = models.DateField(
         "Pre-suit demand generated date", null=True, blank=True, editable=False,
     )
@@ -273,6 +325,10 @@ class Case(models.Model):
     def is_closed(self):
         return self.status == self.Status.CLOSED
 
+    @property
+    def tracking_number(self):
+        return str(self.mailing) if self.mailing else ""
+
     @classmethod
     def update_active(cls, pk, **changes):
         # Take the SQLite writer slot and check the status in the same statement.
@@ -283,19 +339,47 @@ class Case(models.Model):
             raise CaseConflict("This case is closed. Reopen it before making changes.")
 
     @transaction.atomic
-    def save(self, *args, actor=None, **kwargs):
+    def save(self, *args, actor=None, mailing_revision=None, confirm_shared=False, **kwargs):
         adding = self._state.adding
+        if adding and self.mailing_id:
+            raise CaseConflict("Assign a tracking number after saving the case.")
         if not adding:
             if self.is_closed:
                 raise CaseConflict("Reopen this case before making changes.")
             self.update_active(self.pk, status=self.Status.ACTIVE)
+            self._check_mailing(mailing_revision, confirm_shared, kwargs.get("update_fields"))
         self.status = self.Status.ACTIVE
         super().save(*args, **kwargs)
         if adding:
             self.history.create(action=CaseHistory.Action.CREATED, occurred_at=self.created_at, actor=actor_name(actor))
 
+    def _check_mailing(self, revision, confirm_shared, update_fields):
+        # Read again after acquiring the writer slot, including for admin edits.
+        current = Case.objects.only("mailing_id", "insurance_company_id", "psd_sent_date").get(pk=self.pk)
+        if self.mailing_id != current.mailing_id or (revision and not self.mailing_id):
+            raise CaseConflict("The tracking number changed. Review the case and try again.")
+        if not self.mailing_id:
+            return
+        if current.insurance_company_id != self.insurance_company_id:
+            raise CaseConflict("The insurer cannot change while a tracking number is assigned.")
+        mailing = CertifiedMail.objects.prefetch_related("cases").get(pk=self.mailing_id)
+        if revision is not None and revision != mailing.revision:
+            raise CaseConflict("The envelope changed. Review the case and try again.")
+        if self.psd_sent_date == current.psd_sent_date or (
+            update_fields is not None and "psd_sent_date" not in update_fields
+        ):
+            return
+        if not self.psd_sent_date:
+            raise CaseConflict("A sent tracking number cannot be returned to inventory.")
+        if any(c.is_closed for c in mailing.members):
+            raise CaseConflict("Reopen all cases in the envelope before changing the sent date.")
+        if len(mailing.members) > 1:
+            if not confirm_shared or revision != mailing.revision:
+                raise CaseConflict("Confirm the sent date for all cases in the envelope.")
+            mailing.cases.exclude(pk=self.pk).update(psd_sent_date=self.psd_sent_date, updated_at=timezone.now())
+
     @transaction.atomic
-    def close(self, *, actor, reason, other_reason, comment):
+    def close(self, *, actor, reason, other_reason, comment, return_label=False):
         now = timezone.now()
         self.update_active(self.pk, status=self.Status.CLOSED, updated_at=now)
         if reason is not None:
@@ -307,11 +391,28 @@ class Case(models.Model):
         elif not other_reason.strip():
             raise ValidationError("Enter a reason for closing this case.")
         self.refresh_from_db()
+        if self.mailing_id and not self.psd_sent_date:
+            shared = self.mailing.cases.exclude(pk=self.pk).exists()
+            if shared and return_label:
+                raise CaseConflict("A shared label must stay with the other cases.")
+            if shared or return_label:
+                self._remove_from_mailing()
+        elif return_label:
+            raise CaseConflict("Only an unused label can be returned.")
         self.history.create(
             action=CaseHistory.Action.CLOSED, occurred_at=now, actor=actor_name(actor),
             reason=reason, reason_text=reason.name if reason else other_reason.strip(),
             comment=comment, balance=self.balance,
         )
+
+    def _remove_from_mailing(self):
+        # Called inside the locked unassign or close operation.
+        mailing = self.mailing
+        Case.objects.filter(pk=self.pk).update(mailing=None, updated_at=timezone.now())
+        self.mailing = None
+        if not Case.objects.filter(mailing=mailing).exists():
+            mailing.assigned_on = None
+            mailing.save(update_fields=["assigned_on"])
 
     @transaction.atomic
     def reopen(self, *, actor, closure_id, comment):
@@ -364,6 +465,8 @@ class Case(models.Model):
 def keep_closed_case(sender, instance, **kwargs):
     # Also covers a stale admin bulk deletion confirmation.
     Case.update_active(instance.pk, status=Case.Status.ACTIVE)
+    if Case.objects.filter(pk=instance.pk, mailing__isnull=False).exists():
+        raise CaseConflict("Cases linked to certified mail cannot be deleted.")
 
 
 class CaseHistory(models.Model):
@@ -514,6 +617,7 @@ class DemandLetter(models.Model):
     case = models.ForeignKey(Case, on_delete=models.PROTECT, related_name="demand_letters")
     template = models.ForeignKey(DemandTemplate, on_delete=models.PROTECT, related_name="letters")
     generated_at = models.DateTimeField(auto_now_add=True)
+    tracking_number = models.CharField(max_length=27, null=True, editable=False)
     filename = models.CharField(max_length=255, editable=False)
     file = models.FileField(
         storage=FileSystemStorage(file_permissions_mode=0o600, directory_permissions_mode=0o700),
@@ -542,4 +646,5 @@ class DemandLetter(models.Model):
         # Freeze the name with the document, even if the case is corrected later.
         if self._state.adding:
             self.filename = demand_letter_filename(self.case)
+            self.tracking_number = self.case.tracking_number
         super().save(*args, **kwargs)

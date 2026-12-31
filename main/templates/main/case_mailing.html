@@ -1,0 +1,78 @@
+{% load static %}
+<div class="full">
+    <dt>Certified mail tracking number</dt>
+    <dd>
+        <div class="mail-line">
+            {% if case.mailing_id %}
+                <span class="mail-number">{{ case.tracking_number }}</span>
+                <span class="case-status {{ case.mailing.status|lower }}">{{ case.mailing.status }}</span>
+            {% elif not can_assign %}
+                —
+            {% endif %}
+            {% if can_assign or can_edit and case.mailing_id and not case.psd_sent_date %}
+                <form method="post" action="{% url 'case_mailing' case.pk %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="insurer" value="{{ case.insurance_company_id }}">
+                    {% if case.mailing_id %}
+                        <button type="button" class="button secondary" aria-haspopup="dialog" data-mail-dialog="unassign">Unassign</button>
+                        <dialog class="status-dialog mail-dialog" id="unassign" aria-labelledby="remove-title">
+                            <input type="hidden" name="revision" value="{{ case.mailing.revision }}">
+                            <h2 id="remove-title">Unassign tracking number?</h2>
+                            <p>{{ case.tracking_number }} · {{ case.insurance_company.short_name }}</p>
+                            {% if case.mailing.members|length > 1 %}
+                                <p>Remove {{ case.case_number }} from this envelope. The other cases will keep the number.</p>
+                            {% else %}
+                                <p>Only return this label if the envelope has not been sent and the label is still usable.</p>
+                            {% endif %}
+                            {% if letters %}<p class="hint">Saved letters keep the original number. Generate a new letter before mailing.</p>{% endif %}
+                            <div class="actions">
+                                <button type="button" class="button secondary" data-cancel-mail autofocus>Cancel</button>
+                                <button type="submit" class="button" name="action" value="unassign">
+                                    {% if case.mailing.members|length > 1 %}Remove case{% else %}Return to inventory{% endif %}
+                                </button>
+                            </div>
+                        </dialog>
+                    {% elif envelopes %}
+                        <button type="button" class="button secondary" aria-haspopup="dialog" data-mail-dialog="share">Assign tracking number</button>
+                        <dialog class="status-dialog mail-dialog" id="share" aria-labelledby="share-title">
+                            <h2 id="share-title">Share an envelope?</h2>
+                            <p>{{ case.insurance_company.short_name }} · {{ case.insurance_company.address }}</p>
+                            <p>No sent date is recorded for {% if envelopes|length == 1 %}this envelope{% else %}these envelopes{% endif %}.
+                               Only add {{ case.case_number }} if the envelope is still open and going to the same address.</p>
+                            {% for label in envelopes %}
+                                <label class="envelope-option">
+                                    <input type="radio" name="revision" value="{{ label.revision }}" required
+                                           {% if envelopes|length == 1 %}checked{% endif %}>
+                                    <span>
+                                        <strong class="mail-number">{{ label }}</strong>
+                                        {% if label.assigned_on %}<span class="hint">Assigned {{ label.assigned_on|date:"M j, Y" }}</span>{% endif %}
+                                        <span>{% for member in label.members %}{{ member.case_number }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+                                    </span>
+                                </label>
+                            {% endfor %}
+                            <div class="actions">
+                                <button type="button" class="button secondary" data-cancel-mail autofocus>Cancel</button>
+                                <button type="submit" class="button secondary" name="action" value="new" formnovalidate>Assign new number</button>
+                                <button type="submit" class="button" name="action" value="share">Use existing number</button>
+                            </div>
+                        </dialog>
+                    {% else %}
+                        <button type="submit" class="button secondary" name="action" value="assign">Assign tracking number</button>
+                    {% endif %}
+                </form>
+                <script src="{% static 'main/certified_mail.js' %}" defer></script>
+            {% endif %}
+            <a href="{% url 'certified_mail' %}">Certified mail</a>
+        </div>
+        {% if case.mailing.members|length > 1 %}
+            <div class="hint">Shared with
+                {% for member in case.mailing.members %}
+                    {% if member.pk != case.pk %}<a href="{% url 'case_detail' member.pk %}#pre-suit-demand">{{ member.case_number }}</a>{% endif %}
+                {% endfor %}
+            </div>
+        {% endif %}
+        {% if case.previous_tracking_number and not case.mailing_id %}
+            <div class="hint">Previous manual entry · {{ case.previous_tracking_number }}</div>
+        {% endif %}
+    </dd>
+</div>

@@ -1,6 +1,9 @@
 {% extends "main/case_base.html" %}
 {% load static tz %}
-{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/demands.css' %}">{% endblock %}
+{% block styles %}{{ block.super }}
+    <link rel="stylesheet" href="{% static 'main/demands.css' %}">
+    <link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">
+{% endblock %}
 {% block title %}{{ case.case_number }}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
 {% block back_url %}{% url 'case_list' %}{% if case.is_closed %}?status=closed{% endif %}{% endblock %}
@@ -78,9 +81,17 @@
                 {% if message.extra_tags == "demand" %}<p role="status" class="notice {{ message.tags }}">{{ message }}</p>{% endif %}
             {% endfor %}
             <dl class="case-grid two">
-                <div class="full"><dt>Certified mail tracking number</dt><dd>{{ case.tracking_number|default:"—" }}</dd></div>
+                {% include "main/case_mailing.html" %}
                 <div><dt>Pre-suit demand generated date</dt><dd>{{ case.psd_generated_date|date:"M j, Y"|default:"—" }}</dd></div>
-                <div><dt>Pre-suit demand sent date</dt><dd>{{ case.psd_sent_date|date:"M j, Y"|default:"—" }}</dd></div>
+                <div>
+                    <dt>Pre-suit demand sent date</dt>
+                    <dd>
+                        {{ case.psd_sent_date|date:"M j, Y"|default:"—" }}
+                        {% if can_edit and case.mailing_id %}
+                            <a class="hint" href="{% url 'case_edit' case.pk %}#pre-suit-demand">{% if case.psd_sent_date %}Edit date{% else %}Enter sent date{% endif %}</a>
+                        {% endif %}
+                    </dd>
+                </div>
             </dl>
             {% include "main/demand_letters.html" %}
         </section>

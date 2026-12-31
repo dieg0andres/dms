@@ -62,7 +62,10 @@ class CaseDocumentsForm(forms.Form):
         with ExitStack() as cleanup:
             with transaction.atomic():
                 case = case_form.save(commit=False)
-                case.save(actor=actor)
+                case.save(
+                    actor=actor, mailing_revision=case_form.data.get("mailing_revision", ""),
+                    confirm_shared=case_form.data.get("confirm_shared") == "yes",
+                )
                 for kind, upload in self.cleaned_data.items():
                     if not upload:
                         continue
@@ -100,7 +103,7 @@ class CaseForm(forms.ModelForm):
             "patient_first_name", "patient_last_name", "patient_middle_name",
             "policyholder_is_patient", "policyholder_first_name", "policyholder_last_name",
             "policyholder_middle_name", "service_start", "service_end", "provider_charge",
-            "amount_paid", "comments", "tracking_number", "psd_sent_date",
+            "amount_paid", "comments", "psd_sent_date",
         ]
         widgets = {
             field: forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"})
@@ -122,8 +125,23 @@ class CaseForm(forms.ModelForm):
             .order_by(Lower("short_name"), "pk")
         )
         insurer.empty_label = "Select an insurance company"
+        if self.instance.mailing_id:
+            insurer.disabled = True
+            insurer.help_text = "The insurer is fixed while a certified mail number is assigned."
+            if "psd_sent_date" in self.fields and self.instance.psd_sent_date:
+                self.fields["psd_sent_date"].required = True
         for field in ("provider_charge", "amount_paid"):
             self.fields[field].widget.attrs.update(min="0", inputmode="decimal")
+
+    def clean_psd_sent_date(self):
+        value = self.cleaned_data["psd_sent_date"]
+        if self.instance.mailing_id and value != self.instance.psd_sent_date:
+            members = self.instance.mailing.members
+            if any(c.is_closed for c in members):
+                raise forms.ValidationError("Reopen all cases in this envelope before changing the sent date.")
+            if len(members) > 1 and self.data.get("confirm_shared") != "yes":
+                raise forms.ValidationError("Confirm the sent date for all cases in this envelope.")
+        return value
 
 
 class ClosureReasonForm(forms.ModelForm):
@@ -133,6 +151,7 @@ class ClosureReasonForm(forms.ModelForm):
 
 
 class CloseCaseForm(forms.Form):
+    return_label = forms.BooleanField(required=False)
     reason = forms.ChoiceField(
         label="Reason for closing", widget=forms.RadioSelect,
         error_messages={"required": "Choose a reason for closing.", "invalid_choice": "Choose an available reason."},

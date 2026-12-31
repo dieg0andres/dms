@@ -5,7 +5,7 @@ SQLite database per environment.
 
 ## Directories
 
-The dashboard at `/` links to cases, case closure reasons, medical service
+The dashboard at `/` links to cases, certified mail, case closure reasons, medical service
 providers, insurance companies, lawyers, document templates and Django admin
 at `/admin/`.
 The provider, insurance company and lawyer directories
@@ -32,7 +32,7 @@ At `/cases`, add a case or open the patient’s name to review and edit it.
 Cases start in newest-first order. Case numbers stay on individual records.
 Search by case number, patient, claim or policy number, provider or insurer short name.
 Use the local loopback preview or sign in as staff with the appropriate
-case permissions. Active cases can be deleted in Django admin.
+case permissions. Django admin protects cases linked to certified mail from deletion.
 
 Each case links to one provider office and one insurance company. The case
 shows the linked provider name and the insurer’s current short name.
@@ -45,9 +45,45 @@ The optional **Comments** field stores multiline text on the case.
 Comments are visible on the case detail page and stay out of demand letters.
 
 Migration 0005 adds the Case table. SQLite generates a unique case number
-such as `DMS-000001` from the internal ID. The certified mail number and
-sent date can be entered independently. Case details show the date of the
-latest saved pre-suit demand letter.
+such as `DMS-000001` from the internal ID. Case details show the date of
+the latest saved pre-suit demand letter.
+
+### Certified mail
+
+1. Open **Certified mail** at `/certified-mail` and choose **Add tracking numbers**.
+   Enter one USPS Form 3800 label per line, in stack order. DMS accepts 22 digits
+   with or without spaces and preserves leading zeros. Valid entries are added
+   immediately. Skipped lines show errors and duplicates, including repeats
+   within the batch. The directory shows **Available**, **Assigned** and
+   **Sent** labels. Expand a case count to see the linked cases.
+2. On an active case with no sent date, select **Assign tracking number**
+   under **Pre-suit demand**. DMS takes the first available label in entry
+   order. If the same insurer has a pending envelope with only active cases,
+   confirm that the envelope is still open and going to the same address.
+   Select an existing envelope, use a new number or cancel.
+3. Generate the demand letter after assigning its number. Changing the
+   assignment leaves saved files unchanged. Check the warning beside an
+   older letter and generate a fresh copy before mailing.
+4. Use **Enter sent date** to open the case editor. For a shared envelope,
+   confirm the cases before saving the date. Corrections apply to the whole
+   envelope and require all its cases to be active. A sent label cannot be
+   unassigned or used again. DMS records the date entered by the operator
+   and does not contact USPS.
+
+Tracking numbers are optional. The insurer is fixed while a number is linked.
+**Unassign** removes the case from an unsent envelope. If it is the last case,
+confirm the label is usable before returning it to its original place in the queue.
+Closing a case removes it from a shared unsent envelope. For a single unsent
+case, check **Return unused label** to release the label, or leave it reserved
+on the closed case. Reopen the case to change that decision. Sent envelopes
+retain their links when cases close.
+
+Case viewers can read the inventory and case editors can add and assign labels.
+The Django admin inventory is read-only. Migration 0019 preserves previous
+manual entries, links valid numbers without guessing an assignment date and
+leaves other entries as historical text. Conflicting insurers or sent dates
+for the same label stop migration for review. New letters record the number
+printed at generation. Earlier files and templates stay unchanged.
 
 ### Closing and reopening cases
 

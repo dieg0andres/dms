@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from config.admin import local_preview
 
 from .case_filters import CaseFilters
+from .certified_mail import pending_envelopes
 from .forms import CaseDocumentsForm, CaseForm, CloseCaseForm, ReopenCaseForm
 from .models import Case, CaseConflict, CaseDocument, DemandTemplate, DocumentKind
 
@@ -96,12 +97,15 @@ def case_list(request):
 def case_detail(request, pk):
     if denied := require_access(request, "view"):
         return denied
-    case = get_object_or_404(case_records(), pk=pk)
+    case = get_object_or_404(case_records().select_related("mailing").prefetch_related("mailing__cases"), pk=pk)
     history = list(case.history.all())
     can_change = can_access(request, "change")
+    can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
     closure = history[0] if case.is_closed else None
     return render(request, "main/case_detail.html", {
         "master": DemandTemplate.objects.filter(active=True).first(),
+        "can_assign": can_assign,
+        "envelopes": pending_envelopes(case.insurance_company_id) if can_assign else [],
         "letters": case.demand_letters.all(),
         "case": case, "can_edit": can_change and not case.is_closed, "slots": document_slots(case),
         "history": history, "closure": closure,
@@ -134,7 +138,8 @@ def case_reopen(request, pk):
 def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
         return denied
-    case = get_object_or_404(Case, pk=pk) if pk is not None else None
+    case = get_object_or_404(Case.objects.select_related("mailing").prefetch_related("mailing__cases"),
+                             pk=pk) if pk is not None else None
     if case and case.is_closed:
         messages.error(request, "This case is closed. Reopen it before making changes.")
         return redirect("case_detail", pk=pk)
@@ -157,6 +162,8 @@ def case_form(request, pk=None):
         else:
             action = "closed" if closing else "updated" if case else "created"
             messages.success(request, f"{saved.case_number} was {action}.")
+            if "psd_sent_date" in form.changed_data and case and case.mailing_id and len(case.mailing.members) > 1:
+                messages.success(request, f"Updated the sent date for all {len(case.mailing.members)} cases.")
             if can_view:
                 return redirect("case_detail", pk=saved.pk)
             return redirect("case_add")

@@ -10,7 +10,7 @@ from config.admin import local_admin_preview
 
 from .forms import BaseCompanyNameFormSet, BaseContactFormSet, CaseForm
 from .models import (
-    Case, CaseDocument, CaseHistory, ClosureReason, DemandLetter, DemandTemplate, InsuranceCompany,
+    Case, CaseDocument, CaseHistory, CertifiedMail, ClosureReason, DemandLetter, DemandTemplate, InsuranceCompany,
     InsuranceCompanyName, InsuranceCompanyPersonalContact, Lawyer,
     MedicalServiceProvider, MedicalServiceProviderContact,
 )
@@ -103,7 +103,8 @@ class CaseAdmin(DirectoryAdmin):
     list_select_related = ("provider", "insurance_company")
     search_fields = ("case_number",)
     search_help_text = "Search by case number."
-    readonly_fields = ("case_number", "status", "created_at", "updated_at", "balance", "psd_generated_date")
+    readonly_fields = ("case_number", "status", "created_at", "updated_at", "balance", "psd_generated_date",
+                       "tracking_number", "previous_tracking_number")
     fieldsets = (
         (None, {"fields": ("case_number", "status", "created_at", "updated_at", "provider", "insurance_company",
                            "claim_number", "date_of_loss")}),
@@ -113,14 +114,20 @@ class CaseAdmin(DirectoryAdmin):
         ("Service and payment", {"fields": ("service_start", "service_end", "provider_charge",
                                             "amount_paid", "balance")}),
         (None, {"fields": ("comments",)}),
-        ("Pre-suit demand", {"fields": ("tracking_number", "psd_generated_date", "psd_sent_date")}),
+        ("Pre-suit demand", {"fields": ("tracking_number", "previous_tracking_number",
+                                        "psd_generated_date", "psd_sent_date")}),
     )
 
     def has_change_permission(self, request, obj=None):
         return not (obj and obj.is_closed) and super().has_change_permission(request, obj)
 
     def has_delete_permission(self, request, obj=None):
-        return not (obj and obj.is_closed) and super().has_delete_permission(request, obj)
+        return not (obj and (obj.is_closed or obj.mailing_id)) and super().has_delete_permission(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj and obj.mailing_id:
+            return (*self.readonly_fields, "psd_sent_date")
+        return self.readonly_fields
 
     def save_model(self, request, obj, form, change):
         obj.save(actor=request.user)
@@ -130,6 +137,38 @@ class CaseAdmin(DirectoryAdmin):
         if obj.provider_charge is None or obj.amount_paid is None:
             return None
         return f"${obj.balance:,.2f}"
+
+
+@admin.register(CertifiedMail)
+class CertifiedMailAdmin(admin.ModelAdmin):
+    list_display = ("label", "status", "assigned_on", "sent_date")
+    readonly_fields = fields = list_display
+    search_fields = ("number",)
+
+    def has_module_permission(self, request):
+        return self.has_view_permission(request)
+
+    def has_view_permission(self, request, obj=None):
+        return local_admin_preview(request) or (
+            super().has_view_permission(request, obj)
+            and (request.user.has_perm("main.view_case") or request.user.has_perm("main.change_case"))
+        )
+
+    @admin.display(description="Tracking number")
+    def label(self, obj):
+        return str(obj)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("cases")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(ClosureReason)

@@ -1,0 +1,63 @@
+.mail-number, #numbers {
+    font: 550 .97rem/1.65 ui-monospace, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+}
+.mail-list .mail-number { width: auto; white-space: nowrap; }
+.mail-list td[data-label] { width: auto; }
+.mail-list td[data-label="Insurer"] { white-space: normal; }
+.mail-list details a { display: block; margin-top: .35rem; }
+.mail-list .hint { font-size: .8rem; }
+.case-status.available { background: #ddf6e9; color: #14624e; }
+.case-status.assigned { background: #fff0d2; color: #80500e; }
+#numbers { margin-top: .4rem; }
+.mail-line { display: flex; align-items: center; gap: .65rem 1rem; flex-wrap: wrap; }
+.mail-line > a { margin-left: auto; font-size: .9rem; }
+.mail-line .button { font-size: .88rem; padding: .55rem .85rem; }
+.mail-warning { font-size: .87rem; margin-top: .3rem; color: #80500e; }
+.mail-dialog { width: min(94%, 38rem); font-weight: 400; font-size: .95rem; }
+.case-record .mail-dialog { padding-bottom: 1.75rem; }
+.mail-dialog .actions { flex-wrap: wrap; }
+.mail-dialog .actions [data-cancel-mail] { margin-right: auto; }
+.mail-dialog .button { padding-inline: 1rem; white-space: normal; }
+.envelope-option, .mail-check {
+    display: flex;
+    gap: .75rem;
+    align-items: center;
+    cursor: pointer;
+}
+.envelope-option {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: .85rem 1rem;
+    margin-top: .65rem;
+}
+.envelope-option:has(:checked) { background: #eff9f5; border-color: var(--teal); }
+.envelope-option span span { display: block; margin-top: .1rem; font-weight: 450; }
+.mail-check input, .case-grid .envelope-option input {
+    width: 1.05rem;
+    height: 1.05rem;
+    min-height: 0;
+    margin: 0;
+    flex: none;
+    accent-color: var(--teal);
+}
+.shared-date, #close-mail {
+    padding: .9rem 1rem;
+    background: #edf6f4;
+    border-radius: 9px;
+    margin-top: 1rem;
+}
+.shared-date .hint { margin-left: 1.8rem; }
+#close-mail p { margin: 0; }
+#close-mail p.hint { margin-top: .35rem; }
+.case-record select:disabled { opacity: 1; background: var(--canvas); }
+@media (max-width: 1050px) {
+    .mail-list .mail-number { font-size: .87rem; }
+    .mail-list :is(th, td) { padding-inline: .5rem; }
+}
+@media (max-width: 900px) {
+    .mail-list tbody tr { grid-template-columns: minmax(0, 1fr); }
+    .mail-list tbody td:last-child { grid-area: auto; }
+    .mail-list .mail-number { white-space: normal; }
+    .mail-list .case-status { width: fit-content; }
+}

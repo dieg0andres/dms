@@ -5,7 +5,7 @@
             {% csrf_token %}
             <input type="hidden" name="version" value="{{ master.pk }}">
             {% if not case.tracking_number %}
-                <div class="hint">The tracking number will be left blank. <a href="{% url 'case_edit' case.pk %}#id_tracking_number">Add it before generating</a></div>
+                <div class="hint">Without a certified mail label, the tracking number on the letter will be blank.</div>
             {% endif %}
             <div class="demand-actions">
                 <button class="button" type="submit">Generate demand letter</button>
@@ -25,6 +25,11 @@
             <div class="letter-info">
                 <strong>{{ letter.filename }}</strong> <span class="version-tag">Template v{{ letter.template_id }}</span>
                 <div class="hint">{{ letter.generated_at|timezone:"America/New_York"|date:"M j, Y · g:i:s A" }} ET</div>
+                {% if letter.tracking_number == None %}
+                    <div class="mail-warning">Earlier letter. Verify the tracking number before mailing.</div>
+                {% elif letter.tracking_number != case.tracking_number %}
+                    <div class="mail-warning">The tracking number has changed. Generate a new letter before mailing.</div>
+                {% endif %}
             </div>
             <div class="letter-actions">
                 <a href="{% url 'demand_download' case.pk letter.pk %}" aria-label="Download Word document {{ letter.filename }}">Download Word</a>

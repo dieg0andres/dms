@@ -1,0 +1,115 @@
+{% extends "main/case_base.html" %}
+{% load static %}
+{% block title %}Certified mail{% endblock %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">{% endblock %}
+{% block back_url %}{% url 'home' %}{% endblock %}
+{% block back_label %}Dashboard{% endblock %}
+{% block body %}
+    <div class="title-row">
+        <div>
+            <h1>Certified mail</h1>
+            <div class="hint">{{ available }} label{{ available|pluralize }} available · Assigned in entry order</div>
+        </div>
+        {% if can_edit %}
+            <button type="button" class="button" data-mail-dialog="add-labels" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+                Add tracking numbers
+            </button>
+        {% endif %}
+    </div>
+    {% if can_edit %}
+        <dialog class="status-dialog mail-dialog" id="add-labels" aria-labelledby="add-title">
+            <form method="post" autocomplete="off">
+                {% csrf_token %}
+                <h2 id="add-title">Add tracking numbers</h2>
+                <p>Enter the labels in the same order as the stack. Spaces between digits are optional.</p>
+                <label for="numbers">One 22-digit number per line</label>
+                <textarea name="numbers" id="numbers" rows="9" required autofocus spellcheck="false"
+                          aria-describedby="batch-hint"></textarea>
+                <div class="hint" id="batch-hint">DMS adds valid numbers and lists any duplicates or errors for review.</div>
+                <div class="actions">
+                    <button class="button secondary" type="button" data-cancel-mail>Cancel</button>
+                    <button class="button" type="submit">Add numbers</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+    {% if rejected %}
+        <div role="alert" class="notice error">
+            <strong>{{ rejected|length }} entr{{ rejected|length|pluralize:"y,ies" }} skipped</strong>
+            <ul>
+                {% for line, value, reason in rejected %}
+                    <li>Line {{ line }} · <code>{{ value }}</code> — {{ reason }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+    <form class="panel" method="post" autocomplete="off">
+        {% csrf_token %}
+        <input type="hidden" name="status" value="{{ status }}">
+        <div class="search" role="search">
+            <input type="search" name="q" value="{{ query }}" placeholder="Tracking number, insurer or case number"
+                   aria-label="Find a tracking number, insurer or case number">
+            <button class="button secondary" type="submit">Search</button>
+            {% if query or status != "All" %}<a href="{% url 'certified_mail' %}">Clear all</a>{% endif %}
+            <span class="count">{{ page.paginator.count }} label{{ page.paginator.count|pluralize }}</span>
+        </div>
+        <div class="case-tabs" role="group" aria-label="Label status">
+            {% for option in statuses %}
+                <button type="submit" name="show_status" value="{{ option }}"
+                        aria-pressed="{% if status == option %}true{% else %}false{% endif %}">{{ option }}</button>
+            {% endfor %}
+        </div>
+        {% if page %}
+            <table class="mail-list">
+                <thead>
+                    <tr>
+                        <th scope="col">Tracking number</th><th scope="col">Status</th>
+                        <th scope="col">Assigned date</th><th scope="col">Sent date</th>
+                        <th scope="col">Insurance company</th><th scope="col">Cases</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for label in page %}
+                        <tr>
+                            <th scope="row" class="mail-number">{{ label }}</th>
+                            <td data-label="Status"><span class="case-status {{ label.status|lower }}">{{ label.status }}</span></td>
+                            <td data-label="Assigned date">{{ label.assigned_on|date:"M j, Y"|default:"—" }}</td>
+                            <td data-label="Sent date">{{ label.sent_date|date:"M j, Y"|default:"—" }}</td>
+                            <td data-label="Insurer">{{ label.members.0.insurance_company.short_name|default:"—" }}</td>
+                            <td data-label="Cases">
+                                {% if label.members %}
+                                    <details>
+                                        <summary>{{ label.members|length }} case{{ label.members|length|pluralize }}</summary>
+                                        {% for member in label.members %}
+                                            <a href="{% url 'case_detail' member.pk %}#pre-suit-demand">{{ member.case_number }}</a>
+                                            {% if member.is_closed %}<span class="hint">Closed</span>{% endif %}
+                                        {% endfor %}
+                                    </details>
+                                {% else %}—{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty">
+                {% if query or status != "All" %}
+                    <h2>No matching labels</h2>
+                    <p><a href="{% url 'certified_mail' %}">Show all tracking numbers</a></p>
+                {% else %}
+                    <h2>No tracking numbers yet</h2>
+                    {% if can_edit %}<p>Add the numbers from a pack of USPS Form 3800 labels to get started.</p>{% endif %}
+                {% endif %}
+            </div>
+        {% endif %}
+        {% if page.has_other_pages %}
+            <nav class="pagination" aria-label="Pages">
+                {% if page.has_previous %}<button class="button secondary" name="page" value="{{ page.previous_page_number }}">Previous</button>{% endif %}
+                <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+                {% if page.has_next %}<button class="button secondary" name="page" value="{{ page.next_page_number }}">Next</button>{% endif %}
+            </nav>
+        {% endif %}
+    </form>
+    <script src="{% static 'main/certified_mail.js' %}"></script>
+{% endblock %}
