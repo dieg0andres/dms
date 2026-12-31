@@ -522,6 +522,7 @@ class DocumentKind(models.TextChoices):
     CMS_1500 = "cms_1500", "CMS 1500"
     LEDGER = "ledger", "Ledger"
     EXPLANATION = "explanation_of_benefits", "Explanation of benefits"
+    BUNDLED = "bundled_documents", "Bundled documents"
 
 
 def case_document_path(document, filename):
