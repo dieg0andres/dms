@@ -51,6 +51,17 @@ dates stay blank. To find letters awaiting mailing, filter **PSD generated**
 to **Yes** and **PSD sent** to **No**. Verify the letter’s tracking number
 on the case before mailing.
 
+To record today’s sent date, check the cases and choose **Mark PSD as sent**.
+The header checkbox selects eligible rows on the current page. Changing
+the page, sort order or filters clears the selection. This action is
+available to case editors for active, unsent cases with a tracking number
+and a saved demand letter. Every case in a shared envelope must qualify.
+Review the cases grouped by tracking number, including any additional
+cases outside the current view. Confirm those additional cases if prompted,
+then choose **Save PSD sent date**. DMS records today’s Eastern date for the
+whole group together. This only records mailing. It does not send or
+generate letters. Use the individual case editor for a different date.
+
 The case detail page shows a name that combines the provider’s current short name,
 the patient’s last name and the date of loss, as in
 **Harbor West - García-López - 01NOV26**. Corrections update the displayed name

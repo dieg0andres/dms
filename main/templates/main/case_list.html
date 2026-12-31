@@ -66,11 +66,38 @@
             {{ filters.insurer_status.errors }}
         </div>
         <noscript><button type="submit" class="button secondary">Apply status</button></noscript>
+        {% if can_edit %}
+            <div class="sent-controls">
+                <input type="hidden" name="current_page" value="{{ page.number }}">
+                <span role="status" data-selected-count></span>
+                <button class="button" name="review_sent" value="yes">Mark PSD as sent</button>
+            </div>
+        {% endif %}
     </div>
+    {% if review %}{% include "main/case_sent_review.html" %}{% endif %}
+    {% if can_edit %}<script src="{% static 'main/case_selection.js' %}" defer></script>{% endif %}
+{% endblock %}
+{% block selection_header %}
+    {% if can_edit %}
+        <th class="case-check" scope="col">
+            <label title="Select all eligible cases on this page" hidden>
+                <input type="checkbox" aria-label="Select all eligible cases on this page" data-select-page>
+            </label>
+        </th>
+    {% endif %}
 {% endblock %}
 {% block rows %}
     {% for case in page %}
         <tr>
+            {% if can_edit %}
+                <td class="case-check">
+                    <label{% if case.sent_blocker %} title="{{ case.sent_blocker }}"{% endif %}>
+                        <input type="checkbox" name="selected" value="{{ case.pk }}"
+                               aria-label="Select {{ case.patient_name }}{% if case.sent_blocker %}. {{ case.sent_blocker }}{% endif %}"
+                               {% if case.sent_blocker %}disabled{% elif case.pk in selected %}checked{% endif %}>
+                    </label>
+                </td>
+            {% endif %}
             <th scope="row">
                 <a href="{% url 'case_detail' case.pk %}">{{ case.patient_name }}</a>
                 <span class="case-status {{ case.status }}">{{ case.get_status_display }}</span>

@@ -1,0 +1,31 @@
+<dialog class="status-dialog sent-review" aria-labelledby="sent-title" open>
+    <h2 id="sent-title">Mark PSD as sent for {{ review.total }} case{{ review.total|pluralize }}?</h2>
+    <p>PSD sent date · <strong>{{ review.today|date:"M j, Y" }}</strong> (today, Eastern time)</p>
+    <div class="sent-envelopes">
+        {% for envelope in review.envelopes %}
+            <section>
+                <div class="sent-number">{{ envelope }}</div>
+                {% for member in envelope.members %}
+                    <div class="sent-member">
+                        <strong>{{ member.patient_name }}</strong>
+                        {% if member.pk not in selected %}<span class="sent-note">Also in this envelope</span>{% endif %}
+                        <div class="hint">{{ member.case_number }} · {{ member.provider.short_name }} · Loss {{ member.date_of_loss|date:"M j, Y" }}</div>
+                        {% if member.saved_tracking != member.tracking_number %}
+                            <div class="sent-note">Check the mailed copy. The latest saved letter has a different or missing tracking number.</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </section>
+        {% endfor %}
+    </div>
+    {% if review.additional %}
+        <label class="include-shared">
+            <input type="checkbox" name="include_shared" value="yes" required>
+            Include {{ review.additional }} additional case{{ review.additional|pluralize }} listed above.
+        </label>
+    {% endif %}
+    <div class="actions">
+        <button class="button secondary" type="submit" data-cancel-sent formnovalidate autofocus>Cancel</button>
+        <button class="button" name="confirm_sent" value="{{ review.revision }}">Save PSD sent date</button>
+    </div>
+</dialog>

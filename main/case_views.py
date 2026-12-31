@@ -6,6 +6,7 @@ from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -13,6 +14,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from config.admin import local_preview
 
 from .case_filters import CaseFilters
+from .case_sending import mark_sent, review_sending, sent_blocker, with_envelopes
 from .certified_mail import pending_envelopes
 from .forms import CaseDocumentsForm, CaseForm, CloseCaseForm, ReopenCaseForm
 from .models import Case, CaseConflict, CaseDocument, DemandTemplate, DocumentKind
@@ -83,15 +85,44 @@ def case_document_delete(request, pk, document_id):
 @require_http_methods(["GET", "HEAD", "POST"])
 @timezone.override("America/New_York")
 def case_list(request):
-    if denied := require_access(request, "view"):
+    sending = "review_sent" in request.POST or "confirm_sent" in request.POST
+    if denied := require_access(request, "change" if sending else "view"):
         return denied
-    data = request.POST if request.method == "POST" else {
+    can_edit = can_access(request, "change")
+    data = request.POST.copy() if request.method == "POST" else {
         key: request.GET[key] for key in ("status", "provider_status", "insurer_status") if key in request.GET
     }
-    context = CaseFilters(data).context(case_records())
+    if sending:
+        data["page"] = data.get("current_page", "1")
+    filters = CaseFilters(data)
+    rows = with_envelopes(case_records()) if can_edit else case_records()
+    context = filters.context(rows)
+    if sending:
+        checked = data.getlist("selected")
+        selected = {case.pk for case in context["page"] if str(case.pk) in checked}
+        try:
+            if not checked:
+                raise CaseConflict("Select at least one case.")
+            if len(selected) != len(checked):
+                raise CaseConflict("The selection changed. Review the current page and try again.")
+            if "review_sent" in data:
+                context.update(review=review_sending(selected), selected=selected)
+            else:
+                count, today = mark_sent(selected, data["confirm_sent"], data.get("include_shared") == "yes")
+                noun = "case" if count == 1 else "cases"
+                messages.success(request, f"Marked PSD as sent for {count} {noun} on {date_format(today, 'M j, Y')}.")
+        except CaseConflict as exc:
+            messages.error(request, f"{exc} No sent dates were saved.")
+        if "review" not in context:
+            context = filters.context(rows)
+    if can_edit:
+        for case in context["page"]:
+            case.sent_blocker = sent_blocker(case)
     # Keep the status controls available even if every case has been closed.
     context["show_table"] = context["show_table"] or Case.objects.exists()
-    return render(request, "main/case_list.html", {**context, "can_add": can_access(request, "add")})
+    return render(request, "main/case_list.html", {
+        **context, "can_edit": can_edit, "can_add": can_access(request, "add"),
+    })
 
 
 @never_cache

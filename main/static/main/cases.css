@@ -15,6 +15,29 @@
 .case-list :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .case-list td a { font-weight: 500; }
 .case-list th:last-child .table-heading { justify-content: flex-end; }
+.case-list .case-check:first-child { width: 1%; padding-inline: .7rem 0; }
+.case-check label:not([hidden]) { display: grid; place-items: center; width: 2rem; height: 2rem; cursor: pointer; }
+.case-check input, .include-shared input {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--teal);
+    cursor: pointer;
+}
+.case-check :disabled, .case-check label:has(:disabled) { cursor: not-allowed; }
+.case-list tbody tr:has(.case-check :checked) { background: #edf9f6; }
+.sent-controls { margin-left: auto; display: flex; align-items: center; gap: .85rem; color: var(--teal); font-size: .9rem; }
+.sent-controls .button { font-size: .9rem; padding: .55rem 1rem; }
+.sent-controls .button:disabled { background: #e7eded; color: var(--muted); cursor: not-allowed; }
+.case-options:has(.sent-controls button:enabled) {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: white;
+    box-shadow: 0 0 0 .65rem white;
+}
 @media (min-width: 901px) {
     .case-list td[data-label="Tracking"] { text-align: center; }
     .case-list td:nth-last-child(-n+6) { white-space: nowrap; }
@@ -26,13 +49,14 @@
     .case-list :is(td, th):last-child { padding-right: 1rem; }
     .case-list tbody th a { font-size: .92rem; }
 }
-@media (min-width: 901px) and (max-width: 1100px) {
+@media (min-width: 901px) and (max-width: 1150px) {
     .case-list :is(td, th) { padding-inline: .35rem; }
     .case-list td[data-label]:not(:last-child) { white-space: normal; }
     .case-list .table-filter summary { padding-inline: .22rem; }
     .case-list .table-sort { gap: 0; }
     .case-list th:not([aria-sort]) .table-sort svg { display: none; }
     .case-list td[data-label="Date of loss"] { min-width: 5.5rem; }
+    .case-list .case-check:first-child { padding-inline: .2rem 0; }
 }
 .case-record { --pad: clamp(1.25rem, 4vw, 2rem); }
 .case-record section { padding: 1.5rem var(--pad); }
@@ -91,6 +115,12 @@
 }
 @media (max-width: 900px) {
     .case-directory { width: 90%; }
+    .case-list thead .case-check { display: none; }
+    .case-list tbody tr:has(.case-check) { grid-template-columns: auto 1fr auto; }
+    .case-list tbody .case-check:first-child { width: auto; padding: 0; }
+    .case-list tbody .case-check + th { padding: 0; border: 0; }
+    .case-list tbody .case-check label { width: 1.25rem; height: 1.5rem; }
+    .case-list tbody .case-check ~ td:last-child { grid-column: 3; }
     .case-list tbody th, .case-list td[data-label] { width: auto; }
     .case-list td:last-child { grid-area: 1 / 2; display: block; }
     .case-list td:last-child::before { content: none; }
@@ -278,6 +308,18 @@
 .status-dialog input[type=text], .status-dialog textarea { margin-top: .25rem; }
 .status-dialog .actions { gap: .8rem; padding: 1.2rem 0 0; margin-top: 1.35rem; }
 .status-dialog fieldset .actions { position: sticky; bottom: 0; background: white; padding-block: 1rem; }
+
+/* Review the complete set of envelopes before recording a sent date. */
+.status-dialog.sent-review { width: min(94%, 36rem); }
+.sent-envelopes { max-height: 44dvh; overflow: auto; border-block: 1px solid var(--line); }
+.sent-number { background: var(--canvas); font: 550 .92rem ui-monospace, monospace; padding: .65rem .75rem; }
+.sent-member { padding: .65rem .75rem; font-size: .93rem; }
+.sent-member + .sent-member { border-top: 1px solid var(--line); }
+.sent-note { font-size: .85rem; color: #80500e; }
+.sent-member strong + .sent-note { margin-left: .35rem; }
+.include-shared { display: flex; align-items: center; gap: .7rem; margin-top: 1rem; cursor: pointer; }
+.sent-review .actions { border: 0; padding: 0; }
+.sent-review .secondary { margin-right: auto; }
 
 /* Shared closure reasons */
 .reason-editor + section, .reason-row + .reason-row { border-top: 1px solid var(--line); }

@@ -32,6 +32,7 @@
             <table class="summary-table {% block table_class %}{% endblock %}">
                 <thead>
                     <tr>
+                        {% block selection_header %}{% endblock %}
                         {% for column in columns %}
                             {% include "main/table_column.html" %}
                         {% endfor %}

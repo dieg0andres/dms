@@ -104,8 +104,8 @@
     .table-filter-menu :is(input, select) { font-size: 1rem; }
 }
 @media (min-width: 651px) and (max-width: 900px) {
-    .summary-table th:nth-child(3n+2) .table-filter-menu { left: 50%; transform: translateX(-50%); }
-    .summary-table th:nth-child(3n) .table-filter-menu { left: auto; right: .6rem; }
+    .summary-table th:nth-child(3n+2 of :not(.case-check)) .table-filter-menu { left: 50%; transform: translateX(-50%); }
+    .summary-table th:nth-child(3n of :not(.case-check)) .table-filter-menu { left: auto; right: .6rem; }
     .summary-table thead tr:has(.table-actions) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .summary-table thead tr:has(.table-actions) th { grid-column: span 2; }
     .summary-table thead tr:has(.table-actions) th:nth-child(n+4) { grid-column: span 3; }
@@ -113,7 +113,7 @@
 @media (max-width: 650px) {
     .summary-table thead tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .summary-table thead th:has(+ .table-actions) { grid-column: 1 / -1; }
-    .summary-table th:nth-child(even) .table-filter-menu { left: auto; right: .6rem; }
+    .summary-table th:nth-child(even of :not(.case-check)) .table-filter-menu { left: auto; right: .6rem; }
     .table-panel .clear-all { text-align: center; }
     .table-filter-tags { padding-inline: 1.2rem; }
     .table-panel .pagination { gap: .75rem; padding: 1rem; flex-wrap: wrap; }
