@@ -1,13 +1,17 @@
 {% load tz %}
 {% if can_edit %}
-    {% if not case.mailing_id %}
+    {% if wants_resend and case.response_at %}
+        <p class="mail-warning">Review the response before changing or removing the resend recommendation.</p>
+    {% elif wants_resend and not case.preparing_resend %}
+        <p class="hint">Assign a new tracking number to prepare the replacement PSD.</p>
+    {% elif not case.mailing_id %}
         <p class="hint">Generating a demand letter requires an assigned certified mail tracking number.</p>
     {% elif master %}
         <form class="generate-letter" method="post" action="{% url 'demand_generate' case.pk %}">
             {% csrf_token %}
             <input type="hidden" name="version" value="{{ master.pk }}">
             <div class="demand-actions">
-                <button class="button" type="submit">Generate demand letter</button>
+                <button class="button" type="submit">{% if case.preparing_resend %}Generate replacement PSD{% else %}Generate demand letter{% endif %}</button>
                 <a href="{% url 'document_templates' %}">Master template v{{ master.pk }}</a>
             </div>
             <p class="hint">Each new letter includes all official insurer names. The sent date stays unchanged.</p>
@@ -20,12 +24,16 @@
     <h3 class="saved-title">Saved letters</h3>
     {% for letter in letters %}
         {% url 'demand_pdf' case.pk letter.pk as pdf_url %}
-        <div class="demand-row">
+        <div class="demand-row" id="letter-{{ letter.pk }}">
             <div class="letter-info">
                 <strong>{{ letter.filename }}</strong> <span class="version-tag">Template v{{ letter.template_id }}</span>
                 <div class="hint">{{ letter.generated_at|timezone:"America/New_York"|date:"M j, Y · g:i:s A" }} ET</div>
-                {% if letter.tracking_number == None %}
+                {% if letter.canceled_at %}
+                    <span class="version-tag">Not sent</span> <span class="hint">Canceled {{ letter.canceled_at|timezone:"America/New_York"|date:"M j, Y" }} · {{ letter.tracking_number }}</span>
+                {% elif letter.tracking_number == None %}
                     <div class="mail-warning">Earlier letter. Verify the tracking number before mailing.</div>
+                {% elif letter.deliveries.all %}
+                    <div class="hint">Sent {{ letter.deliveries.all.0.sent_date|date:"M j, Y" }} · {{ letter.tracking_number }}</div>
                 {% elif letter.tracking_number != case.tracking_number %}
                     <div class="mail-warning">The tracking number has changed. Generate a new letter before mailing.</div>
                 {% endif %}
@@ -33,9 +41,11 @@
             <div class="letter-actions">
                 <a href="{% url 'demand_download' case.pk letter.pk %}" aria-label="Download Word document {{ letter.filename }}">Download Word</a>
                 <a href="{{ pdf_url }}" aria-label="Download PDF {{ letter.pdf_filename }}">Download PDF</a>
-                <button type="button" class="print-file" data-pdf-url="{{ pdf_url }}" hidden
-                        aria-label="Print {{ letter.filename }} generated {{ letter.generated_at|timezone:'America/New_York'|date:'M j, Y g:i:s A' }} ET">Print</button>
-                {% if can_edit %}
+                {% if not letter.canceled_at and not letter.blocked %}
+                    <button type="button" class="print-file" data-pdf-url="{{ pdf_url }}" hidden
+                            aria-label="Print {{ letter.filename }} generated {{ letter.generated_at|timezone:'America/New_York'|date:'M j, Y g:i:s A' }} ET">Print</button>
+                {% endif %}
+                {% if can_edit and not letter.canceled_at and not letter.archived %}
                     <a class="delete-letter" href="{% url 'demand_delete' case.pk letter.pk %}" aria-label="Delete {{ letter.filename }} generated {{ letter.generated_at|timezone:'America/New_York'|date:'M j, Y g:i:s A' }} ET">Delete</a>
                 {% endif %}
             </div>

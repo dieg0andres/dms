@@ -1,0 +1,223 @@
+from datetime import timedelta
+
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from .case_sending import mark_sent, review_sending
+from .certified_mail import EASTERN, add_numbers, available_labels, change_mailing, resolve_label
+from .demands import generate_letter
+from .lifecycle import apply_recommendations, review_recommendations, with_stages
+from .models import Case, CaseConflict, CertifiedMail, DemandLetter
+from .test_case_sending import CaseSelectionFixtures
+
+
+@override_settings(DEBUG=True)
+class ResendTests(CaseSelectionFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.localdate(timezone=EASTERN)
+        self.old = self.today - timedelta(days=50)
+        self.original = self.case.mailing
+        self.original_id = self.original.pk
+        add_numbers("1000000000000000000001\n1000000000000000000002\n1000000000000000000003")
+
+    def fresh(self, case):
+        return with_stages(Case.objects.with_envelopes()).get(pk=case.pk)
+
+    def first_send(self):
+        self.case.refresh_from_db()
+        self.case.psd_sent_date = self.old
+        self.case.save(mailing_revision=self.case.mailing.revision, confirm_shared=True)
+        self.case.refresh_from_db()
+
+    def recommend(self, action, *cases, decisions=None):
+        selection = {case.pk for case in cases}
+        review = review_recommendations(selection, action)
+        return apply_recommendations(selection, action, review["revision"], None, decisions or {})
+
+    def prepare(self, case, shared=None, generate=True):
+        self.recommend("resend", case)
+        if shared:
+            shared.refresh_from_db()
+        change_mailing(case.pk, "share" if shared else "new", str(self.insurer.pk),
+                       shared.mailing.revision if shared else "")
+        case.refresh_from_db()
+        if generate:
+            return generate_letter(case.pk, self.version)
+
+    def manual(self, case, sent="", **extra):
+        case.refresh_from_db()
+        data = {
+            "provider": case.provider_id, "insurance_company": case.insurance_company_id,
+            "patient_first_name": "Jamie", "patient_last_name": "Doe", "policyholder_is_patient": "on",
+            "claim_number": "010-AA", "date_of_loss": "2026-01-01", "service_start": "2026-01-02",
+            "service_end": "2026-01-03", "provider_charge": "12400.00", "amount_paid": "100.22",
+            "mailing_revision": case.mailing.revision, "psd_sent_date": sent, **extra,
+        }
+        return self.client.post(reverse("case_edit", args=[case.pk]), data, follow=True)
+
+    def test_two_resends_preserve_original_no_clock_reset_until_actually_mailed(self):
+        self.first_send()
+        self.recommend("resend", self.case)
+        with self.assertRaises(CaseConflict):
+            generate_letter(self.case.pk, self.version)
+        self.prepare(self.case, generate=False)
+        self.assertEqual(self.case.psd_sent_date, self.old)
+        with self.assertRaises(CaseConflict):
+            review_sending({self.case.pk})
+        replacement = generate_letter(self.case.pk, self.version)
+        self.assertNotEqual(replacement.tracking_number, self.letter.tracking_number)
+        self.assertFalse(available_labels().filter(pk=self.original_id).exists())
+        self.assertEqual(self.fresh(self.case).stage, "resend")
+        self.assertContains(self.manual(self.case), "Case updated")
+        self.assertEqual(self.fresh(self.case).psd_sent_date, self.old)
+        self.assertContains(self.manual(self.case, self.today), "Case updated")
+        case = self.fresh(self.case)
+        self.assertEqual((case.days_waiting, case.stage, case.preparing_resend), (0, "waiting", False))
+        self.assertEqual(case.deliveries.count(), 2)
+        self.assertEqual(case.deliveries.first().letter_id, replacement.pk)
+        self.prepare(case)
+        review = review_sending({case.pk})
+        mark_sent({case.pk}, review["revision"], False)
+        self.assertEqual(case.deliveries.count(), 3)
+        self.assertEqual(case.deliveries.last().sent_date, self.old)
+        self.assertEqual(len(set(case.deliveries.values_list("mailing_id", flat=True))), 3)
+        self.assertEqual(self.fresh(case).stage, "waiting")
+        self.assertContains(self.client.get(self.detail), "Resend 2")
+        self.assertNotContains(self.client.get(self.detail), reverse("demand_delete", args=[case.pk, replacement.pk]))
+        self.assertTrue(self.letter.file.storage.exists(self.letter.file.name))
+
+    def test_late_response_blocks_generation_print_and_send_then_cancel_returns_to_received(self):
+        self.first_send()
+        letter = self.prepare(self.case)
+        label = self.case.mailing
+        review = review_sending({self.case.pk})
+        response = self.client.post(reverse("case_correspondence", args=[self.case.pk]), {
+            "sender": f"insurer:{self.insurer.pk}", "payment_included": "no", "channel": "mail",
+            "correspondence_date": self.old, "psd_response": "on",
+        })
+        self.assertEqual(response.status_code, 200)
+        case = self.fresh(self.case)
+        self.assertEqual(case.stage, "resend")
+        self.assertContains(self.client.get(self.detail), "Resend blocked")
+        with self.assertRaises(CaseConflict):
+            generate_letter(case.pk, self.version)
+        with self.assertRaises(CaseConflict):
+            mark_sent({case.pk}, review["revision"], False)
+        self.assertEqual(self.client.post(self.listing, {"print_psds": "yes", "selected": case.pk}).status_code, 409)
+        result = self.client.post(reverse("case_recommend", args=[case.pk]), {
+            "state": case.updated_at.isoformat(), "action": "remove", "envelope": case.mailing.revision,
+            f"label_{label.pk}": "pending",
+        }, follow=True)
+        self.assertContains(result, "Not sent")
+        case = self.fresh(case)
+        self.assertEqual((case.mailing_id, case.psd_sent_date, case.stage), (self.original_id, self.old, "received"))
+        self.assertTrue(DemandLetter.objects.get(pk=letter.pk).canceled_at)
+        label.refresh_from_db()
+        self.assertEqual(label.status, "Pending review")
+        self.assertNotIn(label, available_labels())
+        resolve_label(label.pk, "available")
+        self.assertIn(label, available_labels())
+
+    def test_shared_cancellation_keeps_sibling_eligible_and_old_history(self):
+        other = self.another(shared=True)
+        self.first_send()
+        canceled = self.prepare(self.case)
+        sent = self.prepare(other, shared=self.case)
+        self.assertEqual(self.fresh(other).mailing_id, self.case.mailing_id)
+        review = review_recommendations({self.case.pk}, "closure")
+        self.assertEqual(review["labels"], [])
+        self.recommend("closure", self.case)
+        canceled.refresh_from_db()
+        self.assertIsNotNone(canceled.canceled_at)
+        self.assertEqual(self.fresh(self.case).mailing_id, self.original_id)
+        self.assertEqual(self.fresh(other).mailing.status, "Assigned")
+        approved = review_sending({other.pk})
+        self.assertEqual(approved["total"], 1)
+        mark_sent({other.pk}, approved["revision"], False)
+        self.assertEqual(self.fresh(other).deliveries.first().letter_id, sent.pk)
+        self.assertEqual(self.fresh(self.case).psd_sent_date, self.old)
+        self.assertEqual(self.fresh(self.case).stage, "closure")
+        changed = self.old - timedelta(days=1)
+        self.assertContains(self.manual(self.case, changed), "Confirm the sent date")
+        self.manual(self.case, changed, confirm_shared="yes")
+        self.assertEqual(self.fresh(other).psd_sent_date, self.today)
+        self.assertEqual(self.fresh(other).deliveries.last().sent_date, changed)
+
+    def test_bulk_disposition_one_per_vacated_envelope_rechecks_membership(self):
+        other = self.another(shared=True)
+        self.first_send()
+        first = self.prepare(self.case)
+        initial = review_recommendations({self.case.pk}, "remove")
+        label = self.case.mailing
+        second = self.prepare(other, shared=self.case)
+        with self.assertRaises(CaseConflict):
+            apply_recommendations({self.case.pk}, "remove", initial["revision"], None, {label.pk: "available"})
+        url = reverse("bulk_recommendations")
+        data = {"recommendation": "remove", "selected": [self.case.pk, other.pk]}
+        review = self.client.post(url, data)
+        self.assertContains(review, f'name="label_{label.pk}"', count=1)
+        self.assertEqual(self.client.post(url, {
+            **data, "confirm": review.context["review"]["revision"], f"label_{label.pk}": "unavailable",
+        }).status_code, 204)
+        label.refresh_from_db()
+        self.assertEqual(label.status, "Unavailable")
+        self.assertNotIn(label, available_labels())
+        for letter in (first, second):
+            letter.refresh_from_db()
+            self.assertIsNotNone(letter.canceled_at)
+            self.assertEqual(self.fresh(letter.case).stage, "due")
+            self.assertTrue(letter.file.storage.exists(letter.file.name))
+
+    def test_stale_unassign_and_foreign_label_decisions_do_not_cancel_a_new_attempt(self):
+        self.first_send()
+        earlier = self.prepare(self.case)
+        label = self.case.mailing
+        revision = label.revision
+        change_mailing(self.case.pk, "unassign", str(self.insurer.pk), revision, decision="available")
+        change_mailing(self.case.pk, "new", str(self.insurer.pk), None)
+        self.assertEqual(self.fresh(self.case).mailing_id, label.pk)
+        with self.assertRaises(CaseConflict):
+            change_mailing(self.case.pk, "unassign", str(self.insurer.pk), revision, decision="available")
+        with self.assertRaises(CaseConflict):
+            review_sending({self.case.pk})
+        with self.assertRaises(CaseConflict):
+            self.recommend("remove", self.case, decisions={self.original.pk: "available"})
+        self.assertTrue(self.fresh(self.case).preparing_resend)
+        self.assertTrue(earlier.file.storage.exists(earlier.file.name))
+
+    def test_multiple_labels_can_be_decided_independently_in_one_bulk_confirmation(self):
+        other = self.another(shared=True)
+        self.first_send()
+        self.prepare(self.case)
+        self.prepare(other)
+        labels = [case.mailing_id for case in (self.case, other)]
+        url = reverse("bulk_recommendations")
+        data = {"recommendation": "suit", "selected": [self.case.pk, other.pk]}
+        review = self.client.post(url, data)
+        self.assertContains(review, 'class="label-decision"', count=2)
+        result = self.client.post(url, {
+            **data, "confirm": review.context["review"]["revision"],
+            f"label_{labels[0]}": "available", f"label_{labels[1]}": "pending",
+        })
+        self.assertEqual(result.status_code, 204)
+        self.assertTrue(available_labels().filter(pk=labels[0]).exists())
+        self.assertEqual(CertifiedMail.objects.get(pk=labels[1]).status, "Pending review")
+        for case in (self.case, other):
+            self.assertEqual(self.fresh(case).stage, "suit")
+            self.assertEqual(self.fresh(case).mailing_id, self.original_id)
+
+    def test_close_while_preparing_removes_only_that_member(self):
+        other = self.another(shared=True)
+        self.first_send()
+        self.prepare(self.case)
+        self.prepare(other, shared=self.case)
+        new_label = self.case.mailing
+        self.assertContains(self.manual(self.case, action="close", reason="other", other_reason="Done"), "Case closed")
+        self.assertEqual(self.fresh(self.case).history.first().previous_stage, "Resend PSD")
+        self.assertEqual(self.fresh(self.case).mailing_id, self.original_id)
+        self.assertEqual(self.fresh(other).mailing_id, new_label.pk)
+        self.manual(other, action="close", reason="other", other_reason="Done", label_decision="available")
+        self.assertIn(new_label, available_labels())
+        self.assertEqual(self.fresh(other).mailing_id, self.original_id)

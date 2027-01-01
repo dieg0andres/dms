@@ -1,6 +1,16 @@
 {% load tz %}
 {% if case.stage %}
 <span class="case-stage stage-{{ case.stage }}">
-    <span>{{ case.stage_label }}</span>{% if case.stage == "waiting" or case.stage == "due" %}<span>{{ case.days_waiting }} day{{ case.days_waiting|pluralize }}</span>{% elif case.stage == "received" %}<span>{{ case.response_at|timezone:"America/New_York"|date:"M j, Y" }}</span>{% elif case.recommended_at %}<span>{{ case.recommended_at|timezone:"America/New_York"|date:"M j, Y" }}</span>{% endif %}
+    <span>{{ case.stage_label }}</span>
+    {% if case.stage == "waiting" or case.stage == "due" %}
+        <span>{{ case.days_waiting }} day{{ case.days_waiting|pluralize }}</span>
+    {% elif case.stage == "received" %}
+        <span>{{ case.response_at|timezone:"America/New_York"|date:"M j, Y" }}</span>
+    {% elif case.recommended_at %}
+        <span>{{ case.recommended_at|timezone:"America/New_York"|date:"M j, Y" }}</span>
+    {% endif %}
+    {% if case.stage == "resend" and case.response_at and not wants_resend %}
+        <small class="stage-response">Response received · Resend blocked</small>
+    {% endif %}
 </span>
 {% else %}—{% endif %}

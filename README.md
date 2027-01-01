@@ -51,10 +51,14 @@ dates stay blank. To find letters awaiting mailing, filter **PSD generated**
 to **Yes** and **PSD sent** to **No**. Verify the letter’s tracking number
 on the case before mailing.
 
-Case editors can check active, unsent cases with a tracking number and
-a saved demand letter. Every case in a shared envelope must qualify.
-The header checkbox selects eligible rows on the current page. Changing
-the page, sort order or filters clears the selection.
+Case editors can check active cases. The header checkbox selects all active
+rows on the current page. Changing page, sort order or filters clears the
+selection. Choose **Recommendations** to mark, replace or remove recommendations.
+Review the proposed changes and any exclusions before confirming. The original
+recommendation date stays intact when a case is already at the requested stage.
+
+Printing and marking sent require an unsent mailing, an assigned tracking
+number and a saved letter. Every case in a shared envelope must qualify.
 
 Choose **Print PSDs** to open one Chrome print preview with the latest
 saved letter for each checked case. Letters follow the list order, keeping
@@ -138,6 +142,52 @@ Migration 0005 adds the Case table. SQLite generates a unique case number
 such as `DMS-000001` from the internal ID. Case details show the date of
 the latest saved pre-suit demand letter.
 
+### Case stages and worklists
+
+On the dashboard, each active case appears in exactly one worklist. Open
+any count to see the oldest cases in that stage first. **Cases** still
+opens newest first. Sort by **Stage** or use its filter to select multiple
+stages together. Closed cases show a dash and keep their prior stage in history.
+
+| Stage | When a case appears | Worklist order |
+| --- | --- | --- |
+| Pre-PSD | No PSD sent date | Date created |
+| Awaiting response | Sent, no response, fewer than 35 calendar days | PSD sent date |
+| Follow-up due | No response after 35 calendar days, starting on day 35 | PSD sent date |
+| Response received | An insurer entry is marked as a PSD response | First qualifying date received |
+| Potential suit | Recommended any time after sending a PSD | Recommendation date |
+| Potential closure | Recommended at any time, including before sending | Recommendation date |
+| Resend PSD | Recommended after sending, before a response | Recommendation date |
+
+The clock uses Eastern calendar dates and starts on day zero. Marking an
+insurer entry as **Response to PSD** stops it. Expand an insurer entry to correct
+that designation. Each correction and recommendation change is recorded in
+**Case history**. Payments alone never close a case or clear a recommendation.
+A recommendation takes priority until changed, removed or acted upon. Removing
+it restores the underlying stage. Reopening uses the original dates and
+responses without restoring a recommendation. Lawyer assignment and litigation
+are planned for a later phase.
+
+### Resending a PSD
+
+1. Choose **Resend PSD** on the case or **Mark for PSD resend** in the list.
+   Other cases in the original envelope keep their mailing and clock.
+2. Under **Pre-suit demand**, choose **Assign replacement number**. Use a
+   new label or join a pending envelope for the same insurer. Choose
+   **Generate replacement PSD**. The earlier sent date remains in effect.
+3. Print and mark the new mailing sent as usual. Only saving the replacement
+   sent date clears the recommendation and restarts the 35 days. **Mailing
+   history** keeps each sent date, tracking number and available letter link.
+4. If a PSD response arrives first, DMS blocks the resend. Review the reply
+   and change or remove the recommendation. Remove any printed replacement
+   from its envelope. Canceled copies are kept as **Not sent**. Other cases
+   in the pending envelope keep their label and letters.
+
+Migration 0026 adds recommendations and extends case history. Migration 0027
+records existing mailings from known sent dates and tracking information.
+It links a historical letter only when a single matching copy can be identified.
+Both migrations leave the stored documents in place.
+
 ### Certified mail
 
 1. Open **Certified mail** at `/certified-mail` and choose **Add tracking numbers**.
@@ -145,7 +195,8 @@ the latest saved pre-suit demand letter.
    with or without spaces and preserves leading zeros. Valid entries are added
    immediately. Skipped lines show errors and duplicates, including repeats
    within the batch. The directory shows **Available**, **Assigned**,
-   **Sent** and **Lost** labels. Expand a case count to see the linked cases.
+   **Sent**, **Lost**, **Pending review** and **Unavailable** labels.
+   Expand a case count to see linked cases, including previous mailings.
 2. On an active case with no sent date, select **Assign tracking number**
    under **Pre-suit demand**. DMS takes the first available label in entry
    order. If the same insurer has a pending envelope with only active cases,
@@ -165,10 +216,12 @@ the latest saved pre-suit demand letter.
 Save a case before assigning a number. The insurer is fixed while a number is linked.
 **Unassign** removes the case from an unsent envelope. If it is the last case,
 confirm the label is usable before returning it to its original place in the queue.
-Closing a case removes it from a shared unsent envelope. For a single unsent
-case, check **Return unused label** to release the label, or leave it reserved
-on the closed case. Reopen the case to change that decision. Sent envelopes
-retain their links when cases close.
+Closing a case removes it from a shared unsent envelope. When the last case
+leaves a pending envelope, choose **Yes** to return a reusable label, **No**
+to make it unavailable, or **Decide later** to hold it for review. Bulk
+cancellations show all affected labels in the same confirmation. In Certified
+mail, open **Pending review** to return a label or mark it unavailable.
+Sent envelopes retain their links when cases close.
 
 If an unused label goes missing, choose **Mark as lost** in Certified mail
 and confirm the number. The **Lost** tab shows the date in Eastern time.
@@ -345,7 +398,8 @@ missing PDF from the verified Word file. A lock on the Word file keeps
 concurrent requests from converting the same letter twice. The backup
 helper checks both files when a PDF has been saved.
 
-On active cases, editors can use **Delete** beside either download and confirm the
+Canceled replacement letters and letters linked to prior mailings remain in history.
+For other letters on active cases, editors can use **Delete** and confirm the
 filename, generation time and template version. DMS permanently removes
 the saved Word file, its PDF and the letter's database record. Deleting
 during conversion prevents the pending PDF from being saved.
@@ -372,12 +426,14 @@ or after sending a PSD. **Date received** is automatic on save in Eastern
 time. **Correspondence date** starts at today's date when the dialog opens.
 Change it to the date the sender wrote the letter or email.
 
-1. Answer whether a payment was included. **Yes** opens payment details.
-2. DMS starts with the case insurer and **Mail**. Change **From** to
+1. DMS starts with the case insurer and **Mail**. Change **From** to
    the case provider or **Other** if needed. For **Other**, enter the
    sender's name. Select **Email** for an email.
-3. If the PSD has a sent date, check **Response to PSD** only for an
-   actual response to that demand, including a denial without payment.
+2. For insurer correspondence, answer whether a payment was included.
+   **Yes** opens payment details. Providers and other senders bypass this question.
+3. If the PSD has a sent date, check **Response to PSD** for an insurer
+   reply, including a denial without payment. The first qualifying receipt
+   ends the current wait even when it refers to an earlier mailing.
 4. Add any notes and a brief document description. Choose or drop files
    together or in batches. Use **Remove** to exclude a file before saving.
    Select **Save correspondence**.

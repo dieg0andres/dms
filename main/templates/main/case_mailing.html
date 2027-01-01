@@ -1,6 +1,6 @@
 {% load static %}
 <div class="full">
-    <dt>Certified mail tracking number</dt>
+    <dt>{% if case.preparing_resend %}Replacement tracking number{% else %}Certified mail tracking number{% endif %}</dt>
     <dd>
         <div class="mail-line">
             {% if case.mailing_id %}
@@ -9,11 +9,11 @@
             {% elif not can_assign %}
                 —
             {% endif %}
-            {% if can_assign or can_edit and case.mailing_id and not case.psd_sent_date %}
+            {% if can_assign or can_edit and case.mailing_id and not case.psd_sent_date or can_edit and case.preparing_resend %}
                 <form method="post" action="{% url 'case_mailing' case.pk %}">
                     {% csrf_token %}
                     <input type="hidden" name="insurer" value="{{ case.insurance_company_id }}">
-                    {% if case.mailing_id %}
+                    {% if not can_assign %}
                         <button type="button" class="button secondary" aria-haspopup="dialog" data-mail-dialog="unassign">Unassign</button>
                         <dialog class="status-dialog mail-dialog" id="unassign" aria-labelledby="remove-title">
                             <input type="hidden" name="revision" value="{{ case.mailing.revision }}">
@@ -23,18 +23,18 @@
                             {% if case.mailing.members|length > 1 %}
                                 <p>Remove this case from the envelope. The other cases will keep the number.</p>
                             {% else %}
-                                <p>Only unassign an unsent label. If you lost it, mark it as lost in Certified mail immediately after unassigning.</p>
+                                {% include "main/label_decision.html" with label=case.mailing standalone=True %}
                             {% endif %}
                             {% if letters %}<p class="hint">Saved letters keep the original number. Generate a new letter before mailing.</p>{% endif %}
                             <div class="actions">
                                 <button type="button" class="button secondary" data-cancel-mail autofocus>Cancel</button>
                                 <button type="submit" class="button" name="action" value="unassign">
-                                    {% if case.mailing.members|length > 1 %}Remove case{% else %}Return to inventory{% endif %}
+                                    {% if case.preparing_resend %}Unassign replacement{% elif case.mailing.members|length > 1 %}Remove case{% else %}Unassign label{% endif %}
                                 </button>
                             </div>
                         </dialog>
                     {% elif envelopes %}
-                        <button type="button" class="button secondary" aria-haspopup="dialog" data-mail-dialog="share">Assign tracking number</button>
+                        <button type="button" class="button secondary" aria-haspopup="dialog" data-mail-dialog="share">{% if wants_resend %}Assign replacement number{% else %}Assign tracking number{% endif %}</button>
                         <dialog class="status-dialog mail-dialog" id="share" aria-labelledby="share-title">
                             <h2 id="share-title">Share an envelope?</h2>
                             {% include "main/case_reference.html" %}
@@ -61,7 +61,7 @@
                             </div>
                         </dialog>
                     {% else %}
-                        <button type="submit" class="button secondary" name="action" value="assign">Assign tracking number</button>
+                        <button type="submit" class="button secondary" name="action" value="assign">{% if wants_resend %}Assign replacement number{% else %}Assign tracking number{% endif %}</button>
                     {% endif %}
                 </form>
                 <script src="{% static 'main/certified_mail.js' %}" defer></script>

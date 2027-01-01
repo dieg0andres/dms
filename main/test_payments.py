@@ -107,6 +107,24 @@ class PaymentTests(DemandFixtures, TestCase):
         self.assertFalse(Path(doc.file.path).exists())
         self.assertEqual(self.second.balance, Decimal("0.00"))
 
+    def test_response_correction_changes_only_the_selected_case_and_never_the_amounts(self):
+        Case.objects.update(psd_sent_date=date(2026, 11, 1))
+        entry = self.log(True, psd_response="on", attachments=[pdf()])
+        payment = entry.payments.get()
+        amounts = list(payment.allocations.order_by("case_id").values_list("benefits", "interest", "penalty", "postage"))
+        self.second.refresh_from_db()
+        url = reverse("case_response", args=[self.second.pk, entry.pk])
+        result = self.client.post(url, {"state": self.second.updated_at.isoformat(), "response": "no"})
+        self.assertEqual(result.status_code, 302)
+        self.assertIsNone(self.client.get(self.other_page).context["case"].response_at)
+        self.assertEqual(self.client.get(self.detail).context["case"].response_at, entry.received_at)
+        self.assertEqual(entry.payments.get().pk, payment.pk)
+        self.assertEqual(entry.attachments.count(), 1)
+        self.assertEqual(self.second.history.first().action, "response")
+        self.assertEqual(amounts, list(payment.allocations.order_by("case_id").values_list(
+            "benefits", "interest", "penalty", "postage",
+        )))
+
     def test_correction_from_secondary_and_void_with_history(self):
         Case.objects.all().update(psd_sent_date=date(2026, 12, 1))
         entry = self.log(True, psd_response="on", attachments=[pdf()])

@@ -1,6 +1,7 @@
 {% extends "main/case_base.html" %}
 {% load static %}
 {% block styles %}{{ block.super }}
+    <link rel="stylesheet" href="{% static 'main/lifecycle.css' %}">
     <link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">
     {% if not case and can_view %}<link rel="stylesheet" href="{% static 'main/case_duplicates.css' %}">{% endif %}
 {% endblock %}
@@ -97,7 +98,8 @@
             <h2>Pre-suit demand</h2>
             <div class="case-grid two">
                 <div class="full">
-                    <span class="field-label">Certified mail tracking number</span>
+                    <span class="field-label">{% if case.preparing_resend %}Replacement tracking number{% else %}Certified mail tracking number{% endif %}</span>
+                    {% if case.preparing_resend %}<div class="hint">Previous PSD sent {{ case.psd_sent_date|date:"M j, Y" }}. Leave the replacement date blank until mailed.</div>{% endif %}
                     {% if case.mailing_id %}
                         <input type="hidden" name="mailing_revision" value="{{ case.mailing.revision }}">
                         <div class="mail-number">{{ case.tracking_number }}</div>
@@ -113,7 +115,7 @@
                 </div>
                 {% if form.sent_date_blocker %}
                     <div>
-                        <span class="field-label">Pre-suit demand sent date</span>
+                        <span class="field-label">{{ form.psd_sent_date.label }}</span>
                         {% if form.psd_sent_date.errors %}
                             {{ form.psd_sent_date.errors }}
                         {% else %}
@@ -124,18 +126,19 @@
                     {% include "main/case_field.html" with field=form.psd_sent_date optional=True %}
                 {% endif %}
             </div>
-            {% if case.mailing.members|length > 1 %}
+            {% if case.mailing.date_members|length > 1 %}
                 <div class="shared-date" data-original="{{ form.initial.psd_sent_date|date:'Y-m-d' }}">
                     {% if form.sent_date_blocker %}
                         <strong>Cases in this envelope</strong>
                     {% else %}
                         <label class="mail-check">
                             <input type="checkbox" name="confirm_shared" value="yes">
-                            Apply this sent date to all {{ case.mailing.members|length }} cases in this envelope
+                            Apply this sent date to all {{ case.mailing.date_members|length }} cases in this envelope
                         </label>
                     {% endif %}
-                    {% for member in case.mailing.members %}
+                    {% for member in case.mailing.date_members %}
                         {% include "main/case_reference.html" with case=member %}
+                        {% if member.mailing_id != case.mailing_id %}<span class="hint">Only this earlier mailing will be corrected.</span>{% endif %}
                     {% endfor %}
                 </div>
             {% endif %}
@@ -189,11 +192,12 @@
                     {% include "main/case_field.html" with field=closure.comment optional=True %}
                     {% if case.mailing_id and not form.initial.psd_sent_date %}
                         <div id="close-mail">
+                            {% if case.preparing_resend %}<p>Remove the canceled PSD from any prepared envelope.</p>{% endif %}
                             {% if case.mailing.members|length > 1 %}
                                 <p>This case will leave the unsent envelope. The other cases will keep {{ case.tracking_number }}.</p>
                             {% else %}
-                                <label class="mail-check">{{ closure.return_label }} Return unused label {{ case.tracking_number }} to inventory</label>
-                                <p class="hint">Check only if the label is still usable. Otherwise it stays reserved on this closed case.</p>
+                                {% include "main/label_decision.html" with label=case.mailing standalone=True %}
+                                {{ closure.label_decision.errors }}
                             {% endif %}
                         </div>
                     {% endif %}

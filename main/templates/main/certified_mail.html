@@ -82,17 +82,17 @@
                         <tr>
                             <th scope="row" class="mail-number">{{ label }}</th>
                             <td data-label="Status">
-                                <span class="case-status {{ label.status|lower }}">{{ label.status }}</span>
+                                <span class="case-status {{ label.status|slugify }}">{{ label.status }}</span>
                                 {% if label.lost_on %}<div class="hint">{{ label.lost_on|date:"M j, Y" }}</div>{% endif %}
                             </td>
                             <td data-label="Assigned date">{{ label.assigned_on|date:"M j, Y"|default:"—" }}</td>
                             <td data-label="Sent date">{{ label.sent_date|date:"M j, Y"|default:"—" }}</td>
-                            <td data-label="Insurer">{{ label.members.0.insurance_company.short_name|default:"—" }}</td>
+                            <td data-label="Insurer">{{ label.linked_cases.0.insurance_company.short_name|default:"—" }}</td>
                             <td data-label="Cases">
-                                {% if label.members %}
+                                {% if label.linked_cases %}
                                     <details>
-                                        <summary>{{ label.members|length }} case{{ label.members|length|pluralize }}</summary>
-                                        {% for member in label.members %}
+                                        <summary>{{ label.linked_cases|length }} case{{ label.linked_cases|length|pluralize }}</summary>
+                                        {% for member in label.linked_cases %}
                                             <a href="{% url 'case_detail' member.pk %}#pre-suit-demand">{% include "main/case_reference.html" with case=member %}</a>
                                         {% endfor %}
                                     </details>
@@ -106,6 +106,11 @@
                                                 data-number="{{ label }}">Mark as lost</button>
                                     {% elif label.status == "Lost" %}
                                         <button class="label-action" type="submit" name="restore" value="{{ label.pk }}">Restore</button>
+                                    {% elif label.status == "Pending review" %}
+                                        <div class="label-decisions">
+                                            <button class="label-action" type="submit" name="resolve_available" value="{{ label.pk }}">Return to inventory</button>
+                                            <button class="label-action" type="submit" name="resolve_unavailable" value="{{ label.pk }}">Mark unavailable</button>
+                                        </div>
                                     {% else %}—{% endif %}
                                 </td>
                             {% endif %}

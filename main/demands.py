@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .demand_docx import MAX_DOCX_SIZE, TemplateError, fill_template, validate_template
 from .demand_files import read_document, schedule_pdf, store_document
+from .lifecycle import with_stages
 from .models import Case, CaseConflict, CertifiedMail, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
 
 
@@ -86,7 +87,12 @@ def generate_letter(case_id, expected_version):
         with transaction.atomic():
             # Take the SQLite writer slot before reading the current case and master.
             Case.update_active(case_id, psd_generated_date=today)
-            case = Case.objects.select_related("insurance_company", "provider", "mailing").get(pk=case_id)
+            case = with_stages(Case.objects.select_related("insurance_company", "provider", "mailing")).get(pk=case_id)
+            if case.recommendation == Case.Recommendation.RESEND:
+                if case.response_at:
+                    raise CaseConflict("A response has arrived. Review the resend recommendation.")
+                if not case.preparing_resend:
+                    raise CaseConflict("Assign a replacement tracking number first.")
             if not case.mailing_id:
                 raise CaseConflict("Assign a certified mail tracking number before generating a demand letter.")
             version = DemandTemplate.objects.filter(active=True).first()
@@ -117,6 +123,10 @@ def delete_letter(letter):
             Case.update_active(letter.case_id, psd_generated_date=None)
             letters = DemandLetter.objects.filter(case_id=letter.case_id)
             current = letters.get(pk=letter.pk, file=letter.file.name)
+            if current.canceled_at or (
+                current.tracking_number != current.case.tracking_number and current.deliveries.exists()
+            ):
+                raise CaseConflict("Canceled and archived PSDs are kept in the mailing history.")
             current.delete()
             latest = letters.order_by("-generated_at", "-pk").values_list("generated_at", flat=True).first()
             if latest:

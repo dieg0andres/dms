@@ -1,6 +1,6 @@
 <label class="label-decision">
     <span>Can label <strong>{{ label }}</strong> be reused?</span>
-    <select name="label_{{ label.pk }}" aria-label="Can label {{ label }} be reused?">
+    <select name="{% if standalone %}label_decision{% else %}label_{{ label.pk }}{% endif %}" aria-label="Can label {{ label }} be reused?">
         <option value="pending">Decide later · Pending review</option>
         <option value="available">Yes · Return to inventory</option>
         <option value="unavailable">No · Mark unavailable</option>

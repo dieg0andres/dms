@@ -147,7 +147,7 @@ def case_list(request):
             if "review_sent" in data:
                 context.update(review=review_sending(selected), selected=selected)
             else:
-                count, today = mark_sent(selected, data["confirm_sent"], data.get("include_shared") == "yes")
+                count, today = mark_sent(selected, data["confirm_sent"], data.get("include_shared") == "yes", request.user)
                 noun = "case" if count == 1 else "cases"
                 messages.success(request, f"Marked PSD as sent for {count} {noun} on {date_format(today, 'M j, Y')}.")
         except CaseConflict as exc:
@@ -172,10 +172,18 @@ def case_detail(request, pk):
     case = get_object_or_404(with_stages(case_records().with_envelopes().with_benefits()), pk=pk)
     history = list(case.history.all())
     can_change = can_access(request, "change")
-    can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
+    wants_resend = case.recommendation == Case.Recommendation.RESEND
+    can_assign = can_change and not case.is_closed and (
+        (not case.mailing_id and not case.psd_sent_date)
+        or (wants_resend and not case.preparing_resend and not case.response_at)
+    )
     closure = history[0] if case.is_closed else None
     slots = document_slots(case)
     can_edit = can_change and not case.is_closed
+    letters = list(case.demand_letters.prefetch_related("deliveries"))
+    for letter in letters:
+        letter.archived = letter.tracking_number != case.tracking_number and bool(letter.deliveries.all())
+        letter.blocked = case.preparing_resend and case.response_at and letter.tracking_number == case.tracking_number
     payments = payment_context(case)
     actions = [(key, label) for key, label in Case.Recommendation.choices if not blocker(case, key)]
     if case.recommendation:
@@ -184,7 +192,8 @@ def case_detail(request, pk):
         "master": DemandTemplate.objects.filter(active=True).first(),
         "can_assign": can_assign,
         "envelopes": pending_envelopes(case.insurance_company_id) if can_assign else [],
-        "letters": case.demand_letters.all(),
+        "letters": letters, "mailings": case.deliveries.all(),
+        "wants_resend": wants_resend,
         "case": case, "can_edit": can_edit, "slots": slots, "recommendations": actions,
         "correspondence_form": CorrespondenceForm(case) if can_edit else None,
         **payments,
@@ -207,11 +216,16 @@ def case_recommend(request, pk):
             raise CaseConflict(review["excluded"][0][1])
         if request.POST.get("state") != review["eligible"][0].updated_at.isoformat():
             raise CaseConflict("The case changed. Review it before choosing a recommendation.")
-        apply_recommendations({pk}, action, review["revision"], request.user, {})
+        if review["canceled"] and request.POST.get("envelope") != review["canceled"][0].mailing.revision:
+            raise CaseConflict("The pending envelope changed. Review the replacement before canceling.")
+        decisions = {label.pk: request.POST.get(f"label_{label.pk}", "pending") for label in review["labels"]}
+        apply_recommendations({pk}, action, review["revision"], request.user, decisions)
     except CaseConflict as exc:
         messages.error(request, str(exc))
     else:
         messages.success(request, "Recommendation removed." if action == "remove" else "Recommendation saved.")
+        if review["canceled"]:
+            messages.warning(request, "Remove the canceled PSD from any prepared envelope.")
     return redirect("case_detail", pk=pk)
 
 
@@ -345,8 +359,8 @@ def case_form(request, pk=None):
             action = "closed" if closing else "updated" if case else "created"
             # The destination page identifies the case. Keep names out of message cookies.
             messages.success(request, f"Case {action}.")
-            if "psd_sent_date" in form.changed_data and case and case.mailing_id and len(case.mailing.members) > 1:
-                messages.success(request, f"Updated the sent date for all {len(case.mailing.members)} cases.")
+            if "psd_sent_date" in form.changed_data and case and case.mailing_id and len(case.mailing.date_members) > 1:
+                messages.success(request, f"Updated the sent date for all {len(case.mailing.date_members)} cases.")
             return redirect("case_detail", pk=saved.pk)
     return render(request, "main/case_form.html", {
         "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,

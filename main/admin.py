@@ -12,7 +12,7 @@ from .forms import BaseCompanyNameFormSet, BaseContactFormSet, CaseForm
 from .models import (
     Case, CaseDocument, CaseHistory, CertifiedMail, ClosureReason, Correspondence, DemandLetter, DemandTemplate,
     InsuranceCompany, InsuranceCompanyName, InsuranceCompanyPersonalContact, Lawyer,
-    MedicalServiceProvider, MedicalServiceProviderContact, PaymentAllocation, PaymentRevision,
+    MailingRecord, MedicalServiceProvider, MedicalServiceProviderContact, PaymentAllocation, PaymentRevision,
 )
 
 
@@ -237,6 +237,13 @@ class CaseChildAdmin(admin.ModelAdmin):
         return request.resolver_match.url_name in {"main_case_delete", "main_case_changelist"} and (
             local_admin_preview(request) or request.user.has_perm("main.delete_case")
         )
+
+
+@admin.register(MailingRecord)
+class MailingRecordAdmin(CaseChildAdmin):
+    list_display = (parent_case, "tracking_number", "sent_date", "letter")
+    search_fields = ("case__case_number", "tracking_number")
+    readonly_fields = fields = (parent_case_link, *list_display[1:])
 
 
 @admin.register(CaseHistory)

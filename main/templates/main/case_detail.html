@@ -37,8 +37,28 @@
                         <input type="hidden" name="state" value="{{ case.updated_at.isoformat }}">
                         <span class="hint">Recommend</span>
                         {% for key, label in recommendations %}
-                            <button class="button secondary" name="action" value="{{ key }}">{{ label }}</button>
+                            {% if case.preparing_resend %}
+                                <button type="button" class="button secondary" aria-haspopup="dialog" data-cancel-resend="{{ key }}">{{ label }}</button>
+                            {% else %}
+                                <button class="button secondary" name="action" value="{{ key }}">{{ label }}</button>
+                            {% endif %}
                         {% endfor %}
+                        {% if case.preparing_resend %}
+                            <dialog id="cancel-resend" class="status-dialog" aria-labelledby="cancel-resend-title">
+                                <input type="hidden" name="envelope" value="{{ case.mailing.revision }}">
+                                <h2 id="cancel-resend-title">Cancel the prepared resend?</h2>
+                                <p>Remove this PSD from the physical envelope. Saved replacement letters will be kept as Not sent.</p>
+                                {% if case.mailing.members|length == 1 %}
+                                    {% include "main/label_decision.html" with label=case.mailing %}
+                                {% else %}
+                                    <p>Other cases will keep tracking number {{ case.tracking_number }}.</p>
+                                {% endif %}
+                                <div class="actions">
+                                    <button type="button" class="button secondary" data-cancel-mail autofocus>Back</button>
+                                    <button type="submit" class="button" name="action"></button>
+                                </div>
+                            </dialog>
+                        {% endif %}
                     </form>
                 {% endif %}
                 {% if case.recommendation and case.response_at %}
@@ -124,11 +144,17 @@
                 {% include "main/case_mailing.html" %}
                 <div><dt>Pre-suit demand generated date</dt><dd>{{ case.psd_generated_date|date:"M j, Y"|default:"—" }}</dd></div>
                 <div>
-                    <dt>Pre-suit demand sent date</dt>
-                    <dd>
+                    <dt>{% if case.preparing_resend %}Previous PSD sent date{% else %}Pre-suit demand sent date{% endif %}</dt>
+                    <dd class="previous-sent">
                         {{ case.psd_sent_date|date:"M j, Y"|default:"—" }}
                         {% if can_edit and case.mailing_id %}
-                            {% if case.psd_sent_date or not case.sent_blocker %}
+                            {% if case.preparing_resend %}
+                                {% if case.sent_blocker %}
+                                    <span class="hint">{{ case.sent_blocker }}</span>
+                                {% else %}
+                                    <a class="hint" href="{% url 'case_edit' case.pk %}#pre-suit-demand">Enter replacement sent date</a>
+                                {% endif %}
+                            {% elif case.psd_sent_date or not case.sent_blocker %}
                                 <a class="hint" href="{% url 'case_edit' case.pk %}#pre-suit-demand">{% if case.psd_sent_date %}Edit date{% else %}Enter sent date{% endif %}</a>
                             {% else %}
                                 <span class="hint">{{ case.sent_blocker }}</span>
@@ -137,6 +163,19 @@
                     </dd>
                 </div>
             </dl>
+            {% if mailings %}
+                <div class="mail-history">
+                    <h3 class="saved-title">Mailing history</h3>
+                    {% for record in mailings %}
+                        <div class="mail-record">
+                            <span>{% if forloop.revcounter == 1 %}Original PSD{% else %}Resend {{ forloop.revcounter0 }}{% endif %}</span>
+                            <span>Sent {{ record.sent_date|date:"M j, Y" }}</span>
+                            <span class="mail-number">{{ record.tracking_number|default:"—" }}</span>
+                            {% if record.letter_id %}<a href="#letter-{{ record.letter_id }}">View letter</a>{% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
             {% include "main/demand_letters.html" %}
         </section>
         {% include "main/correspondence.html" with form=correspondence_form %}

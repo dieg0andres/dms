@@ -206,6 +206,11 @@ class CertifiedMail(models.Model):
     number = models.CharField("Tracking number", max_length=22, unique=True)
     assigned_on = models.DateField(null=True, editable=False)
     lost_on = models.DateField(null=True, editable=False)
+    sent_on = models.DateField(null=True, editable=False)
+    disposition = models.CharField(
+        max_length=12, blank=True, editable=False,
+        choices=[("pending", "Pending review"), ("unavailable", "Unavailable")],
+    )
 
     class Meta:
         verbose_name = "certified mail label"
@@ -228,24 +233,46 @@ class CertifiedMail(models.Model):
 
     @property
     def sent_date(self):
-        return next((c.psd_sent_date for c in self.members if c.psd_sent_date), None)
+        return self.sent_on or next(
+            (c.psd_sent_date for c in self.members if c.psd_sent_date and not c.preparing_resend), None
+        )
 
     @property
     def status(self):
+        if self.sent_on:
+            return "Sent"
+        if self.disposition:
+            return self.get_disposition_display()
         if not self.members:
             return "Lost" if self.lost_on else "Available"
         return "Sent" if self.sent_date else "Assigned"
 
     @property
+    def date_members(self):
+        # A sent envelope may have members whose current label has since changed.
+        # They must still be listed when correcting this envelope's date.
+        members = self.members
+        if not self.sent_on:
+            return members
+        if not hasattr(self, "_former_members"):
+            from .lifecycle import with_stages
+
+            self._former_members = list(with_stages(Case.objects.filter(
+                deliveries__mailing=self,
+            ).exclude(mailing=self).select_related("provider")))
+        return [*members, *self._former_members]
+
+    @property
     def revision(self):
         # Match a confirmation to the exact membership and mailing state shown.
         return str(self.pk) + "".join(
-            f"/{case.pk}-{case.status}-{case.psd_sent_date}" for case in self.members
+            f"/{case.pk}-{case.status}-{case.psd_sent_date}-{case.updated_at if case.preparing_resend else ''}"
+            for case in self.date_members
         )
 
     def can_share_with(self, insurer_id):
-        return not self.lost_on and bool(self.members) and all(
-            c.status == Case.Status.ACTIVE and not c.psd_sent_date and c.insurance_company_id == insurer_id
+        return not (self.lost_on or self.sent_date or self.disposition) and bool(self.members) and all(
+            c.status == Case.Status.ACTIVE and c.insurance_company_id == insurer_id
             for c in self.members
         )
 
@@ -266,12 +293,17 @@ class CaseQuerySet(models.QuerySet):
 
     def with_envelopes(self):
         # Include every member, even if the list filters hide some cases.
-        letters = DemandLetter.objects.filter(case_id=models.OuterRef("pk")).exclude(file="").order_by(
+        from .lifecycle import with_stages
+
+        letters = DemandLetter.objects.filter(
+            case_id=models.OuterRef("pk"), canceled_at__isnull=True,
+        ).exclude(file="").order_by(
             "-generated_at", "-pk",
         )
-        members = Case.objects.select_related("provider").annotate(
+        members = with_stages(Case.objects.select_related("provider")).annotate(
             saved_letter_id=models.Subquery(letters.values("pk")[:1]),
             saved_tracking=models.Subquery(letters.values("tracking_number")[:1]),
+            saved_at=models.Subquery(letters.values("generated_at")[:1]),
         )
         return self.select_related("mailing").prefetch_related(models.Prefetch("mailing__cases", queryset=members))
 
@@ -290,6 +322,7 @@ class Case(models.Model):
 
     recommendation = models.CharField(max_length=8, choices=Recommendation, blank=True, editable=False)
     recommended_at = models.DateTimeField(null=True, editable=False)
+    preparing_resend = models.BooleanField(default=False, editable=False)
 
     CHARGE_CAP = Decimal("10000.00")
 
@@ -386,7 +419,9 @@ class Case(models.Model):
     def days_waiting(self):
         from .certified_mail import EASTERN
 
-        return max(0, (timezone.localdate(timezone=EASTERN) - self.psd_sent_date).days)
+        if self.psd_sent_date:
+            return max(0, (timezone.localdate(timezone=EASTERN) - self.psd_sent_date).days)
+        return None
 
     @property
     def tracking_number(self):
@@ -395,13 +430,21 @@ class Case(models.Model):
     def sent_blocker(self):
         if self.is_closed:
             return "This case is closed."
-        if self.psd_sent_date:
+        if self.psd_sent_date and not self.preparing_resend:
             return "The PSD is already marked as sent."
         if not self.mailing_id:
             return "Assign a certified mail tracking number first."
         for member in self.mailing.members:
-            if member.is_closed or member.psd_sent_date:
+            if member.is_closed or (member.psd_sent_date and not member.preparing_resend):
                 return "Every case in the envelope must be active and unsent."
+            if member.preparing_resend:
+                if not hasattr(member, "response_at"):
+                    return Case.objects.with_envelopes().get(pk=self.pk).sent_blocker()
+                if member.response_at or member.recommendation != self.Recommendation.RESEND:
+                    return "A PSD response blocks this resend. Review the recommendation."
+                if (not member.saved_letter_id or member.saved_tracking != self.tracking_number
+                        or member.saved_at < member.recommended_at):
+                    return "Generate a new PSD for the replacement tracking number first."
             if not member.has_saved_letter():
                 if member.pk == self.pk:
                     return "Save a pre-suit demand letter first."
@@ -412,7 +455,7 @@ class Case(models.Model):
         # with_envelopes() preloads the latest saved letter for each member.
         if hasattr(self, "saved_letter_id"):
             return self.saved_letter_id is not None
-        return self.demand_letters.exclude(file="").exists()
+        return self.demand_letters.filter(canceled_at__isnull=True).exclude(file="").exists()
 
     @classmethod
     def update_active(cls, pk, **changes):
@@ -438,27 +481,37 @@ class Case(models.Model):
             if self.is_closed:
                 raise CaseConflict("Reopen this case before making changes.")
             self.update_active(self.pk, status=self.Status.ACTIVE)
-            self._check_mailing(mailing_revision, confirm_shared, kwargs.get("update_fields"))
+            self._check_mailing(mailing_revision, confirm_shared, kwargs.get("update_fields"), actor)
         self.status = self.Status.ACTIVE
         super().save(*args, **kwargs)
         if adding:
             self.history.create(action=CaseHistory.Action.CREATED, occurred_at=self.created_at, actor=actor_name(actor))
 
-    def _check_mailing(self, revision, confirm_shared, update_fields):
+    def _check_mailing(self, revision, confirm_shared, update_fields, actor):
         # Read again after acquiring the writer slot, including for admin edits.
         current = Case.objects.with_envelopes().get(pk=self.pk)
         # Ordinary case edits cannot replace a recommendation made in another tab.
         self.recommendation = current.recommendation
         self.recommended_at = current.recommended_at
+        self.preparing_resend = current.preparing_resend
         if self.mailing_id != current.mailing_id or (revision and not self.mailing_id):
             raise CaseConflict("The tracking number changed. Review the case and try again.")
-        changing_date = self.psd_sent_date != current.psd_sent_date and (
+        if self.psd_sent_date:
+            self.psd_sent_date = self._meta.get_field("psd_sent_date").to_python(self.psd_sent_date)
+        replacement = current.preparing_resend and getattr(self, "_send_replacement", False)
+        changing_date = (replacement or self.psd_sent_date != current.psd_sent_date) and (
             update_fields is None or "psd_sent_date" in update_fields
         )
-        if changing_date and not current.psd_sent_date:
+        if changing_date and (not current.psd_sent_date or current.preparing_resend):
             if reason := current.sent_blocker():
                 raise CaseConflict(reason)
         if not self.mailing_id:
+            if changing_date:
+                if not self.psd_sent_date:
+                    raise CaseConflict("Preserve the original PSD sent date.")
+                self.deliveries.update_or_create(
+                    mailing=None, defaults={"sent_date": self.psd_sent_date, "tracking_number": self.previous_tracking_number},
+                )
             return
         if current.insurance_company_id != self.insurance_company_id:
             raise CaseConflict("The insurer cannot change while a tracking number is assigned.")
@@ -469,20 +522,31 @@ class Case(models.Model):
             return
         if not self.psd_sent_date:
             raise CaseConflict("A sent tracking number cannot be returned to inventory.")
-        if any(c.is_closed for c in mailing.members):
+        if any(c.is_closed for c in mailing.date_members):
             raise CaseConflict("Reopen all cases in the envelope before changing the sent date.")
-        if len(mailing.members) > 1:
+        if len(mailing.date_members) > 1:
             if not confirm_shared or revision != mailing.revision:
                 raise CaseConflict("Confirm the sent date for all cases in the envelope.")
-            mailing.cases.exclude(pk=self.pk).update(psd_sent_date=self.psd_sent_date, updated_at=timezone.now())
+        from .case_sending import record_sending
+
+        record_sending(
+            mailing, self.psd_sent_date, actor, correction=bool(current.psd_sent_date and not current.preparing_resend),
+        )
+        if current.preparing_resend:
+            self.recommendation, self.recommended_at, self.preparing_resend = "", None, False
+            self._send_replacement = False
 
     @transaction.atomic
-    def close(self, *, actor, reason, other_reason, comment, return_label=False):
+    def close(self, *, actor, reason, other_reason, comment, return_label=False, label_decision=""):
         now = timezone.now()
         from .lifecycle import Stage, with_stages
 
         self.update_active(self.pk, status=self.Status.ACTIVE)
         previous = with_stages(Case.objects.all()).get(pk=self.pk)
+        if previous.preparing_resend:
+            from .certified_mail import cancel_resend
+
+            cancel_resend(previous, label_decision or "pending", actor)
         self.update_active(self.pk, status=self.Status.CLOSED, updated_at=now, recommendation="", recommended_at=None)
         if reason is not None:
             if reason.pk is None:
@@ -497,8 +561,8 @@ class Case(models.Model):
             shared = self.mailing.cases.exclude(pk=self.pk).exists()
             if shared and return_label:
                 raise CaseConflict("A shared label must stay with the other cases.")
-            if shared or return_label:
-                self._remove_from_mailing()
+            if shared or return_label or label_decision:
+                self._remove_from_mailing(label_decision or "available")
         elif return_label:
             raise CaseConflict("Only an unused label can be returned.")
         self.history.create(
@@ -507,14 +571,17 @@ class Case(models.Model):
             comment=comment, balance=self.balance, previous_stage=Stage(previous.stage).label,
         )
 
-    def _remove_from_mailing(self):
+    def _remove_from_mailing(self, decision="available"):
         # Called inside the locked unassign or close operation.
         mailing = self.mailing
         Case.objects.filter(pk=self.pk).update(mailing=None, updated_at=timezone.now())
         self.mailing = None
         if not Case.objects.filter(mailing=mailing).exists():
             mailing.assigned_on = None
-            mailing.save(update_fields=["assigned_on"])
+            if decision not in ("available", "pending", "unavailable"):
+                raise CaseConflict("Choose whether the tracking number can be reused.")
+            mailing.disposition = "" if decision == "available" else decision
+            mailing.save(update_fields=["assigned_on", "disposition"])
 
     @transaction.atomic
     def reopen(self, *, actor, closure_id, comment):
@@ -888,6 +955,7 @@ class DemandLetter(models.Model):
     template = models.ForeignKey(DemandTemplate, on_delete=models.PROTECT, related_name="letters")
     generated_at = models.DateTimeField(auto_now_add=True)
     tracking_number = models.CharField(max_length=27, null=True, editable=False)
+    canceled_at = models.DateTimeField(null=True, editable=False)
     filename = models.CharField(max_length=255, editable=False)
     file = models.FileField(
         storage=FileSystemStorage(file_permissions_mode=0o600, directory_permissions_mode=0o700),
@@ -918,3 +986,22 @@ class DemandLetter(models.Model):
             self.filename = demand_letter_filename(self.case)
             self.tracking_number = self.case.tracking_number
         super().save(*args, **kwargs)
+
+
+class MailingRecord(models.Model):
+    """One case's participation in a sent envelope, independent of its next mailing."""
+    case = models.ForeignKey(Case, on_delete=models.PROTECT, related_name="deliveries")
+    mailing = models.ForeignKey(CertifiedMail, on_delete=models.PROTECT, related_name="deliveries", null=True)
+    tracking_number = models.CharField(max_length=100, blank=True)
+    sent_date = models.DateField()
+    # Existing direct letter deletion retains the tracking and sent-date record.
+    letter = models.ForeignKey(DemandLetter, on_delete=models.SET_NULL, null=True, related_name="deliveries")
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["case", "mailing"], name="one_delivery_per_case_and_label"),
+        ]
+
+    def __str__(self):
+        return f"{self.case} · {self.sent_date}"

@@ -8,7 +8,8 @@
 .mail-list details a { display: block; margin-top: .35rem; }
 .mail-list .hint { font-size: .8rem; }
 .case-status.available { background: #ddf6e9; color: #14624e; }
-.case-status.assigned { background: #fff0d2; color: #80500e; }
+.case-status.assigned, .case-status.pending-review { background: #fff0d2; color: #80500e; }
+.case-status.unavailable { background: #f0eef8; color: #554478; }
 .case-status.lost { background: #feecee; color: var(--danger); }
 .mail-list .label-action {
     background: transparent;
@@ -18,7 +19,8 @@
     font: 600 .88rem system-ui, sans-serif;
     padding: .5rem 0;
 }
-.mail-list [data-mail-dialog="mark-lost"] { color: var(--danger); }
+.mail-list .label-decisions { display: grid; justify-items: start; }
+.mail-list [data-mail-dialog="mark-lost"], .mail-list [name="resolve_unavailable"] { color: var(--danger); }
 .mail-list .label-action:hover { text-decoration: underline; }
 #mark-lost [name="mark_lost"] { background: var(--danger); }
 #mark-lost .mail-number { color: var(--ink); margin-top: .75rem; }

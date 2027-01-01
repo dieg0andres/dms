@@ -91,6 +91,11 @@ def record_payment(entry, data, actor, *, previous=None, response=False):
         prior = dict(PaymentAllocation.objects.filter(revision__entry=entry).order_by("pk").values_list(
             "case_id", "psd_response",
         ))
+        # A previously removed case may since have started a new demand cycle.
+        received = timezone.localdate(entry.received_at, timezone=EASTERN)
+        for case_id in rows.keys() - set(previous.allocations.values_list("case_id", flat=True)):
+            if cases[case_id].psd_sent_date and cases[case_id].psd_sent_date > received:
+                prior[case_id] = False
         response = any(prior.values())
         previous.current = False
         previous.save(update_fields=["current"])
@@ -151,10 +156,11 @@ def payment_context(case):
     for entry in entries:
         versions = list(entry.payments.all())
         entry.payment = next((v for v in versions if v.current), None)
-        entry.response_here = entry.psd_response
-        entry.response_editable = case.psd_sent_date and entry.sender == Correspondence.Sender.INSURER and (
-            entry.psd_response or timezone.localdate(entry.received_at, timezone=EASTERN) >= case.psd_sent_date
-        )
+        insurer = entry.sender == Correspondence.Sender.INSURER
+        entry.response_here = insurer and entry.psd_response
+        can_designate = (insurer and case.psd_sent_date and
+                         timezone.localdate(entry.received_at, timezone=EASTERN) >= case.psd_sent_date)
+        entry.response_editable = entry.response_here or can_designate
         entry.can_change = not case.is_closed
         if not entry.payment_included:
             continue
@@ -164,7 +170,8 @@ def payment_context(case):
         if rows:
             part = next(a for a in rows if a.case_id == case.pk)
             entry.credit = part
-            entry.response_here = part.psd_response
+            entry.response_here = insurer and part.psd_response
+            entry.response_editable = entry.response_here or can_designate
             if not payment.void_reason:
                 for key in COMPONENTS:
                     totals[key] += getattr(part, key)

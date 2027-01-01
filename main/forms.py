@@ -121,8 +121,12 @@ class CaseForm(forms.ModelForm):
         if not self.fields:  # View-only admin forms have no editable fields.
             return
         self.sent_date_blocker = ""
-        if "psd_sent_date" in self.fields and not self.instance.psd_sent_date:
-            self.sent_date_blocker = self.instance.sent_blocker()
+        if "psd_sent_date" in self.fields:
+            if self.instance.preparing_resend:
+                self.fields["psd_sent_date"].label = "Replacement PSD sent date"
+                self.initial["psd_sent_date"] = None
+            if not self.instance.psd_sent_date or self.instance.preparing_resend:
+                self.sent_date_blocker = self.instance.sent_blocker()
         if self.instance._state.adding:
             self.fields["service_start"].widget.attrs["data-new-case"] = True
         provider = self.fields["provider"]
@@ -142,7 +146,7 @@ class CaseForm(forms.ModelForm):
         if self.instance.mailing_id:
             insurer.disabled = True
             insurer.help_text = "The insurer is fixed while a certified mail number is assigned."
-            if "psd_sent_date" in self.fields and self.instance.psd_sent_date:
+            if "psd_sent_date" in self.fields and self.instance.psd_sent_date and not self.instance.preparing_resend:
                 self.fields["psd_sent_date"].required = True
         for field in ("provider_charge", "amount_paid"):
             self.fields[field].widget.attrs.update(min="0", inputmode="decimal")
@@ -151,8 +155,12 @@ class CaseForm(forms.ModelForm):
         value = self.cleaned_data["psd_sent_date"]
         if value and self.sent_date_blocker:
             raise forms.ValidationError(self.sent_date_blocker)
-        if self.instance.mailing_id and value != self.instance.psd_sent_date:
-            members = self.instance.mailing.members
+        if self.instance.preparing_resend:
+            if not value:
+                return self.instance.psd_sent_date
+            self.instance._send_replacement = True
+        if self.instance.mailing_id and (self.instance.preparing_resend or value != self.instance.psd_sent_date):
+            members = self.instance.mailing.date_members
             if any(c.is_closed for c in members):
                 raise forms.ValidationError("Reopen all cases in this envelope before changing the sent date.")
             if len(members) > 1 and self.data.get("confirm_shared") != "yes":
@@ -168,6 +176,9 @@ class ClosureReasonForm(forms.ModelForm):
 
 class CloseCaseForm(forms.Form):
     return_label = forms.BooleanField(required=False)
+    label_decision = forms.ChoiceField(
+        required=False, choices=[("pending", "Decide later"), ("available", "Yes"), ("unavailable", "No")],
+    )
     reason = forms.ChoiceField(
         label="Reason for closing", widget=forms.RadioSelect,
         error_messages={"required": "Choose a reason for closing.", "invalid_choice": "Choose an available reason."},

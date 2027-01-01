@@ -4,6 +4,7 @@ from unittest.mock import patch
 from django.contrib.auth.models import Permission, User
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
+from django.db.models.deletion import ProtectedError
 from django.db.migrations.exceptions import IrreversibleError
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
@@ -378,7 +379,8 @@ class MailTests(DemandFixtures, TestCase):
             self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
         # The sent label still protects the case after the letter itself is removed.
         delete_letter(other.demand_letters.get())
-        with self.assertRaises(CaseConflict), transaction.atomic():
+        # MailingRecord protects the sent case before the pre-delete hook runs.
+        with self.assertRaises(ProtectedError), transaction.atomic():
             other.delete()
         self.close_case()
         result = self.client.post(reverse("case_edit", args=[other.pk]), {

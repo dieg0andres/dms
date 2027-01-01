@@ -24,14 +24,16 @@ class Stage(models.TextChoices):
 def with_stages(cases):
     # Part 2 shared receipts retain the designation for each participating case.
     # Voiding changes the money, not the fact that a reply was received.
-    responses = Correspondence.objects.filter(
-        Q(case_id=OuterRef("pk"), psd_response=True) |
-        Q(payments__current=True, payments__allocations__case_id=OuterRef("pk"),
-          payments__allocations__psd_response=True),
-        sender=Correspondence.Sender.INSURER,
-    ).order_by("received_at", "pk")
+    # Separate index lookups avoid scanning all insurer mail for every case.
+    insurer = Correspondence.objects.filter(sender=Correspondence.Sender.INSURER).order_by()
+    own = insurer.filter(case_id=OuterRef("pk"), psd_response=True).values("received_at")
+    shared = insurer.filter(
+        payments__current=True, payments__allocations__case_id=OuterRef("pk"),
+        payments__allocations__psd_response=True,
+    ).values("received_at")
+    responses = own.union(shared, all=True).order_by("received_at")
     cutoff = timezone.localdate(timezone=EASTERN) - timedelta(days=35)
-    return cases.annotate(response_at=Subquery(responses.values("received_at")[:1])).annotate(
+    return cases.annotate(response_at=Subquery(responses[:1])).annotate(
         stage=models.Case(
             When(status=Case.Status.CLOSED, then=Value("")),
             When(~Q(recommendation=""), then=F("recommendation")),
@@ -71,8 +73,19 @@ def review_recommendations(selected, action):
         else:
             eligible.append(case)
         state.append((case.pk, case.updated_at, case.stage, case.response_at, reason))
+    canceled = [case for case in eligible if case.preparing_resend]
+    labels = []
+    if canceled:
+        from .models import CertifiedMail
+
+        leaving = {case.pk for case in canceled}
+        envelopes = CertifiedMail.objects.filter(pk__in={c.mailing_id for c in canceled}).prefetch_related("cases")
+        for label in envelopes:
+            state.append(label.revision)
+            if all(member.pk in leaving for member in label.members):
+                labels.append(label)
     revision = Signer(salt="main.recommendations").signature(str((action, state)))
-    return dict(revision=revision, eligible=eligible, excluded=excluded, labels=[], canceled=[])
+    return dict(revision=revision, eligible=eligible, excluded=excluded, labels=labels, canceled=canceled)
 
 
 @transaction.atomic
@@ -83,6 +96,13 @@ def apply_recommendations(selected, action, revision, actor, decisions):
     review = review_recommendations(selected, action)
     if not constant_time_compare(review["revision"], revision):
         raise CaseConflict("The selection changed. Review the current cases and try again.")
+    if decisions.keys() - {label.pk for label in review["labels"]}:
+        raise CaseConflict("The envelope changed. Review the unused labels.")
+    if review["canceled"]:
+        from .certified_mail import cancel_resend
+
+        for case in review["canceled"]:
+            cancel_resend(case, decisions.get(case.mailing_id, "pending"), actor)
     now = timezone.now()
     new = "" if action == "remove" else action
     for case in review["eligible"]:
