@@ -1,40 +1,15 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-url="http://$(tailscale ip -4):8010"
-fetch() {
-    curl --noproxy '*' -fsS --max-time 4 "$url$1"
-}
+host=$(tailscale ip -4)
 for attempt in {1..15}; do
     pid=$(systemctl show dms -p MainPID --value)
     if [[ $pid -gt 0 ]] && systemctl is-active --quiet dms-nginx &&
-        home=$(fetch /) && [[ $home == *'<h1>Dashboard</h1>'* && $home == *'>Production<'* ]] &&
-        [[ $home == *'href="/cases"'*'Cases'* && $home == *'href="/document-templates/"'* ]] &&
-        [[ $home == *'href="/medical-service-providers"'* && $home == *'href="/insurance-companies"'* && $home == *'href="/lawyers"'* ]] &&
-        [[ $home == *'class="directory-count"'*'class="directory-count"'*'class="directory-count"'* ]] &&
-        [[ $home == *'href="/case-closure-reasons"'* && $home == *'href="/certified-mail"'*'Certified Mail'* ]] &&
-        fetch /static/main/certified_mail.css | cmp -s - main/static/main/certified_mail.css &&
-        fetch /static/main/certified_mail.js | cmp -s - main/static/main/certified_mail.js &&
-        lawyers=$(fetch /lawyers) &&
-        [[ $lawyers == *'<h1>Lawyers</h1>'* && $lawyers == *'>Production<'* ]] &&
-        fetch /static/main/demands.css | cmp -s - main/static/main/demands.css &&
-        fetch /static/main/print_letter.js | cmp -s - main/static/main/print_letter.js &&
-        providers=$(fetch /medical-service-providers) &&
-        [[ $providers == *'<h1>Medical service providers</h1>'* && $providers == *'>Production<'* ]] &&
-        companies=$(fetch /insurance-companies) &&
-        [[ $companies == *'<h1>Insurance companies</h1>'* && $companies == *'>Production<'* ]] &&
-        fetch /static/main/site.css | cmp -s - main/static/main/site.css &&
-        fetch /static/main/cases.css | cmp -s - main/static/main/cases.css &&
-        fetch /static/main/cases.js | cmp -s - main/static/main/cases.js &&
-        fetch /static/main/case_status.js | cmp -s - main/static/main/case_status.js &&
-        fetch /static/main/tables.css | cmp -s - main/static/main/tables.css &&
-        fetch /static/main/tables.js | cmp -s - main/static/main/tables.js &&
-        fetch /static/main/admin.css | cmp -s - main/static/main/admin.css &&
-        fetch /static/main/directory_rows.js | cmp -s - main/static/main/directory_rows.js &&
-        fetch /static/main/home.css | cmp -s - main/static/main/home.css; then
+        python3 -IB ops/verify_web.py "$host"; then
         sleep 2
-        if [[ $(systemctl show dms -p MainPID --value) == "$pid" ]] && pgrep -P "$pid" >/dev/null; then
-            echo "DMS $(git rev-parse --short HEAD) verified at $url with Gunicorn and CSS."
+        if [[ $(systemctl show dms -p MainPID --value) == "$pid" ]] &&
+            [[ $(pgrep -c -P "$pid") -eq 2 ]]; then
+            echo "DMS $(git rev-parse --short HEAD) verified at http://$host:8010 with Gunicorn and versioned assets."
             exit 0
         fi
     fi

@@ -601,6 +601,21 @@ code and dependencies. It cannot detect a separate data import. Review
 changes to systemd and Nginx separately. Keep private settings and databases
 off Git.
 
+### Static files and browser updates
+
+Production uses Django’s `ManifestStaticFilesStorage`. Use `{% static %}` in
+templates or `static()` in Python for CSS, JavaScript, images and icons.
+Do not add version query strings. Each deployment runs `collectstatic` before
+restarting Gunicorn. Changed files get new URLs. Leave older versions in
+place for pages that are still open. After a deployment, a normal refresh
+or navigation loads the new URLs, including in the installed Chrome app.
+Local development and the phone preview keep their original filenames.
+
+`./ops/verify-webapp` checks links on live pages against the collected
+manifest and verifies the versioned files through private Nginx. It compares
+DMS files directly with their sources. If a DMS file starts using references
+that Django rewrites during collection, update that check and its tests.
+
 For a restart of the installed app, use
 [restart-dms](.agents/skills/restart-dms/SKILL.md). This leaves the checkout,
 database, static files and private Nginx in place.

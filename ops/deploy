@@ -21,6 +21,7 @@ test "$(git rev-parse HEAD)" = "$1"
 .venv/bin/python -m pip install --disable-pip-version-check -q -r requirements.txt
 ./ops/manage check
 ./ops/manage migrate --check || { echo 'Review migrations and back up SQLite before proceeding.' >&2; exit 1; }
+# Build the versioned asset manifest before starting new workers. Keep files used by open pages.
 ./ops/manage collectstatic --noinput
 systemctl restart dms
 exec ./ops/verify-webapp

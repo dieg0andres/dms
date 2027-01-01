@@ -222,7 +222,7 @@
             </div>
         </dialog>
     {% endif %}
-    <script src="{% static 'main/cases.js' %}?v=2"></script>
+    <script src="{% static 'main/cases.js' %}"></script>
     {% if case.mailing_id %}<script src="{% static 'main/certified_mail.js' %}"></script>{% endif %}
     {% if case %}<script src="{% static 'main/case_status.js' %}"></script>{% endif %}
 {% endblock %}

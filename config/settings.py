@@ -101,6 +101,14 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = env('STATIC_ROOT', default=BASE_DIR / 'staticfiles')
 
+# The local phone preview imports development settings before disabling debug.
+# Only the deployed app has a manifest produced by collectstatic.
+if not DEBUG:
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"},
+    }
+
 # This directory has no web route. Case permissions are checked on each download.
 MEDIA_ROOT = Path(DATABASES["default"]["NAME"]).resolve().parent / "case-documents"
 
