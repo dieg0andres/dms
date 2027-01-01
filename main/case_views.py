@@ -202,7 +202,7 @@ def case_form(request, pk=None):
         for field, pk_value in (latest or {}).items():
             if form.fields[field].queryset.filter(pk=pk_value).exists():
                 form.initial[field] = pk_value
-        if any(message.extra_tags == "add_another" for message in messages.get_messages(request)):
+        if "provider" in form.initial and "insurance_company" in form.initial:
             form.fields["claim_number"].widget.attrs["autofocus"] = True
     if data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid()):
         try:
@@ -217,9 +217,7 @@ def case_form(request, pk=None):
         else:
             add_another = case is None and data.get("action") == "add_another"
             if not can_view or add_another:
-                messages.success(
-                    request, f"Case created · {saved.case_number}", extra_tags="add_another" if add_another else "",
-                )
+                messages.success(request, f"Case created · {saved.case_number}")
                 return redirect("case_add")
             action = "closed" if closing else "updated" if case else "created"
             # The destination page identifies the case. Keep names out of message cookies.

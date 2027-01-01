@@ -54,6 +54,7 @@ class CaseTests(TestCase):
         self.assertRedirects(self.client.post(self.edit, {**self.data, "comments": "Updated"}), self.detail)
         form = self.client.get(self.add).context["form"]
         self.assertEqual(form.initial, choices)
+        self.assertIn("autofocus", str(form["claim_number"]))
         edit = self.client.get(self.edit).context["form"]
         self.assertEqual(edit["provider"].value(), self.provider.pk)
         self.assertEqual(edit["insurance_company"].value(), self.insurer.pk)
@@ -66,10 +67,14 @@ class CaseTests(TestCase):
 
     def test_add_skips_unavailable_choices_independently(self):
         MedicalServiceProvider.objects.update(is_active=False)
-        self.assertEqual(self.client.get(self.add).context["form"].initial, {"insurance_company": self.insurer.pk})
+        form = self.client.get(self.add).context["form"]
+        self.assertEqual(form.initial, {"insurance_company": self.insurer.pk})
+        self.assertNotIn("autofocus", str(form["claim_number"]))
         MedicalServiceProvider.objects.update(is_active=True)
         InsuranceCompany.objects.update(is_active=False)
-        self.assertEqual(self.client.get(self.add).context["form"].initial, {"provider": self.provider.pk})
+        form = self.client.get(self.add).context["form"]
+        self.assertEqual(form.initial, {"provider": self.provider.pk})
+        self.assertNotIn("autofocus", str(form["claim_number"]))
 
     def test_first_case_has_no_defaults(self):
         self.case.delete()
@@ -82,7 +87,7 @@ class CaseTests(TestCase):
         self.assertRedirects(self.client.post(self.edit, {**self.data, "action": "add_another"}), self.detail)
         self.assertEqual(Case.objects.count(), 1)
 
-    def test_save_and_add_another_focuses_claim_number_once_after_success(self):
+    def test_save_and_add_another_focuses_claim_number_after_success(self):
         data = {**self.data, "action": "add_another"}
         invalid = self.client.post(self.add, {**data, "patient_last_name": ""})
         self.assertIn("patient_last_name", invalid.context["form"].errors)
@@ -92,7 +97,6 @@ class CaseTests(TestCase):
         self.assertRedirects(fresh, self.add)
         self.assertContains(fresh, f"Case created · {Case.objects.latest('pk').case_number}")
         self.assertIn("autofocus", str(fresh.context["form"]["claim_number"]))
-        self.assertNotContains(self.client.get(self.add), "autofocus")
         self.assertNotIn("autofocus", str(self.client.get(self.edit).context["form"]["claim_number"]))
 
     def test_comments_section_position_and_optional_entry(self):
