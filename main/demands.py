@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from .demand_docx import MAX_DOCX_SIZE, TemplateError, fill_template, validate_template
 from .demand_files import read_document, schedule_pdf, store_document
-from .models import Case, CertifiedMail, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
+from .models import Case, CaseConflict, CertifiedMail, DemandLetter, DemandTemplate, InsuranceCompany, MedicalServiceProvider
 
 
 def letter_date(generated_at=None):
@@ -41,7 +41,7 @@ def case_values(case, names, today):
         "BALANCE": f"{case.balance:,.2f}",
         "SERVICE START DATE": case.service_start.strftime("%m/%d/%Y"),
         "SERVICE END DATE": case.service_end.strftime("%m/%d/%Y"),
-        "CERTIFIED MAIL TRACKING NUMBER": case.tracking_number or "________________________",
+        "CERTIFIED MAIL TRACKING NUMBER": case.tracking_number,
     }
 
 
@@ -86,7 +86,9 @@ def generate_letter(case_id, expected_version):
         with transaction.atomic():
             # Take the SQLite writer slot before reading the current case and master.
             Case.update_active(case_id, psd_generated_date=today)
-            case = Case.objects.select_related("insurance_company", "provider").get(pk=case_id)
+            case = Case.objects.select_related("insurance_company", "provider", "mailing").get(pk=case_id)
+            if not case.mailing_id:
+                raise CaseConflict("Assign a certified mail tracking number before generating a demand letter.")
             version = DemandTemplate.objects.filter(active=True).first()
             if not version or str(version.pk) != expected_version:
                 raise TemplateError("The active template changed. Review the current version and try again.")

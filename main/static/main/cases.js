@@ -6,6 +6,14 @@
     const balance = document.getElementById("balance");
     const cap = Math.round(Number(balance.dataset.cap) * 100);
     const dollars = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+    const loss = document.getElementById("id_date_of_loss");
+    const start = document.getElementById("id_service_start");
+    const end = document.getElementById("id_service_end");
+
+    function updateServiceDates() {
+        if (start.hasAttribute("data-new-case")) start.min = loss.value;
+        end.min = start.value;
+    }
 
     function updatePolicyholder() {
         policyholder.hidden = same.checked;
@@ -29,6 +37,9 @@
     same.addEventListener("change", updatePolicyholder);
     charge.addEventListener("input", updateBalance);
     paid.addEventListener("input", updateBalance);
+    loss.addEventListener("input", updateServiceDates);
+    start.addEventListener("input", updateServiceDates);
+    updateServiceDates();
     updatePolicyholder();
     updateBalance();
 })();

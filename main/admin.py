@@ -151,7 +151,7 @@ class CaseAdmin(DirectoryAdmin):
         return not (obj and (obj.is_closed or obj.mailing_id)) and super().has_delete_permission(request, obj)
 
     def get_readonly_fields(self, request, obj=None):
-        if obj and obj.mailing_id:
+        if not obj or obj.mailing_id or not obj.psd_sent_date:
             return (*self.readonly_fields, "psd_sent_date")
         return self.readonly_fields
 

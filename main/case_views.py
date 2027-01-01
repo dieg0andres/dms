@@ -15,7 +15,7 @@ from config.admin import local_preview
 
 from .case_duplicates import duplicate_review
 from .case_filters import CaseFilters
-from .case_sending import mark_sent, review_sending, sent_blocker, with_envelopes
+from .case_sending import mark_sent, review_sending
 from .certified_mail import pending_envelopes
 from .demand_pdf import PDFConversionError
 from .document_print import print_pdf
@@ -110,7 +110,7 @@ def case_list(request):
     if sending:
         data["page"] = data.get("current_page", "1")
     filters = CaseFilters(data)
-    rows = with_envelopes(case_records()) if can_edit else case_records()
+    rows = case_records().with_envelopes() if can_edit else case_records()
     context = filters.context(rows)
     if sending:
         checked = data.getlist("selected")
@@ -130,9 +130,6 @@ def case_list(request):
             messages.error(request, f"{exc} No sent dates were saved.")
         if "review" not in context:
             context = filters.context(rows)
-    if can_edit:
-        for case in context["page"]:
-            case.sent_blocker = sent_blocker(case)
     # Keep the status controls available even if every case has been closed.
     context["show_table"] = context["show_table"] or Case.objects.exists()
     return render(request, "main/case_list.html", {
@@ -145,9 +142,7 @@ def case_list(request):
 def case_detail(request, pk):
     if denied := require_access(request, "view"):
         return denied
-    case = get_object_or_404(
-        case_records().select_related("mailing").prefetch_related("mailing__cases__provider"), pk=pk,
-    )
+    case = get_object_or_404(case_records().with_envelopes(), pk=pk)
     history = list(case.history.all())
     can_change = can_access(request, "change")
     can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
@@ -205,9 +200,7 @@ def case_duplicate_check(request):
 def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
         return denied
-    case = get_object_or_404(
-        Case.objects.select_related("provider", "mailing").prefetch_related("mailing__cases__provider"), pk=pk,
-    ) if pk is not None else None
+    case = get_object_or_404(Case.objects.select_related("provider").with_envelopes(), pk=pk) if pk is not None else None
     if case and case.is_closed:
         messages.error(request, "This case is closed. Reopen it before making changes.")
         return redirect("case_detail", pk=pk)
@@ -229,6 +222,8 @@ def case_form(request, pk=None):
         for field, pk_value in (latest or {}).items():
             if form.fields[field].queryset.filter(pk=pk_value).exists():
                 form.initial[field] = pk_value
+        if any(message.extra_tags == "add_another" for message in messages.get_messages(request)):
+            form.fields["claim_number"].widget.attrs["autofocus"] = True
     if data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid()):
         if case is None and can_view:
             review = duplicate_review(form.instance, data.get("confirm_duplicate", ""))
@@ -245,8 +240,11 @@ def case_form(request, pk=None):
         except OSError:
             uploads.add_error(None, "Could not store the documents. No changes were saved.")
         else:
-            if not can_view or (case is None and data.get("action") == "add_another"):
-                messages.success(request, f"Case created · {saved.case_number}")
+            add_another = case is None and data.get("action") == "add_another"
+            if not can_view or add_another:
+                messages.success(
+                    request, f"Case created · {saved.case_number}", extra_tags="add_another" if add_another else "",
+                )
                 return redirect("case_add")
             action = "closed" if closing else "updated" if case else "created"
             # The destination page identifies the case. Keep names out of message cookies.

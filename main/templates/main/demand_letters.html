@@ -1,12 +1,11 @@
 {% load tz %}
 {% if can_edit %}
-    {% if master %}
+    {% if not case.mailing_id %}
+        <p class="hint">Generating a demand letter requires an assigned certified mail tracking number.</p>
+    {% elif master %}
         <form class="generate-letter" method="post" action="{% url 'demand_generate' case.pk %}">
             {% csrf_token %}
             <input type="hidden" name="version" value="{{ master.pk }}">
-            {% if not case.tracking_number %}
-                <div class="hint">Without a certified mail label, the tracking number on the letter will be blank.</div>
-            {% endif %}
             <div class="demand-actions">
                 <button class="button" type="submit">Generate demand letter</button>
                 <a href="{% url 'document_templates' %}">Master template v{{ master.pk }}</a>

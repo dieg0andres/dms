@@ -205,10 +205,11 @@ class CaseStatusTests(DemandFixtures, TestCase):
         self.assertFalse(ClosureReason.objects.filter(name="Unwanted").exists())
 
     def test_closed_demand_letters_are_available_without_generation_or_deletion(self):
+        self.assign_label()
         version = self.master()
         self.generate(version)
         letter = self.case.demand_letters.get()
-        self.close_case(ledger=pdf("ledger.pdf"))
+        self.close_case(ledger=pdf("ledger.pdf"), mailing_revision=self.case.mailing.revision)
         delete = reverse("demand_delete", args=[self.case.pk, letter.pk])
         detail = self.client.get(self.detail)
         self.assertContains(detail, "print_letter.js", count=1)
