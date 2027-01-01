@@ -45,7 +45,9 @@ class CaseStatusTests(DemandFixtures, TestCase):
         self.assertRedirects(self.client.post(self.edit, {**self.data, "status": "closed"}), self.detail)
         self.assertEqual(self.case.history.get().occurred_at, self.case.created_at)
         for url in (reverse("case_add"), reverse("admin:main_case_add")):
-            response = self.client.post(url, {**self.data, "status": "closed", "action": "close"})
+            response = self.client.post(url, {
+                **self.data, "patient_first_name": "Robin", "status": "closed", "action": "close",
+            })
             self.assertEqual(response.status_code, 302)
             new = Case.objects.latest("pk")
             self.assertEqual(new.status, "active")
@@ -246,7 +248,7 @@ class CaseStatusTests(DemandFixtures, TestCase):
         check_count(1)
         self.close_case()
         check_count(0)
-        self.client.post(reverse("case_add"), self.data)
+        self.client.post(reverse("case_add"), {**self.data, "patient_first_name": "Robin"})
         check_count(1)
         self.client.post(self.reopen, self.confirmation())
         check_count(2)
@@ -265,7 +267,7 @@ class CaseStatusTests(DemandFixtures, TestCase):
             </select>
         """, html=True)
         self.assertContains(response, 'name="status"', count=1)
-        self.client.post(reverse("case_add"), {**self.data, "claim_number": "New"})
+        self.client.post(reverse("case_add"), {**self.data, "patient_first_name": "Robin", "claim_number": "New"})
         active = Case.objects.latest("pk")
         self.assertEqual(list(self.client.get(listing).context["page"]), [active])
         for response in (self.client.post(listing, {"status": "active", "show_status": "closed"}),

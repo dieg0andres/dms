@@ -99,7 +99,7 @@ class CaseTests(TestCase):
 
     def test_multiline_comments_are_plain_text_and_can_be_edited_and_cleared(self):
         notes = "Called the clinic.\n\nWaiting for <ledger> & receipt."
-        data = {**self.data, "claim_number": "TEST-456", "comments": notes}
+        data = {**self.data, "patient_first_name": "Taylor", "claim_number": "TEST-456", "comments": notes}
         response = self.client.post(self.add, data, follow=True)
         new = Case.objects.get(claim_number="TEST-456")
         self.assertEqual(new.comments, notes)
@@ -120,7 +120,8 @@ class CaseTests(TestCase):
         self.assertEqual(self.case.case_number, f"DMS-{self.case.pk:06d}")
         self.assertEqual(str(self.case), self.case.case_number)
         response = self.client.post(self.add, {
-            **self.data, "claim_number": "000B-456", "case_number": "FORGED", "balance": "123.45",
+            **self.data, "patient_first_name": "Taylor", "claim_number": "000B-456",
+            "case_number": "FORGED", "balance": "123.45",
             "psd_generated_date": "2026-03-01", "tracking_number": "0012 3456",
             "psd_sent_date": "2026-03-03",
         })

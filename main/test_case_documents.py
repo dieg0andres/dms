@@ -151,7 +151,7 @@ class CaseDocumentTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(self.edit, {**self.data, "ledger": pdf(body=b"Newer")})
         doc.refresh_from_db()
-        other = self.create_case()
+        other = self.create_case(patient_first_name="Robin")
         wrong = reverse("case_document_print", args=[other.pk, doc.pk, doc.upload_revision])
         with self.assertLogs("django.request", level="WARNING"):
             self.assertEqual(remote.get(wrong).status_code, 404)
@@ -412,7 +412,7 @@ class CaseDocumentTests(TestCase):
         doc = case.documents.get()
         url = self.delete_url(doc)
         data = {"revision": doc.upload_revision}
-        other = self.create_case()
+        other = self.create_case(patient_first_name="Robin")
         csrf_client = Client(HTTP_HOST="localhost", enforce_csrf_checks=True)
         remote = Client(HTTP_HOST="testserver")
         self.assertRedirects(remote.post(url, data), f"/admin/login/?next={url}", fetch_redirect_response=False)
@@ -481,7 +481,7 @@ class CaseDocumentTests(TestCase):
     def test_cannot_mix_cases_or_download_missing_files(self):
         case = self.create_case(ledger=pdf())
         doc = case.documents.get()
-        other = self.create_case()
+        other = self.create_case(patient_first_name="Robin")
         with self.assertLogs("django.request", level="WARNING"):
             self.assertEqual(self.client.get(reverse("case_document", args=[other.pk, doc.pk])).status_code, 404)
             self.assertEqual(self.client.get("/case-documents/" + doc.file.name).status_code, 404)

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from config.admin import local_preview
 
+from .case_duplicates import duplicate_review
 from .case_filters import CaseFilters
 from .case_sending import mark_sent, review_sending, sent_blocker, with_envelopes
 from .certified_mail import pending_envelopes
@@ -185,6 +186,20 @@ def case_reopen(request, pk):
 
 @never_cache
 @sensitive_post_parameters()
+@require_POST
+def case_duplicate_check(request):
+    if denied := require_access(request, "add") or require_access(request, "view"):
+        return denied
+    form = CaseForm(request.POST)
+    if not form.is_valid() or not (review := duplicate_review(form.instance)):
+        return HttpResponse(status=204)
+    return render(request, "main/case_duplicate_review.html", {
+        "review": review, "add_another": request.POST.get("action") == "add_another",
+    })
+
+
+@never_cache
+@sensitive_post_parameters()
 @require_http_methods(["GET", "POST"])
 def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
@@ -203,6 +218,10 @@ def case_form(request, pk=None):
     form = CaseForm(data, instance=case, label_suffix="")
     uploads = CaseDocumentsForm(data, request.FILES or None, label_suffix="")
     can_view = can_access(request, "view")
+    context = {
+        "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
+        "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
+    }
     if case is None and not form.is_bound and can_view:
         # Use creation order so edits and mailings don't change the next case's defaults.
         latest = Case.objects.order_by("-pk").values("provider", "insurance_company").first()
@@ -210,6 +229,11 @@ def case_form(request, pk=None):
             if form.fields[field].queryset.filter(pk=pk_value).exists():
                 form.initial[field] = pk_value
     if data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid()):
+        if case is None and can_view:
+            review = duplicate_review(form.instance, data.get("confirm_duplicate", ""))
+            if review:
+                context.update(review=review, add_another=data.get("action") == "add_another")
+                return render(request, "main/case_form.html", context)
         try:
             saved = uploads.save_case(form, actor=request.user, closure=closure if closing else None)
         except CaseConflict as exc:
@@ -229,7 +253,4 @@ def case_form(request, pk=None):
             if "psd_sent_date" in form.changed_data and case and case.mailing_id and len(case.mailing.members) > 1:
                 messages.success(request, f"Updated the sent date for all {len(case.mailing.members)} cases.")
             return redirect("case_detail", pk=saved.pk)
-    return render(request, "main/case_form.html", {
-        "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
-        "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
-    })
+    return render(request, "main/case_form.html", context)
