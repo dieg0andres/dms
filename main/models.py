@@ -254,7 +254,22 @@ def actor_name(user):
     return user.get_username() if user and user.is_authenticated else ""
 
 
+class CaseQuerySet(models.QuerySet):
+    def with_envelopes(self):
+        # Include every member, even if the list filters hide some cases.
+        letters = DemandLetter.objects.filter(case_id=models.OuterRef("pk")).exclude(file="").order_by(
+            "-generated_at", "-pk",
+        )
+        members = Case.objects.select_related("provider").annotate(
+            saved_letter_id=models.Subquery(letters.values("pk")[:1]),
+            saved_tracking=models.Subquery(letters.values("tracking_number")[:1]),
+        )
+        return self.select_related("mailing").prefetch_related(models.Prefetch("mailing__cases", queryset=members))
+
+
 class Case(models.Model):
+    objects = CaseQuerySet.as_manager()
+
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
         CLOSED = "closed", "Closed"
@@ -342,6 +357,28 @@ class Case(models.Model):
     def tracking_number(self):
         return str(self.mailing) if self.mailing else ""
 
+    def sent_blocker(self):
+        if self.is_closed:
+            return "This case is closed."
+        if self.psd_sent_date:
+            return "The PSD is already marked as sent."
+        if not self.mailing_id:
+            return "Assign a certified mail tracking number first."
+        for member in self.mailing.members:
+            if member.is_closed or member.psd_sent_date:
+                return "Every case in the envelope must be active and unsent."
+            if not member.has_saved_letter():
+                if member.pk == self.pk:
+                    return "Save a pre-suit demand letter first."
+                return "Another case in this envelope needs a saved letter."
+        return ""
+
+    def has_saved_letter(self):
+        # with_envelopes() preloads the latest saved letter for each member.
+        if hasattr(self, "saved_letter_id"):
+            return self.saved_letter_id is not None
+        return self.demand_letters.exclude(file="").exists()
+
     @classmethod
     def update_active(cls, pk, **changes):
         # Take the SQLite writer slot and check the status in the same statement.
@@ -354,9 +391,14 @@ class Case(models.Model):
     @transaction.atomic
     def save(self, *args, actor=None, mailing_revision=None, confirm_shared=False, **kwargs):
         adding = self._state.adding
-        if adding and self.mailing_id:
-            raise CaseConflict("Assign a tracking number after saving the case.")
-        if not adding:
+        if adding:
+            if self.mailing_id:
+                raise CaseConflict("Assign a tracking number after saving the case.")
+            # Direct creates can bypass ModelForm validation and supply ISO strings.
+            for field in ("date_of_loss", "service_start", "service_end"):
+                setattr(self, field, self._meta.get_field(field).to_python(getattr(self, field)))
+            self.clean()
+        else:
             if self.is_closed:
                 raise CaseConflict("Reopen this case before making changes.")
             self.update_active(self.pk, status=self.Status.ACTIVE)
@@ -368,19 +410,23 @@ class Case(models.Model):
 
     def _check_mailing(self, revision, confirm_shared, update_fields):
         # Read again after acquiring the writer slot, including for admin edits.
-        current = Case.objects.only("mailing_id", "insurance_company_id", "psd_sent_date").get(pk=self.pk)
+        current = Case.objects.with_envelopes().get(pk=self.pk)
         if self.mailing_id != current.mailing_id or (revision and not self.mailing_id):
             raise CaseConflict("The tracking number changed. Review the case and try again.")
+        changing_date = self.psd_sent_date != current.psd_sent_date and (
+            update_fields is None or "psd_sent_date" in update_fields
+        )
+        if changing_date and not current.psd_sent_date:
+            if reason := current.sent_blocker():
+                raise CaseConflict(reason)
         if not self.mailing_id:
             return
         if current.insurance_company_id != self.insurance_company_id:
             raise CaseConflict("The insurer cannot change while a tracking number is assigned.")
-        mailing = CertifiedMail.objects.prefetch_related("cases").get(pk=self.mailing_id)
+        mailing = current.mailing
         if revision is not None and revision != mailing.revision:
             raise CaseConflict("The envelope changed. Review the case and try again.")
-        if self.psd_sent_date == current.psd_sent_date or (
-            update_fields is not None and "psd_sent_date" not in update_fields
-        ):
+        if not changing_date:
             return
         if not self.psd_sent_date:
             raise CaseConflict("A sent tracking number cannot be returned to inventory.")
@@ -461,6 +507,11 @@ class Case(models.Model):
     def clean(self):
         super().clean()
         errors = {}
+        if self._state.adding:
+            if self.date_of_loss and self.service_start and self.service_start < self.date_of_loss:
+                errors["service_start"] = "Enter a service start date on or after the date of loss."
+            if self.psd_sent_date:
+                errors["psd_sent_date"] = "Save a pre-suit demand letter before entering a sent date."
         if self.service_start and self.service_end and self.service_end < self.service_start:
             errors["service_end"] = "Enter an end date on or after the start date."
         if self.policyholder_is_patient:

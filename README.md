@@ -81,8 +81,9 @@ case permissions. Django admin protects cases linked to certified mail from dele
 Each case links to one provider office and one insurance company. The case
 shows the current short names of both.
 A linked provider or insurer cannot be deleted. **Same as patient**
-keeps the policyholder name in sync. A single day of service uses equal start
-and end dates. Balance is the smaller of the provider charge and $10,000,
+keeps the policyholder name in sync. On a new case, service must start on
+or after the date of loss. Service must end on or after the start date.
+All three dates can be the same. Balance is the smaller of the provider charge and $10,000,
 less the amount paid, with a minimum of $0.
 
 From **Cases**, choose **Add case** to start with the provider office and
@@ -129,13 +130,14 @@ the latest saved pre-suit demand letter.
 3. Generate the demand letter after assigning its number. Changing the
    assignment leaves saved files unchanged. Check the warning beside an
    older letter and generate a fresh copy before mailing.
-4. Use **Enter sent date** to open the case editor. For a shared envelope,
-   confirm the cases before saving the date. Corrections apply to the whole
+4. Once every case in the envelope has a saved demand letter, use
+   **Enter sent date** in the case editor or **Mark PSD as sent** in Cases.
+   For a shared envelope, confirm the cases before saving the date. Corrections apply to the whole
    envelope and require all its cases to be active. A sent label cannot be
    unassigned or used again. DMS records the date entered by the operator
    and does not contact USPS.
 
-Tracking numbers are optional. The insurer is fixed while a number is linked.
+Save a case before assigning a number. The insurer is fixed while a number is linked.
 **Unassign** removes the case from an unsent envelope. If it is the last case,
 confirm the label is usable before returning it to its original place in the queue.
 Closing a case removes it from a shared unsent envelope. For a single unsent
@@ -265,11 +267,12 @@ Existing case access checks still apply outside local development.
    does not scan for malware or verify the letter's legal language.
 3. Download the sample Word letter with fictional data. Activate the draft
    when ready. Restore a previous version from history to use it again.
-4. In **Cases**, open the case and use **Generate demand letter**.
+4. In **Cases**, open the case, assign a certified mail tracking number
+   and use **Generate demand letter**.
    DMS inserts all official insurer names in entry order, one per line.
    `[INSURANCE COMPANY CONTACT NAME]` uses the insurer's official contact.
    Personal contacts never appear on the letter.
-   The tracking number is optional. A missing number leaves a line to fill in.
+   Each new letter includes the assigned tracking number.
    Dates on letters use Eastern time. Under **Saved letters**, choose
    **Download Word**, **Download PDF** or **Print** for the copy you want.
    Generating a letter never changes the sent date or sends mail.

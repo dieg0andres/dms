@@ -91,7 +91,11 @@
                     <dd>
                         {{ case.psd_sent_date|date:"M j, Y"|default:"—" }}
                         {% if can_edit and case.mailing_id %}
-                            <a class="hint" href="{% url 'case_edit' case.pk %}#pre-suit-demand">{% if case.psd_sent_date %}Edit date{% else %}Enter sent date{% endif %}</a>
+                            {% if case.psd_sent_date or not case.sent_blocker %}
+                                <a class="hint" href="{% url 'case_edit' case.pk %}#pre-suit-demand">{% if case.psd_sent_date %}Edit date{% else %}Enter sent date{% endif %}</a>
+                            {% else %}
+                                <span class="hint">{{ case.sent_blocker }}</span>
+                            {% endif %}
                         {% endif %}
                     </dd>
                 </div>

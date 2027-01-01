@@ -91,11 +91,13 @@
         <tr>
             {% if can_edit %}
                 <td class="case-check">
-                    <label{% if case.sent_blocker %} title="{{ case.sent_blocker }}"{% endif %}>
+                    {% with blocker=case.sent_blocker %}
+                    <label{% if blocker %} title="{{ blocker }}"{% endif %}>
                         <input type="checkbox" name="selected" value="{{ case.pk }}"
-                               aria-label="Select {{ case.patient_name }}{% if case.sent_blocker %}. {{ case.sent_blocker }}{% endif %}"
-                               {% if case.sent_blocker %}disabled{% elif case.pk in selected %}checked{% endif %}>
+                               aria-label="Select {{ case.patient_name }}{% if blocker %}. {{ blocker }}{% endif %}"
+                               {% if blocker %}disabled{% elif case.pk in selected %}checked{% endif %}>
                     </label>
+                    {% endwith %}
                 </td>
             {% endif %}
             <th scope="row">

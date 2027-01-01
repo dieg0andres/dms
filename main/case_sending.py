@@ -2,48 +2,20 @@
 
 from django.core.signing import Signer
 from django.db import transaction
-from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from .certified_mail import EASTERN
-from .models import Case, CaseConflict, DemandLetter
-
-
-def with_envelopes(cases):
-    # Include members hidden by filters or pagination. A date alone is not a saved letter.
-    letters = DemandLetter.objects.filter(case_id=OuterRef("pk")).exclude(file="").order_by("-generated_at", "-pk")
-    members = Case.objects.select_related("provider").annotate(
-        saved_letter_id=Subquery(letters.values("pk")[:1]),
-        saved_tracking=Subquery(letters.values("tracking_number")[:1]),
-    )
-    return cases.select_related("mailing").prefetch_related(Prefetch("mailing__cases", queryset=members))
-
-
-def sent_blocker(case):
-    if case.is_closed:
-        return "This case is closed."
-    if case.psd_sent_date:
-        return "The PSD is already marked as sent."
-    if not case.mailing_id:
-        return "Assign a certified mail tracking number first."
-    for member in case.mailing.members:
-        if member.is_closed or member.psd_sent_date:
-            return "Every case in the envelope must be active and unsent."
-        if not member.saved_letter_id:
-            if member.pk == case.pk:
-                return "Save a pre-suit demand letter first."
-            return "Another case in this envelope needs a saved letter."
-    return ""
+from .models import Case, CaseConflict
 
 
 def review_sending(selected):
-    cases = list(with_envelopes(Case.objects.filter(pk__in=selected)))
+    cases = list(Case.objects.filter(pk__in=selected).with_envelopes())
     if not cases or len(cases) != len(selected):
         raise CaseConflict("The selection changed. Review the current cases and try again.")
     envelopes = {}
     for case in cases:
-        if reason := sent_blocker(case):
+        if reason := case.sent_blocker():
             raise CaseConflict(reason)
         envelopes[case.mailing_id] = case.mailing
 

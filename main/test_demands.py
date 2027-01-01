@@ -118,6 +118,10 @@ class DemandFixtures:
 
 @override_settings(DEBUG=True)
 class DemandTests(DemandFixtures, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.assign_label()
+
     def test_upload_preview_activate_and_restore_without_an_account(self):
         self.assertContains(self.client.get(self.page), "No active template")
         self.assertNotContains(self.client.get(self.detail), self.generate_url)
@@ -356,16 +360,16 @@ class DemandTests(DemandFixtures, TestCase):
         self.assertEqual(self.client.get(reverse("demand_download", args=args)).content, read_document(letter))
 
     def test_delete_removes_only_the_selected_copy_and_updates_generated_date_in_eastern_time(self):
-        self.assign_label()
         master = self.master()
         original = read_document(master)
+        self.generate(master)
+        self.case.refresh_from_db()
         self.case.psd_sent_date = date(2026, 6, 2)
         self.case.save()
         ledger = self.case.documents.create(
             kind=DocumentKind.LEDGER, filename="bill.txt", content_type="text/plain", size=4,
             file=SimpleUploadedFile("bill.txt", b"bill"),
         )
-        self.generate(master)
         oldest = DemandLetter.objects.get()
         DemandLetter.objects.update(generated_at=datetime(2026, 6, 2, 2, tzinfo=UTC))
         self.generate(master)
@@ -532,7 +536,6 @@ class DemandTests(DemandFixtures, TestCase):
         self.assertRegex(name, r"^PSD - 醫+ - 謝+ - 29FEB04\.docx$")
 
     def test_generate_from_current_case_keep_original_and_do_not_send(self):
-        self.assign_label()
         self.case.comments = "Internal note about the ledger."
         self.case.save(update_fields=["comments"])
         v1 = self.master(ALL + " [MEDICAL SERVICE PROVIDER NAME ]")
@@ -565,7 +568,6 @@ class DemandTests(DemandFixtures, TestCase):
                      "0000 9999 0000 9999 0000 99"):
             self.assertIn(item, merged)
         v2 = self.master("Updated " + ALL)
-        change_mailing(self.case.pk, "unassign", str(self.insurer.pk), self.case.mailing.revision)
         Case.objects.filter(pk=self.case.pk).update(
             policyholder_is_patient=False, policyholder_last_name="Test", policyholder_first_name="Sam",
             patient_last_name="New", psd_sent_date=date(2026, 1, 10),
@@ -579,7 +581,7 @@ class DemandTests(DemandFixtures, TestCase):
         self.assertNotEqual(second.file.name, first.file.name)
         self.assertEqual(second.template, v2)
         current = text(read_document(second))
-        for value in ("Updated", "New, Jamie Jo", "Test, Sam", "________"):
+        for value in ("Updated", "New, Jamie Jo", "Test, Sam", self.case.tracking_number):
             self.assertIn(value, current)
         self.assertNotIn("Other Name", current)
         self.assertIn("Example InsurerRevised Official Name", current)
@@ -695,6 +697,7 @@ class DemandTests(DemandFixtures, TestCase):
 class BackgroundPDFTests(DemandFixtures, TransactionTestCase):
     def setUp(self):
         super().setUp()
+        self.assign_label()
         self.master_version = self.master()
         self.worker = self.enterContext(ThreadPoolExecutor(max_workers=1))
         self.enterContext(patch("main.demand_files._worker", self.worker))

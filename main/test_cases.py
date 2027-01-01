@@ -2,6 +2,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from django.contrib.auth.models import Permission, User
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -122,7 +123,6 @@ class CaseTests(TestCase):
         response = self.client.post(self.add, {
             **self.data, "claim_number": "000B-456", "case_number": "FORGED", "balance": "123.45",
             "psd_generated_date": "2026-03-01", "tracking_number": "0012 3456",
-            "psd_sent_date": "2026-03-03",
         })
         self.assertEqual(self.provider.cases.count(), 2)
         new = self.insurer.cases.get(claim_number="000B-456")
@@ -131,8 +131,47 @@ class CaseTests(TestCase):
         self.assertEqual(new.case_number, f"DMS-{new.pk:06d}")
         self.assertEqual(new.balance, Decimal("4171.86"))
         self.assertEqual(new.tracking_number, "")
-        self.assertEqual(new.psd_sent_date, date(2026, 3, 3))
+        self.assertIsNone(new.psd_sent_date)
         self.assertIsNone(new.psd_generated_date)
+
+    def test_new_case_dates_allow_equality_and_reject_earlier_dates(self):
+        same_day = {**self.data, "service_start": "2026-02-01", "service_end": "2026-02-01"}
+        for url, action in ((self.add, ""), (self.add, "add_another"), (reverse("admin:main_case_add"), "")):
+            for field, value in (("service_start", "2026-01-31"), ("service_end", "2026-01-31")):
+                with self.subTest(url=url, action=action, field=field):
+                    result = self.client.post(url, {**same_day, field: value, "action": action})
+                    self.assertContains(result, "on or after")
+                    if url == self.add:
+                        self.assertIn(field, result.context["form"].errors)
+        self.assertEqual(Case.objects.count(), 1)
+        self.assertEqual(self.client.post(self.add, same_day).status_code, 302)
+        saved = Case.objects.latest("pk")
+        self.assertEqual(saved.date_of_loss, saved.service_start)
+        self.assertEqual(saved.service_start, saved.service_end)
+
+    def test_direct_create_checks_dates_and_older_cases_allow_unrelated_edits(self):
+        new = CaseForm(self.data).save(commit=False)
+        new.service_start = "2026-01-31"
+        with self.assertRaisesMessage(ValidationError, "on or after the date of loss"):
+            new.save()
+        self.assertEqual(Case.objects.count(), 1)
+        Case.objects.update(service_start="2026-01-31")
+        result = self.client.post(self.edit, {**self.data, "service_start": "2026-01-31", "comments": "Older case"})
+        self.assertRedirects(result, self.detail)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.comments, "Older case")
+
+    def test_cannot_enter_sent_date_on_creation_or_before_assignment(self):
+        data = {**self.data, "psd_sent_date": "2026-03-03", "psd_generated_date": "2026-03-01"}
+        for url in (self.add, self.edit, reverse("admin:main_case_add"), self.admin_edit):
+            self.assertNotContains(self.client.get(url), 'name="psd_sent_date"')
+        for url in (self.add, self.edit):
+            response = self.client.post(url, data)
+            self.assertIn("psd_sent_date", response.context["form"].errors)
+        self.assertEqual(Case.objects.count(), 1)
+        self.client.post(self.admin_edit, data)
+        self.client.post(reverse("admin:main_case_add"), data)
+        self.assertFalse(Case.objects.exclude(psd_sent_date=None).exists())
 
     def test_names_dates_and_links_follow_the_directory(self):
         detail = self.client.get(self.detail)
@@ -281,7 +320,9 @@ class CaseTests(TestCase):
         Case.objects.update(mailing=label, psd_generated_date=date(2026, 3, 1))
         shared = CaseForm(self.data).save()
         Case.objects.filter(pk=shared.pk).update(mailing=label)
-        sent = CaseForm({**self.data, "psd_sent_date": "2026-03-02"}).save()
+        sent = CaseForm(self.data).save()
+        # Historical sent case with no linked label.
+        Case.objects.filter(pk=sent.pk).update(psd_sent_date="2026-03-02")
         filters = {"tracking": "yes", "generated": "yes", "sent": "no"}
         result = self.client.post(self.listing, filters)
         self.assertEqual(list(result.context["page"]), [self.case])
@@ -347,7 +388,8 @@ class CaseTests(TestCase):
         insurer.names.create(name="Alpha Co")
         other = CaseForm({
             **self.data, "patient_first_name": "abby", "provider": provider.pk, "insurance_company": insurer.pk,
-            "date_of_loss": "2026-02-10", "provider_charge": "9100", "amount_paid": "20",
+            "date_of_loss": "2026-02-10", "service_start": "2026-02-11", "service_end": "2026-02-11",
+            "provider_charge": "9100", "amount_paid": "20",
         }).save()
         Case.objects.filter(pk=self.case.pk).update(
             mailing=CertifiedMail.objects.create(number="0" * 22),

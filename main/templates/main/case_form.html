@@ -104,14 +104,29 @@
                     <span class="field-label">Pre-suit demand generated date</span>
                     <div class="read-only">{{ case.psd_generated_date|date:"M j, Y"|default:"Not generated" }}</div>
                 </div>
-                {% include "main/case_field.html" with field=form.psd_sent_date optional=True %}
+                {% if form.sent_date_blocker %}
+                    <div>
+                        <span class="field-label">Pre-suit demand sent date</span>
+                        {% if form.psd_sent_date.errors %}
+                            {{ form.psd_sent_date.errors }}
+                        {% else %}
+                            <div class="hint">{{ form.sent_date_blocker }}</div>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    {% include "main/case_field.html" with field=form.psd_sent_date optional=True %}
+                {% endif %}
             </div>
             {% if case.mailing.members|length > 1 %}
                 <div class="shared-date" data-original="{{ form.initial.psd_sent_date|date:'Y-m-d' }}">
-                    <label class="mail-check">
-                        <input type="checkbox" name="confirm_shared" value="yes">
-                        Apply this sent date to all {{ case.mailing.members|length }} cases in this envelope
-                    </label>
+                    {% if form.sent_date_blocker %}
+                        <strong>Cases in this envelope</strong>
+                    {% else %}
+                        <label class="mail-check">
+                            <input type="checkbox" name="confirm_shared" value="yes">
+                            Apply this sent date to all {{ case.mailing.members|length }} cases in this envelope
+                        </label>
+                    {% endif %}
                     {% for member in case.mailing.members %}
                         {% include "main/case_reference.html" with case=member %}
                     {% endfor %}
@@ -195,7 +210,7 @@
             </div>
         </dialog>
     {% endif %}
-    <script src="{% static 'main/cases.js' %}"></script>
+    <script src="{% static 'main/cases.js' %}?v=2"></script>
     {% if case.mailing_id %}<script src="{% static 'main/certified_mail.js' %}"></script>{% endif %}
     {% if case %}<script src="{% static 'main/case_status.js' %}"></script>{% endif %}
 {% endblock %}

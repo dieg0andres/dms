@@ -9,6 +9,7 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from .certified_mail import add_numbers, pending_envelopes
+from .demands import delete_letter, generate_letter
 from .forms import CaseForm
 from .models import Case, CaseConflict, CertifiedMail, InsuranceCompany
 from .test_demands import DemandFixtures, text
@@ -73,6 +74,7 @@ class MailTests(DemandFixtures, TestCase):
         self.action(self.case, "unassign", self.case.mailing.revision)
         check_count(2)
         self.action(self.case)
+        self.generate(self.master())
         self.edit_case(psd_sent_date="2026-12-31")
         other = self.another_case()
         self.action(other)
@@ -80,7 +82,8 @@ class MailTests(DemandFixtures, TestCase):
 
     def test_shared_envelopes_show_both_references_and_search_one_member_at_a_time(self):
         self.assign_label()
-        other = self.another_case(patient_last_name="Del Río", date_of_loss="2026-10-02")
+        other = self.another_case(patient_last_name="Del Río", date_of_loss="2026-10-02",
+                                  service_start="2026-10-03", service_end="2026-10-03")
         self.action(other, "share", self.case.mailing.revision)
         for url in (self.directory, self.detail, self.edit):
             page = self.client.get(url)
@@ -165,6 +168,7 @@ class MailTests(DemandFixtures, TestCase):
     def test_sent_and_closed_case_labels_block_stale_inventory_actions(self):
         add_numbers(f"{FIRST}\n{SECOND}")
         self.action(self.case)
+        self.generate(self.master())
         self.edit_case(psd_sent_date="2027-01-02")
         other = self.another_case()
         self.action(other)
@@ -251,7 +255,8 @@ class MailTests(DemandFixtures, TestCase):
         add_numbers(SECOND)
         self.action(other)
         self.assertEqual(other.mailing.number, SECOND)
-        sent = self.another_case(psd_sent_date="2026-01-01")
+        sent = self.another_case()
+        Case.objects.filter(pk=sent.pk).update(psd_sent_date="2026-01-01")  # Historical, unlinked case.
         self.assertNotContains(self.action(sent, "share", self.case.mailing.revision), "Assign tracking number")
         self.assertIsNone(sent.mailing_id)
         self.edit_case(insurance_company=insurer.pk)
@@ -305,12 +310,54 @@ class MailTests(DemandFixtures, TestCase):
         self.action(other)
         self.assertEqual(other.mailing_id, mailing.pk)
 
+    def test_generation_requires_current_assignment_even_after_form_was_opened(self):
+        version = self.master()
+        Case.objects.update(previous_tracking_number=FIRST)
+        self.assertNotContains(self.client.get(self.detail), self.generate_url)
+        self.assign_label()
+        self.assertContains(self.client.get(self.detail), self.generate_url)
+        self.action(self.case, "unassign", self.case.mailing.revision)
+        with patch("main.demands.fill_template") as render, patch("main.demands.schedule_pdf") as schedule:
+            self.assertContains(self.generate(version), "Assign a certified mail tracking number")
+            render.assert_not_called()
+            schedule.assert_not_called()
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.psd_generated_date)
+        self.assertFalse(self.case.demand_letters.exists())
+
+    def test_manual_sent_date_needs_a_saved_letter_and_rechecks_after_deletion(self):
+        self.assign_label()
+        Case.objects.update(psd_generated_date="2026-01-05")
+        self.assertNotContains(self.client.get(self.detail), "Enter sent date")
+        self.assertNotContains(self.client.get(self.edit), 'name="psd_sent_date"')
+        self.assertContains(self.edit_case(psd_sent_date="2026-01-06"), "Save a pre-suit demand letter first.")
+        result = self.generate(self.master())
+        self.assertContains(result, "Enter sent date")
+        self.assertContains(self.client.get(self.edit), 'name="psd_sent_date"')
+        self.case.refresh_from_db()
+        form = CaseForm({**self.data, "psd_sent_date": "2026-01-06"}, instance=self.case)
+        self.assertTrue(form.is_valid(), form.errors)
+        delete_letter(self.case.demand_letters.get())
+        with self.assertRaisesMessage(CaseConflict, "Save a pre-suit demand letter first."):
+            form.save()
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.psd_sent_date)
+        self.assertIsNone(self.case.psd_generated_date)
+
     def test_sent_confirmation_is_atomic_and_cannot_silently_change_members_or_reuse_sent_label(self):
         other = self.shared_pair()
         stale = self.case.mailing.revision
         extra = self.another_case()
         self.action(extra, "share", stale)
         sent = "2026-12-31"
+        version = str(self.master().pk)
+        generate_letter(self.case.pk, version)
+        generate_letter(other.pk, version)
+        blocked = self.edit_case(psd_sent_date=sent, confirm_shared="yes")
+        self.assertContains(blocked, "Another case in this envelope needs a saved letter.")
+        self.assertNotContains(blocked, 'name="confirm_shared"')
+        self.assertFalse(Case.objects.exclude(psd_sent_date=None).exists())
+        generate_letter(extra.pk, version)
         self.assertContains(self.edit_case(psd_sent_date=sent), "Confirm the sent date")
         self.assertContains(self.edit_case(psd_sent_date=sent, confirm_shared="yes", mailing_revision=stale),
                             "envelope changed")
@@ -329,6 +376,8 @@ class MailTests(DemandFixtures, TestCase):
         with self.assertLogs("django.request", level="WARNING"):
             delete = reverse("admin:main_case_delete", args=[other.pk])
             self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
+        # The sent label still protects the case after the letter itself is removed.
+        delete_letter(other.demand_letters.get())
         with self.assertRaises(CaseConflict), transaction.atomic():
             other.delete()
         self.close_case()
@@ -341,16 +390,22 @@ class MailTests(DemandFixtures, TestCase):
 
     def test_saved_letters_warn_after_changes_and_keep_their_original_contents(self):
         version = self.master()
+        add_numbers(f"{FIRST}\n{SECOND}")
+        self.action(self.case)
         self.generate(version)
-        self.assign_label()
+        self.action(self.case, "unassign", self.case.mailing.revision)
+        self.client.post(self.directory, {"mark_lost": CertifiedMail.objects.first().pk})
+        self.action(self.case)
         detail = self.client.get(self.detail)
         self.assertContains(detail, "The tracking number has changed")
         self.generate(version)
         latest, original = self.case.demand_letters.all()
         self.assertIn(self.case.tracking_number, text(latest.file.read()))
-        self.assertNotIn(self.case.tracking_number, text(original.file.read()))
+        original_text = text(original.file.read())
+        self.assertIn(FIRST, original_text)
+        self.assertNotIn(self.case.tracking_number, original_text)
         self.action(self.case, "unassign", self.case.mailing.revision)
-        self.assertContains(self.client.get(self.detail), "The tracking number has changed", count=1)
+        self.assertContains(self.client.get(self.detail), "The tracking number has changed", count=2)
 
     def test_admin_inventory_read_only_and_csrf_protected_actions(self):
         self.assign_label()

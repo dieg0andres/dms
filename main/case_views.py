@@ -14,7 +14,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from config.admin import local_preview
 
 from .case_filters import CaseFilters
-from .case_sending import mark_sent, review_sending, sent_blocker, with_envelopes
+from .case_sending import mark_sent, review_sending
 from .certified_mail import pending_envelopes
 from .demand_pdf import PDFConversionError
 from .document_print import print_pdf
@@ -109,7 +109,7 @@ def case_list(request):
     if sending:
         data["page"] = data.get("current_page", "1")
     filters = CaseFilters(data)
-    rows = with_envelopes(case_records()) if can_edit else case_records()
+    rows = case_records().with_envelopes() if can_edit else case_records()
     context = filters.context(rows)
     if sending:
         checked = data.getlist("selected")
@@ -129,9 +129,6 @@ def case_list(request):
             messages.error(request, f"{exc} No sent dates were saved.")
         if "review" not in context:
             context = filters.context(rows)
-    if can_edit:
-        for case in context["page"]:
-            case.sent_blocker = sent_blocker(case)
     # Keep the status controls available even if every case has been closed.
     context["show_table"] = context["show_table"] or Case.objects.exists()
     return render(request, "main/case_list.html", {
@@ -144,9 +141,7 @@ def case_list(request):
 def case_detail(request, pk):
     if denied := require_access(request, "view"):
         return denied
-    case = get_object_or_404(
-        case_records().select_related("mailing").prefetch_related("mailing__cases__provider"), pk=pk,
-    )
+    case = get_object_or_404(case_records().with_envelopes(), pk=pk)
     history = list(case.history.all())
     can_change = can_access(request, "change")
     can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
@@ -189,9 +184,7 @@ def case_reopen(request, pk):
 def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
         return denied
-    case = get_object_or_404(
-        Case.objects.select_related("provider", "mailing").prefetch_related("mailing__cases__provider"), pk=pk,
-    ) if pk is not None else None
+    case = get_object_or_404(Case.objects.select_related("provider").with_envelopes(), pk=pk) if pk is not None else None
     if case and case.is_closed:
         messages.error(request, "This case is closed. Reopen it before making changes.")
         return redirect("case_detail", pk=pk)

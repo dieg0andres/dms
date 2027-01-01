@@ -126,6 +126,9 @@ class CaseForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if not self.fields:  # View-only admin forms have no editable fields.
             return
+        self.sent_date_blocker = "" if self.instance.psd_sent_date else self.instance.sent_blocker()
+        if self.instance._state.adding:
+            self.fields["service_start"].widget.attrs["data-new-case"] = True
         provider = self.fields["provider"]
         # Retain each current selection on edits, including a mailed case's locked insurer.
         provider.queryset = directory_records(MedicalServiceProvider, "short_name").filter(
@@ -150,6 +153,8 @@ class CaseForm(forms.ModelForm):
 
     def clean_psd_sent_date(self):
         value = self.cleaned_data["psd_sent_date"]
+        if value and self.sent_date_blocker:
+            raise forms.ValidationError(self.sent_date_blocker)
         if self.instance.mailing_id and value != self.instance.psd_sent_date:
             members = self.instance.mailing.members
             if any(c.is_closed for c in members):
