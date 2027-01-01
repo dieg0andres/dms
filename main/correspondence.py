@@ -52,7 +52,7 @@ class CorrespondenceForm(AttachmentsForm):
     channel = forms.ChoiceField(
         label="Received via", choices=Correspondence.Channel.choices, initial=Correspondence.Channel.MAIL,
     )
-    psd_response = forms.BooleanField(label="Response to the PSD", required=False)
+    psd_response = forms.BooleanField(label="Response to PSD", required=False)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
     document_description = forms.CharField(
         required=False, widget=forms.Textarea(attrs={"rows": 1, "placeholder": "Briefly describe the attached documents"}),

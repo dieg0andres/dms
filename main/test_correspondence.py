@@ -73,7 +73,7 @@ class CorrespondenceTests(DemandFixtures, TestCase):
         self.case.refresh_from_db()
         self.case.psd_sent_date = date(2026, 10, 2)
         self.case.save()
-        self.assertContains(self.client.get(self.detail), "Response to PSD sent Oct 2, 2026")
+        self.assertContains(self.client.get(self.detail), "<span>Response to PSD</span>", html=True)
         denial = self.log(psd_response="on", notes="Denied")
         self.assertTrue(denial.psd_response)
         self.assertFalse(denial.payment_included)

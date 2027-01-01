@@ -74,7 +74,7 @@
                         <div id="other-sender" class="full" hidden>{{ form.other_sender.label_tag }}{{ form.other_sender }}</div>
                         <label class="full response-check" {% if not case.psd_sent_date %}hidden{% endif %}>
                             <input type="checkbox" id="response" {% if case.psd_sent_date %}name="psd_response"{% endif %}>
-                            <span>Response to PSD sent {{ case.psd_sent_date|date:"M j, Y" }}</span>
+                            <span>{{ form.psd_response.label }}</span>
                         </label>
                     </div>
                     <div class="payment-question" role="group" aria-labelledby="payment-label">
