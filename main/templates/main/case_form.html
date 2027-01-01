@@ -1,6 +1,9 @@
 {% extends "main/case_base.html" %}
 {% load static %}
-{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">{% endblock %}
+{% block styles %}{{ block.super }}
+    <link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">
+    {% if not case and can_view %}<link rel="stylesheet" href="{% static 'main/case_duplicates.css' %}">{% endif %}
+{% endblock %}
 {% block title %}{% if case %}Edit case · {{ case.case_number }}{% else %}Add case{% endif %}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
 {% block back_url %}{% if case %}{% url 'case_detail' case.pk %}{% elif can_view %}{% url 'case_list' %}{% else %}{% url 'home' %}{% endif %}{% endblock %}
@@ -13,7 +16,7 @@
             <h1>Add case</h1>
         {% endif %}
     </div>
-    <form class="panel case-record" method="post" enctype="multipart/form-data" autocomplete="off">
+    <form id="case-form" class="panel case-record" method="post" enctype="multipart/form-data" autocomplete="off">
         {% csrf_token %}
         {% if form.errors or uploads.errors or closure.errors %}
             <div class="notice error" role="alert">
@@ -134,6 +137,9 @@
             {% endif %}
         </section>
         {% include "main/case_documents.html" %}
+        {% if not case and can_view %}
+            <div id="duplicate-error" class="notice error" role="alert" hidden></div>
+        {% endif %}
         <div class="actions">
             {% if case %}
                 <button type="button" class="button secondary close-case" aria-haspopup="dialog" data-open-status>Close Case</button>
@@ -195,6 +201,12 @@
             </dialog>
         {% endif %}
     </form>
+    {% if not case and can_view %}
+        <div id="duplicate-review" data-check-url="{% url 'case_duplicate_check' %}">
+            {% if review %}{% include "main/case_duplicate_review.html" %}{% endif %}
+        </div>
+        <script src="{% static 'main/case_duplicates.js' %}" defer></script>
+    {% endif %}
     {% if case %}
         <dialog id="delete-document-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
             <h2 id="delete-title">Delete document?</h2>

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 
 from config.admin import local_preview
 
+from .case_duplicates import duplicate_review
 from .case_filters import CaseFilters
 from .case_sending import mark_sent, review_sending
 from .certified_mail import pending_envelopes
@@ -180,6 +181,21 @@ def case_reopen(request, pk):
 
 @never_cache
 @sensitive_post_parameters()
+@require_POST
+def case_duplicate_check(request):
+    if denied := require_access(request, "add") or require_access(request, "view"):
+        return denied
+    form = CaseForm(request.POST)
+    confirmation = request.POST.get("confirm_duplicate", "")
+    if not form.is_valid() or not (review := duplicate_review(form.instance, confirmation)):
+        return HttpResponse(status=204)
+    return render(request, "main/case_duplicate_review.html", {
+        "review": review, "add_another": request.POST.get("action") == "add_another",
+    })
+
+
+@never_cache
+@sensitive_post_parameters()
 @require_http_methods(["GET", "POST"])
 def case_form(request, pk=None):
     if denied := require_access(request, "change" if pk is not None else "add"):
@@ -204,7 +220,12 @@ def case_form(request, pk=None):
                 form.initial[field] = pk_value
         if "provider" in form.initial and "insurance_company" in form.initial:
             form.fields["claim_number"].widget.attrs["autofocus"] = True
-    if data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid()):
+    valid = data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid())
+    add_another = case is None and request.POST.get("action") == "add_another"
+    review = None
+    if valid and case is None and can_view:
+        review = duplicate_review(form.instance, data.get("confirm_duplicate", ""))
+    if valid and not review:
         try:
             saved = uploads.save_case(form, actor=request.user, closure=closure if closing else None)
         except CaseConflict as exc:
@@ -215,7 +236,6 @@ def case_form(request, pk=None):
         except OSError:
             uploads.add_error(None, "Could not store the documents. No changes were saved.")
         else:
-            add_another = case is None and data.get("action") == "add_another"
             if not can_view or add_another:
                 messages.success(request, f"Case created · {saved.case_number}")
                 return redirect("case_add")
@@ -228,4 +248,5 @@ def case_form(request, pk=None):
     return render(request, "main/case_form.html", {
         "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
         "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
+        "review": review, "add_another": add_another,
     })

@@ -95,6 +95,14 @@ Choose **Save case** to open the saved case. For a batch, choose
 **Save and add another** to see the saved case number and start a fresh
 form with just the provider and insurer selected.
 
+If you can view cases, either save button warns you when an active or
+closed case has the same patient name, provider office and date of loss.
+The comparison includes the middle name when entered and ignores differences
+in capitalization and extra spaces. Select a linked case name for a read-only
+summary. Close the summary to return to the warning. Cancel returns to Cases
+without saving. Continue saves a separate case using your original save choice.
+Press Escape in the warning to return to your draft.
+
 New cases and replacement assignments offer active providers and insurers.
 Existing cases keep their current selections, marked **Inactive** when
 applicable. Deactivating a directory entry leaves case status, letters,

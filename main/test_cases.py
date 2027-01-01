@@ -93,7 +93,7 @@ class CaseTests(TestCase):
         self.assertIn("patient_last_name", invalid.context["form"].errors)
         self.assertNotContains(invalid, "autofocus")
 
-        fresh = self.client.post(self.add, data, follow=True)
+        fresh = self.client.post(self.add, {**data, "patient_first_name": "Taylor"}, follow=True)
         self.assertRedirects(fresh, self.add)
         self.assertContains(fresh, f"Case created · {Case.objects.latest('pk').case_number}")
         self.assertIn("autofocus", str(fresh.context["form"]["claim_number"]))
@@ -117,7 +117,7 @@ class CaseTests(TestCase):
 
     def test_multiline_comments_are_plain_text_and_can_be_edited_and_cleared(self):
         notes = "Called the clinic.\n\nWaiting for <ledger> & receipt."
-        data = {**self.data, "claim_number": "TEST-456", "comments": notes}
+        data = {**self.data, "patient_first_name": "Taylor", "claim_number": "TEST-456", "comments": notes}
         response = self.client.post(self.add, data, follow=True)
         new = Case.objects.get(claim_number="TEST-456")
         self.assertEqual(new.comments, notes)
@@ -138,7 +138,8 @@ class CaseTests(TestCase):
         self.assertEqual(self.case.case_number, f"DMS-{self.case.pk:06d}")
         self.assertEqual(str(self.case), self.case.case_number)
         response = self.client.post(self.add, {
-            **self.data, "claim_number": "000B-456", "case_number": "FORGED", "balance": "123.45",
+            **self.data, "patient_first_name": "Taylor", "claim_number": "000B-456",
+            "case_number": "FORGED", "balance": "123.45",
             "psd_generated_date": "2026-03-01", "tracking_number": "0012 3456",
         })
         self.assertEqual(self.provider.cases.count(), 2)
@@ -152,7 +153,9 @@ class CaseTests(TestCase):
         self.assertIsNone(new.psd_generated_date)
 
     def test_new_case_dates_allow_equality_and_reject_earlier_dates(self):
-        same_day = {**self.data, "service_start": "2026-02-01", "service_end": "2026-02-01"}
+        same_day = {
+            **self.data, "patient_first_name": "Taylor", "service_start": "2026-02-01", "service_end": "2026-02-01",
+        }
         for url, action in ((self.add, ""), (self.add, "add_another"), (reverse("admin:main_case_add"), "")):
             for field, value in (("service_start", "2026-01-31"), ("service_end", "2026-01-31")):
                 with self.subTest(url=url, action=action, field=field):

@@ -1,0 +1,17 @@
+.status-dialog.duplicate-warning, .status-dialog.duplicate-summary { width: min(94%, 42rem); }
+.duplicate-warning h2 { display: flex; align-items: center; gap: .55rem; margin-bottom: .7rem; }
+.duplicate-warning h2 svg { color: #a45a09; }
+.duplicate-matches { background: var(--canvas); border-radius: 10px; max-height: 40dvh; overflow: auto; }
+.duplicate-matches > div { padding: .9rem 1.1rem; }
+.duplicate-matches > div + div { border-top: 1px solid var(--line); }
+.duplicate-matches a { text-decoration: underline; text-underline-offset: .18em; font-weight: 650; }
+.duplicate-matches .case-status { margin-left: .45rem; }
+.duplicate-warning .actions { justify-content: space-between; }
+.duplicate-warning .button { white-space: normal; text-align: center; }
+.duplicate-summary[open] { display: flex; flex-direction: column; }
+.duplicate-summary .case-record { overflow: auto; padding-right: .5rem; }
+.duplicate-summary .case-grid { row-gap: .75rem; }
+@media (max-width: 680px) {
+    .duplicate-warning .actions { flex-direction: column; }
+    .duplicate-warning .button { width: 100%; }
+}

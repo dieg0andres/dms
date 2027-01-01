@@ -30,6 +30,7 @@ urlpatterns = [
     path("cases", case_views.case_list, name="case_list"),
     path("cases/", RedirectView.as_view(pattern_name="case_list", http_method_names=["get", "head"])),
     path("cases/add/", case_views.case_form, name="case_add"),
+    path("cases/add/check-duplicates/", case_views.case_duplicate_check, name="case_duplicate_check"),
     path("cases/<int:pk>/", case_views.case_detail, name="case_detail"),
     path("cases/<int:pk>/edit/", case_views.case_form, name="case_edit"),
     path("cases/<int:pk>/reopen/", case_views.case_reopen, name="case_reopen"),
