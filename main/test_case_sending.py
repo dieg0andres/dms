@@ -66,7 +66,7 @@ class CaseSendingTests(CaseSelectionFixtures, TestCase):
         self.assertContains(self.client.post(self.listing, data), "No sent dates were saved")
         self.assertEqual(Case.objects.filter(psd_sent_date=date(2027, 1, 1)).count(), 2)
 
-    def test_disabled_rows_and_invalid_post_cannot_be_sent(self):
+    def test_rows_blocked_for_mailing_can_still_be_selected_for_recommendations_unless_closed(self):
         missing = self.another(letter=False)
         Case.objects.filter(pk=missing.pk).update(psd_generated_date=date(2026, 2, 1))
         unlinked = self.another()
@@ -79,7 +79,8 @@ class CaseSendingTests(CaseSelectionFixtures, TestCase):
         result = self.client.post(self.listing, {"status": "all"})
         self.assertContains(result, "Mark PSD as sent")
         self.assertContains(result, 'name="selected"', count=5)
-        self.assertContains(result, "disabled", count=4)
+        self.assertContains(result, "data-mail-blocker=", count=3)
+        self.assertContains(result, "disabled", count=1)
         for blocked in (missing, unlinked, closed, sent):
             params = {"status": "all", "selected": [self.case.pk, blocked.pk]}
             self.assertNotContains(self.client.post(self.listing, {**params, "review_sent": "yes"}), "Save PSD sent date")
@@ -123,7 +124,7 @@ class CaseSendingTests(CaseSelectionFixtures, TestCase):
         result = self.client.post(self.listing, {**data, "include_shared": "yes"})
         self.assertContains(result, "Another case in this envelope needs a saved letter.")
         self.assertContains(result, "No sent dates were saved")
-        self.assertContains(result, "disabled", count=2)
+        self.assertContains(result, "data-mail-blocker=", count=2)
         self.assertFalse(Case.objects.exclude(psd_sent_date=None).exists())
 
     def test_recheck_revision_and_membership_before_writing_any_dates(self):

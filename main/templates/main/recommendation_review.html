@@ -1,0 +1,27 @@
+<h2 id="recommend-title">{{ title }}</h2>
+{% with eligible=review.eligible|length %}
+    <p>{{ total }} selected · {{ eligible }} eligible · {{ review.excluded|length }} excluded</p>
+    <div class="review-groups">
+        {% for excluded, label, cases in groups %}
+            <details{% if excluded %} class="excluded"{% endif %}{% if total <= 5 %} open{% endif %}>
+                <summary>{{ cases|length }} {% if excluded %}excluded {% endif %}· {{ label }}</summary>
+                {% for case in cases %}
+                    {% include "main/case_reference.html" with patient=True %}
+                {% endfor %}
+            </details>
+        {% endfor %}
+        {% if review.canceled %}
+            <p class="sent-note">Remove these canceled PSDs from any prepared envelopes.</p>
+            {% for case in review.canceled %}{% include "main/case_reference.html" with patient=True %}{% endfor %}
+        {% endif %}
+        {% for label in review.labels %}
+            {% include "main/label_decision.html" with label=label %}
+        {% endfor %}
+    </div>
+    <div class="actions">
+        <button type="button" class="button secondary" data-cancel-recommendation autofocus>{% if eligible %}Cancel{% else %}Close{% endif %}</button>
+        {% if eligible %}
+            <button type="button" class="button" data-confirm-recommendation value="{{ review.revision }}">Confirm {{ eligible }} change{{ eligible|pluralize }}</button>
+        {% endif %}
+    </div>
+{% endwith %}

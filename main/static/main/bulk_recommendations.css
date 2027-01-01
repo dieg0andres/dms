@@ -1,0 +1,25 @@
+.sent-controls .recommendations {
+    width: 11.2rem;
+    padding: .55rem .65rem;
+    border: 1px solid #8acabc;
+    border-radius: 9px;
+    background: #def2ed;
+    color: #075e54;
+    font: 600 .9rem/1.4 system-ui, sans-serif;
+    cursor: pointer;
+}
+.sent-controls .recommendations:disabled {
+    color: var(--muted);
+    background: white;
+    border-color: var(--line);
+    cursor: not-allowed;
+}
+.status-dialog.recommendation-review { width: min(94%, 36rem); }
+.review-groups { max-height: 52dvh; overflow: auto; }
+.review-groups details { padding: .7rem .85rem; border-radius: 9px; background: var(--canvas); }
+.review-groups details + details { margin-top: .5rem; }
+.review-groups summary { cursor: pointer; font-size: .94rem; font-weight: 600; color: var(--teal); }
+.review-groups .excluded summary { color: #80500e; }
+.review-groups .case-reference { margin: .55rem 0 .15rem 1.2rem; }
+.review-groups .sent-note { font-weight: 600; margin-bottom: .25rem; }
+.recommendation-review .secondary { margin-right: auto; }

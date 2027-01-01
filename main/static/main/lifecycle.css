@@ -26,3 +26,19 @@
 .stage-response { flex-basis: 100%; font-size: .9rem; font-weight: 600; }
 .correct-response { margin: .6rem 0; }
 .correct-response button { padding: 0; color: var(--teal); background: transparent; border: none; cursor: pointer; font: inherit; text-decoration: underline; }
+.label-decision {
+    margin: .8rem 0;
+    display: grid;
+    gap: .45rem;
+    font-size: .9rem;
+    text-align: left;
+}
+.label-decision select {
+    width: 100%;
+    font: inherit;
+    padding: .55rem;
+    background: white;
+    color: var(--ink);
+    border: 1px solid #bdcccc;
+    border-radius: .5rem;
+}

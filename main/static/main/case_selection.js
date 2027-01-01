@@ -6,17 +6,75 @@
     const print = all.form.querySelector("[data-print-psds]");
     const hint = all.form.querySelector("[data-print-hint]");
     const status = all.form.querySelector(".print-status");
+    const recommendations = all.form.querySelector(".recommendations");
+    const preview = all.form.querySelector(".recommendation-review");
 
     function update() {
-        const n = rows.filter(row => row.checked).length;
+        const checked = rows.filter(row => row.checked);
+        const n = checked.length;
+        const blocked = checked.filter(row => row.dataset.mailBlocker);
         all.checked = n > 0 && n === rows.length;
         all.indeterminate = n > 0 && n < rows.length;
-        review.disabled = n === 0;
-        print.disabled = n === 0;
-        hint.hidden = n < 2;
+        review.disabled = print.disabled = !n || blocked.length > 0;
+        recommendations.disabled = n === 0;
+        hint.hidden = n < 2 || blocked.length > 0;
         count.textContent = n ? `${n} selected` : "";
-        status.textContent = "";
+        status.classList.remove("error");
+        status.textContent = blocked.length === 1 ? "PSD mailing unavailable. " + blocked[0].dataset.mailBlocker
+            : blocked.length ? `${blocked.length} selected cases are ineligible for PSD mailing.` : "";
     }
+
+    async function recommend(action, revision) {
+        const data = new FormData(all.form);
+        data.set("recommendation", action);
+        if (revision) data.set("confirm", revision);
+        let failure = "Could not verify the recommendations. Reload and review the selected cases.";
+        status.textContent = revision ? "Saving recommendations…" : "Checking eligibility…";
+        all.form.inert = preview.inert = true;
+        try {
+            const response = await fetch(recommendations.dataset.url, {
+                method: "POST", body: data, signal: AbortSignal.timeout(30000),
+            });
+            if (response.redirected || !response.ok) {
+                if (response.headers.get("Content-Type") === "application/json") failure = (await response.json()).error;
+                throw new Error(failure);
+            }
+            if (response.status === 204) {
+                // Refresh the same worklist and page without repeating the action.
+                preview.close();
+                all.form.elements.current_page.name = "page";
+                all.form.submit();
+                return;
+            }
+            preview.innerHTML = await response.text();
+            preview.querySelector("[data-cancel-recommendation]").onclick = () => preview.close();
+            const confirm = preview.querySelector("[data-confirm-recommendation]");
+            if (confirm) confirm.onclick = () => recommend(action, confirm.value);
+            preview.inert = false;
+            preview.showModal();
+            update();
+        } catch {
+            preview.close();
+            status.classList.add("error");
+            status.textContent = failure;
+        } finally {
+            all.form.inert = preview.inert = false;
+        }
+    }
+
+    recommendations.hidden = false;
+    recommendations.addEventListener("change", () => {
+        const action = recommendations.value;
+        recommendations.value = "";
+        if (action) recommend(action);
+    });
+    preview.addEventListener("cancel", event => {
+        if (preview.inert) event.preventDefault();
+    });
+    preview.addEventListener("close", () => {
+        preview.replaceChildren();
+        recommendations.focus();
+    });
 
     print.hidden = false;
     print.addEventListener("click", async () => {
@@ -24,7 +82,7 @@
         // away from the list, including when Chrome's print dialog is canceled.
         const data = new FormData(all.form);
         data.set("print_psds", "yes");
-        const controls = [all, ...rows, print, review];
+        const controls = [all, ...rows, print, review, recommendations];
         for (const control of controls) control.disabled = true;
         status.classList.remove("error");
         status.textContent = "Preparing print preview…";

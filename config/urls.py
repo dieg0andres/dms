@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from main import case_views, closure_views, demand_views, lawyer_views, mail_views, views
+from main import bulk_views, case_views, closure_views, demand_views, lawyer_views, mail_views, views
 
 provider_redirect = RedirectView.as_view(
     pattern_name="provider_list", query_string=True, http_method_names=["get", "head"],
@@ -37,6 +37,7 @@ urlpatterns = [
     path("cases/<int:pk>/recommend/", case_views.case_recommend, name="case_recommend"),
     path("cases/<int:pk>/correspondence/<int:entry_id>/response/", case_views.case_response, name="case_response"),
     path("cases/<int:pk>/correspondence/", case_views.case_correspondence, name="case_correspondence"),
+    path("cases/recommendations/", bulk_views.bulk_recommendations, name="bulk_recommendations"),
     path("cases/payment-cases/", case_views.payment_cases, name="payment_cases"),
     path("cases/<int:pk>/correspondence/<int:entry_id>/payment/", case_views.case_correspondence,
          {"payment": True}, name="change_payment"),
