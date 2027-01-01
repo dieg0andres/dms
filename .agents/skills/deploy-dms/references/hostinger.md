@@ -5,6 +5,38 @@ against the user's current infrastructure instructions and trusted host key.
 Keep hostnames, private addresses, credentials, provider data and raw logs
 out of Git and reports. Never disable host verification or change SSH access.
 
+## Routine releases from the MacBook Pro
+
+Use the Mac's **dms-hostinger** OpenSSH profile over Tailscale. It selects
+a dedicated key unlocked by macOS Keychain and requires the trusted server
+key. This is a restricted command interface. Use the system SSH client.
+Check `tailscale status` and `ssh -G dms-hostinger` locally. Require the
+expected private peer, dedicated identity, identities-only mode, strict
+host key checking and batch mode. Keep actual addresses and key material
+outside the repository.
+
+1. Run `ssh -T dms-hostinger status`. Check the checkout, service metadata,
+   listeners, worker count and restart counts against the expectations below.
+   Record the printed HEAD and PIDs as data. Never evaluate SSH output as shell code.
+2. Run `ssh -T dms-hostinger preflight` after the code review. Check free space,
+   service settings, permissions, dependencies, GitHub read access, migration
+   history and plan, and private page and asset results. Require a zero exit
+   and the same baseline. Review the candidate separately for database impact.
+3. Follow the [release steps](../SKILL.md#3-publish-the-tested-commit) for the
+   reservation, publication and final status check. Only the exact
+   `deploy BEFORE_SHA TESTED_SHA APP_PID NGINX_PID` command can start a release.
+   It checks the recorded baseline and runs the existing pinned deployment.
+4. Run `ssh -T dms-hostinger verify` and [verify the result](#verify-the-result).
+   Compare with the original baseline and check any changed behavior separately.
+
+If SSH fails, stop and identify whether the private route, server identity,
+key, command or a DMS check failed. Never retry a disconnected deployment
+blindly. Do not try alternate keys, public SSH or weakened security options.
+Use the Hostinger web console for recovery, deeper diagnostics, a separately
+requested restart, or approved database work. Reverify the target and apply
+the same release gates there. The commands below describe the equivalent
+checks inside the console. Do not send shell scripts through the SSH profile.
+
 ## Locate the service and checkout
 
 On the VPS inspect the identity and installed systemd configuration locally.

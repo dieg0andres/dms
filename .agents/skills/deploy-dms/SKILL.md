@@ -54,8 +54,10 @@ the Mac portion of step 3. Never claim a local check proved VPS readiness.
 
 ## 2. Assess the whole production release before publishing
 
-Use the [Hostinger preflight](references/hostinger.md) to verify the target,
-permissions and baseline. Record the VPS starting commit as `before`.
+From the MacBook Pro use [SSH over Tailscale](references/hostinger.md#routine-releases-from-the-macbook-pro)
+for routine releases. Run `ssh -T dms-hostinger status` and verify the
+target and baseline. Record the full VPS `HEAD` as `before`, `APP_PID` as
+`app_pid` and `NGINX_PID` as `nginx_pid`. Keep these values for this release.
 On the Mac require `git merge-base --is-ancestor "$before" "$sha"` to
 succeed. Review `git diff "$before" "$sha"`, including already published
 changes absent from production. Inspect deployment scripts, dependencies,
@@ -64,7 +66,9 @@ If installation, imports or checks can write production data, stop before
 those steps. Remove the side effects on the Mac or arrange a separately
 approved plan with a verified backup before any such write.
 
-On the verified VPS checkout use the current code to inspect actual history.
+Run `ssh -T dms-hostinger preflight` from the Mac. Check the entire result
+against the recorded baseline. It includes the following read-only queries
+on the current VPS code. Run them manually only for a verified console session.
 
 ```sh
 ./ops/manage showmigrations --list
@@ -110,20 +114,28 @@ git ls-remote github refs/heads/master
 
 Require the remote hash to equal `sha`. For a GitHub-only request, finish
 the reservation, report the result and stop. For a deployment recheck the
-VPS identity, branch, remote, clean tree, starting hash and live services.
-Stop if anything drifted.
-Set `sha` in the VPS shell to the exact tested full hash.
+VPS identity, branch, remote, clean tree, starting hash and live services
+with `ssh -T dms-hostinger status`. Stop if anything drifted. If the VPS
+is already at the tested SHA, verify the running release and investigate
+any uncertainty about an interrupted deployment before considering a restart.
 
 ## 4. Deploy once and verify
 
-**For approved database work**, first complete the
-[database procedure](references/database.md). It stages the code without a
-restart so even data-only work can finish before the new app starts.
-For a routine release go directly to this command in the real VPS checkout.
+**For a routine release without database work**, run once from the Mac
+using the original baseline and the full tested SHA. Require success at
+each step. Confirm the new HEAD, a changed app PID and unchanged proxy PID.
 
 ```sh
-./ops/deploy "$sha"
+ssh -T dms-hostinger deploy "${before:?}" "${sha:?}" "${app_pid:?}" "${nginx_pid:?}" &&
+  ssh -T dms-hostinger verify
 ```
+
+**For approved database work**, use a verified Hostinger console session
+throughout staging, backup, migration and verification. Set `before` and
+`sha` to the recorded full hashes there. Complete the
+[database procedure](references/database.md) first. It stages the code
+without a restart. Run `./ops/deploy "$sha"` once in that checkout when
+ready. Never run both deployment paths.
 
 [ops/deploy](../../../ops/deploy) checks GitHub, fast-forwards to that SHA,
 installs requirements, checks Django and pending migrations, collects static
