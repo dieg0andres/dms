@@ -1,7 +1,11 @@
 {% extends "main/table_base.html" %}
 {% load static %}
 {% block title %}Cases{% endblock %}
-{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'main/cases.css' %}">{% endblock %}
+{% block styles %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'main/cases.css' %}">
+    <link rel="stylesheet" href="{% static 'main/lifecycle.css' %}">
+{% endblock %}
 {% block layout %}case-page case-directory{% endblock %}
 {% block actions_header %}{% endblock %}
 {% block table_label %}Cases{% endblock %}
@@ -39,7 +43,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
             </summary>
             <div class="table-filter-menu" role="group" aria-label="Filter by provider">
-                <div class="provider-options">
+                <div class="filter-options">
                     <label hidden><input type="checkbox" data-all-providers> All providers</label>
                     {{ filters.provider_id }}
                 </div>
@@ -142,6 +146,7 @@
             </td>
             <td data-label="PSD generated">{{ case.psd_generated_date|date:"M j, Y" }}</td>
             <td data-label="PSD sent">{{ case.psd_sent_date|date:"M j, Y" }}</td>
+            <td data-label="Stage">{% include "main/stage.html" %}</td>
             <td data-label="Balance">${{ case.balance|floatformat:"2g" }}</td>
         </tr>
     {% endfor %}

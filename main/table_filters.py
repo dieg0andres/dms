@@ -32,6 +32,10 @@ def date_filter(label):
 
 def filter_label(fields, cleaned_data):
     values = [cleaned_data[field.name] for field in fields]
+    if values[0] and isinstance(fields[0].field, forms.MultipleChoiceField):
+        if len(values[0]) > 1:
+            return f"{len(values[0])} {fields[0].label.lower()}"
+        values[0] = values[0][0]
     if len(values) == 1:
         if values[0] and isinstance(fields[0].field, forms.ChoiceField):
             return dict(fields[0].field.choices)[values[0]]
@@ -39,10 +43,6 @@ def filter_label(fields, cleaned_data):
     if isinstance(fields[0].field, forms.ChoiceField):
         selected, text = values
         if selected:
-            if isinstance(fields[0].field, forms.MultipleChoiceField):
-                if len(selected) > 1:
-                    return f"{len(selected)} providers"
-                selected = selected[0]
             return dict(fields[0].field.choices)[selected]
         return f"Contains “{text}”" if text else ""
     low, high = values
@@ -116,6 +116,9 @@ class TableFilters(forms.Form):
                 "next_order": f"-{key}" if self.order == key else key,
             }
 
+    def ordering(self):
+        return self.columns[self.order.removeprefix("-")].ordering, "pk"
+
     def context(self, rows):
         query = self.data.get("q", "").strip()
         if self.is_valid():
@@ -124,8 +127,7 @@ class TableFilters(forms.Form):
                 rows = rows.filter(created_at__date__gte=self.cleaned_data["created_from"])
             if self.cleaned_data["created_to"]:
                 rows = rows.filter(created_at__date__lte=self.cleaned_data["created_to"])
-            column = self.columns[self.order.removeprefix("-")]
-            rows = rows.order_by(column.ordering, "pk")
+            rows = rows.order_by(*self.ordering())
             if self.order.startswith("-"):
                 rows = rows.reverse()
         else:

@@ -62,6 +62,8 @@ def verify(fetch, root, source=SOURCE):
     }
     for route, title in {"/": "Dashboard", **directories}.items():
         assets = ["main/site.css", "main/home.css", "main/mark.svg"]
+        if route == "/":
+            assets.append("main/lifecycle.css")
         if route in ("/medical-service-providers", "/insurance-companies"):
             assets.extend(["main/tables.css", "main/tables.js"])
         html = page(route, *assets)
@@ -69,9 +71,12 @@ def verify(fetch, root, source=SOURCE):
             raise ValueError(f"Missing production page markers on {route}")
         if route == "/":
             links = ["/cases", "/document-templates/", "/case-closure-reasons", "/certified-mail", *directories]
-            if ("Cases" not in html or "Certified Mail" not in html or html.count('class="directory-count"') != 3
+            if ("dashboard-panel" not in html or "Cases" not in html or "Certified Mail" not in html
+                    or html.count('class="directory-count"') != 3
                     or any(f'href="{link}"' not in html for link in links)):
                 raise ValueError("Missing dashboard links or counts")
+            if 'class="worklist-count"' in html or 'class="case-count"' in html:
+                raise ValueError("Unauthenticated dashboard exposed case counts")
     page("/admin/login/", "main/admin.css", "admin/css/base.css", "admin/css/login.css")
     page("/document-templates/", "main/cases.css", "main/demands.css")
     manifest = json.loads(fetch("/certified-mail/scan/manifest.webmanifest", "application/manifest+json"))

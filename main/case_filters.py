@@ -1,11 +1,13 @@
 from decimal import Decimal
 
 from django import forms
+from django.db import models
 from django.db.models import BigIntegerField, F, Q, Value
-from django.db.models.functions import Cast, Concat, Greatest, Least, Lower, Replace, Round
+from django.db.models.functions import Cast, Coalesce, Concat, Greatest, Least, Lower, Replace, Round
 
 from .directory_filters import DIRECTORY_STATUSES
 from .letter_filenames import MONTHS
+from .lifecycle import Stage, with_stages
 from .models import Case
 from .table_filters import CREATED, Column, TableFilters, date_filter
 
@@ -65,6 +67,7 @@ class CaseFilters(TableFilters):
         "tracking": Column("Tracking", "has_tracking", ("tracking",)),
         "generated": Column("PSD generated", "psd_generated_date", ("generated",)),
         "sent": Column("PSD sent", "psd_sent_date", ("sent",)),
+        "stage": Column("Stage", "stage", ("stage",)),
         "balance": Column("Balance", "balance_cents", ("balance_min", "balance_max")),
     }
 
@@ -78,6 +81,10 @@ class CaseFilters(TableFilters):
     tracking = status_filter("Certified mail tracking number", "Assigned", "Unassigned")
     generated = status_filter("Pre-suit demand letter generated?", "Yes", "No")
     sent = status_filter("Pre-suit demand letter sent?", "Yes", "No")
+    stage = forms.MultipleChoiceField(
+        label="Stages", required=False, choices=Stage.choices,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "filter-options"}),
+    )
     balance_min = amount_filter("Minimum ($)")
     balance_max = amount_filter("Maximum ($)")
 
@@ -94,6 +101,23 @@ class CaseFilters(TableFilters):
     def clean_provider_id(self):
         return list(dict.fromkeys(self.cleaned_data["provider_id"]))
 
+    def clean_stage(self):
+        return list(dict.fromkeys(self.cleaned_data["stage"]))
+
+    def ordering(self):
+        if self.order.removeprefix("-") != "stage":
+            return super().ordering()
+        # Each worklist opens oldest first using the date relevant to that stage.
+        since = Coalesce("recommended_at", "response_at", "psd_sent_date", "created_at",
+                         output_field=models.DateTimeField())
+        if len(self.cleaned_data["stage"]) == 1:
+            return since, "pk"
+        rank = models.Case(
+            *(models.When(stage=stage, then=Value(index)) for index, stage in enumerate(Stage)),
+            default=Value(len(Stage)),
+        )
+        return rank, since, "pk"
+
     def context(self, rows):
         context = super().context(rows)
         if any(self.data[key] != "all" for key in ("provider_status", "insurer_status")):
@@ -109,7 +133,7 @@ class CaseFilters(TableFilters):
     def filter_rows(self, cases, query):
         if self.cleaned_data["status"] != "all":
             cases = cases.filter(status=self.cleaned_data["status"])
-        cases = search_cases(cases, query)
+        cases = with_stages(search_cases(cases, query))
         # Match the displayed name with or without a middle name. Compare the
         # capped, nonnegative Case.balance in cents to avoid SQLite float noise.
         name = Concat("patient_first_name", Value(" "), "patient_middle_name", Value(" "), "patient_last_name")
@@ -122,6 +146,8 @@ class CaseFilters(TableFilters):
             balance_cents=Greatest(Cast(Round(balance * 100), BigIntegerField()) - F("credited_cents"), 0),
         )
         values = self.cleaned_data
+        if values["stage"]:
+            cases = cases.filter(stage__in=values["stage"])
         if values["provider_status"] != "all":
             cases = cases.filter(provider__is_active=values["provider_status"] == "active")
         if values["insurer_status"] != "all":

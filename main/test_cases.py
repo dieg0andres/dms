@@ -304,10 +304,10 @@ class CaseTests(TestCase):
         self.assertContains(result, '<td data-label="Date of loss">Feb 1, 2026</td>', html=True)
         self.assertEqual([column["label"] for column in result.context["columns"]], [
             "Patient", "Provider", "Insurance company", "Date of loss", "Date created",
-            "Tracking", "PSD generated", "PSD sent", "Balance",
+            "Tracking", "PSD generated", "PSD sent", "Stage", "Balance",
         ])
-        self.assertContains(result, 'name="sort"', count=9)
-        self.assertContains(result, 'name="table-filters"', count=9)
+        self.assertContains(result, 'name="sort"', count=10)
+        self.assertContains(result, 'name="table-filters"', count=10)
         self.case.close(actor=None, reason=None, other_reason="Complete", comment="")
         closed = self.client.post(self.listing, {"status": "closed"})
         self.assertContains(closed, f'<th scope="row"><a href="{self.detail}">Jamie Alex Sample</a>'
@@ -417,7 +417,7 @@ class CaseTests(TestCase):
         )
         for key, first in (("patient", other), ("provider", self.case), ("insurer", other),
                            ("loss", self.case), ("created", self.case), ("tracking", other),
-                           ("generated", other), ("sent", other), ("balance", self.case)):
+                           ("generated", other), ("sent", other), ("stage", other), ("balance", self.case)):
             with self.subTest(key=key):
                 ascending = self.client.post(self.listing, {"sort": key})
                 rows = list(ascending.context["page"])
@@ -455,7 +455,7 @@ class CaseTests(TestCase):
                 params[field] = miss
                 result = self.client.post(self.listing, params)
                 self.assertContains(result, "No matching cases")
-                self.assertContains(result, 'name="sort"', count=9)
+                self.assertContains(result, 'name="sort"', count=10)
                 cleared = self.client.post(self.listing, {**params, "clear": key})
                 self.assertEqual(list(cleared.context["page"]), [self.case])
                 self.assertEqual(len([col for col in cleared.context["columns"] if col["summary"]]), 5)
@@ -517,7 +517,7 @@ class CaseTests(TestCase):
             self.assertContains(one, "<span>HBC East</span>", html=True)
             self.assertNotContains(one, 'data-label="Provider"')
             self.assertNotContains(one, 'name="sort" value="provider"')
-            self.assertContains(one, 'name="sort"', count=8)
+            self.assertContains(one, 'name="sort"', count=9)
 
         data = {"provider_id": [east.pk, self.provider.pk], "sort": "provider", "q": "Sample"}
         multiple = self.client.post(self.listing, data)

@@ -49,7 +49,8 @@
 }
 @media (min-width: 901px) {
     .case-list td[data-label="Tracking"] { text-align: center; }
-    .case-list td:nth-last-child(-n+6) { white-space: nowrap; }
+    .case-list td:nth-last-child(-n+7) { white-space: nowrap; }
+    .case-list td[data-label="Stage"] { width: 12%; white-space: normal; }
     .case-list th:nth-last-child(4) .table-filter-menu { left: auto; right: .6rem; }
 }
 @media (min-width: 901px) and (max-width: 1500px) {
@@ -233,8 +234,8 @@
     width: min(23rem, 90vw - 3rem);
     grid-template-columns: minmax(0, 1fr);
 }
-.provider-options { max-height: min(34vh, 17rem); overflow-y: auto; }
-.provider-options label:not([hidden]) {
+div.filter-options { max-height: min(38vh, 18rem); overflow-y: auto; }
+.filter-options label:not([hidden]) {
     display: flex;
     align-items: center;
     gap: .6rem;
@@ -243,9 +244,9 @@
     font-weight: 450;
     cursor: pointer;
 }
-.provider-options label:hover { background: var(--canvas); }
-.provider-options label:has(:checked) { background: #e5f5ef; color: #096357; font-weight: 600; }
-.provider-options input { width: 1rem; height: 1rem; flex: none; margin: 0; padding: 0; accent-color: var(--teal); }
+.filter-options label:hover { background: var(--canvas); }
+.filter-options label:has(:checked) { background: #e5f5ef; color: #096357; font-weight: 600; }
+.filter-options input { width: 1rem; height: 1rem; flex: none; margin: 0; padding: 0; accent-color: var(--teal); }
 .status-filter { display: flex; align-items: center; gap: .55rem; }
 .status-filter label { color: var(--muted); font-size: .86rem; }
 .status-filter select {

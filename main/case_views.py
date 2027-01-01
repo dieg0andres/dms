@@ -119,6 +119,9 @@ def case_list(request):
     data = request.POST.copy() if request.method == "POST" else {
         key: request.GET[key] for key in ("status", "provider_status", "insurer_status") if key in request.GET
     }
+    if request.method != "POST" and "stage" in request.GET:
+        data["stage"] = request.GET.getlist("stage")
+        data["order"] = "stage"
     if printing or sending:
         data["page"] = data.get("current_page", "1")
     filters = CaseFilters(data)
@@ -197,14 +200,13 @@ def case_detail(request, pk):
 def case_recommend(request, pk):
     if denied := require_access(request, "change"):
         return denied
-    case = get_object_or_404(Case, pk=pk)
     action = request.POST.get("action")
     try:
-        if request.POST.get("state") != case.updated_at.isoformat():
-            raise CaseConflict("The case changed. Review it before choosing a recommendation.")
         review = review_recommendations({pk}, action)
         if review["excluded"]:
             raise CaseConflict(review["excluded"][0][1])
+        if request.POST.get("state") != review["eligible"][0].updated_at.isoformat():
+            raise CaseConflict("The case changed. Review it before choosing a recommendation.")
         apply_recommendations({pk}, action, review["revision"], request.user, {})
     except CaseConflict as exc:
         messages.error(request, str(exc))

@@ -18,6 +18,7 @@ from .directory_filters import InsuranceCompanyFilters, ProviderFilters, by_stat
 from .forms import (
     CompanyNameFormSet, InsuranceCompanyForm, PersonalContactFormSet, ProviderContactFormSet, ProviderForm,
 )
+from .lifecycle import Stage, with_stages
 from .models import Case, InsuranceCompany, Lawyer, MedicalServiceProvider
 
 
@@ -25,8 +26,14 @@ from .models import Case, InsuranceCompany, Lawyer, MedicalServiceProvider
 @require_safe
 def dashboard(request):
     can_view_cases = can_access(request, "view")
+    worklists = {}
+    if can_view_cases:
+        active = with_stages(Case.objects.filter(status=Case.Status.ACTIVE))
+        counts = dict(active.order_by().values_list("stage").annotate(total=Count("pk")))
+        worklists = {stage: counts.get(stage, 0) for stage in Stage}
     return render(request, "main/dashboard.html", {
-        "active_count": Case.objects.filter(status=Case.Status.ACTIVE).count() if can_view_cases else None,
+        "active_count": sum(worklists.values()) if can_view_cases else None,
+        "worklists": worklists,
         "available_count": available_labels().count() if can_view_cases else None,
         "provider_count": by_status(MedicalServiceProvider.objects.all(), "active").count(),
         "insurer_count": by_status(InsuranceCompany.objects.all(), "active").count(),

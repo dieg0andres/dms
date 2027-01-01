@@ -67,7 +67,7 @@ main { padding-block: clamp(2rem, 5vw, 3.5rem); overflow-wrap: anywhere; }
 }
 .dashboard-links .button { white-space: normal; }
 .dashboard-links .button:first-child { grid-column: 1 / -1; }
-.dashboard-links :is(.case-count, .label-count, .directory-count) {
+.dashboard-links :is(.case-count, .label-count, .directory-count, .worklist-count) {
     min-width: 1.6rem;
     padding: .12rem .5rem;
     border-radius: 1rem;
@@ -75,6 +75,31 @@ main { padding-block: clamp(2rem, 5vw, 3.5rem); overflow-wrap: anywhere; }
     background: #e2f5ee;
     font-size: .86rem;
     font-variant-numeric: tabular-nums;
+}
+.dashboard-panel:has(.worklists) { padding-block: 1.75rem; }
+.worklists { grid-column: 1 / -1; text-align: left; margin-bottom: .45rem; }
+.worklists h2 { margin: .35rem 0 .7rem; font-size: 1.05rem; letter-spacing: -.015em; }
+.worklist-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .35rem .85rem;
+}
+.worklist-links a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    color: var(--ink);
+    font-size: .93rem;
+    background: var(--canvas);
+    border-radius: 8px;
+    padding: .48rem .9rem;
+}
+.worklist-links a:hover { background: #e5f5ef; text-decoration: none; }
+.worklist-links .worklist-count { background: white; text-align: center; }
+@media (min-width: 651px) {
+    .worklist-links { grid-auto-flow: column; grid-template-rows: repeat(4, auto); }
+    .worklist-links a:first-child { grid-area: 1 / 1 / 2 / -1; }
 }
 .empty p { margin: .5rem auto 1.6rem; font-size: .96rem; text-wrap: balance; }
 .button {
@@ -301,6 +326,7 @@ td summary { cursor: pointer; color: var(--teal); font-weight: 600; }
     .title-row, .narrow h1 { margin-bottom: 1.25rem; }
     .empty { padding-block: 2.5rem; }
     .dashboard-links { grid-template-columns: 1fr; max-width: 18rem; }
+    .worklist-links { grid-template-columns: 1fr; }
     .search { display: grid; grid-template-columns: 1fr auto; padding: 1.2rem; }
     .search input { max-width: none; }
     .search .button { padding-inline: .8rem; }

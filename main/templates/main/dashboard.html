@@ -1,14 +1,18 @@
 {% extends "main/base.html" %}
+{% load static %}
 {% block title %}Dashboard{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'main/lifecycle.css' %}">{% endblock %}
 {% block content %}
     <div class="title-row"><h1>Dashboard</h1></div>
-    <div class="panel empty">
+    <div class="panel empty dashboard-panel">
+        {% if not worklists %}
         <svg class="dashboard-icon" viewBox="0 0 32 32" aria-hidden="true">
             <rect x="3" y="3" width="10" height="15" rx="2"/>
             <rect x="19" y="3" width="10" height="9" rx="2"/>
             <rect x="3" y="24" width="10" height="5" rx="2"/>
             <rect x="19" y="18" width="10" height="11" rx="2"/>
         </svg>
+        {% endif %}
         <nav class="dashboard-links" aria-label="Dashboard">
             <a class="button" href="{% url 'case_list' %}">
                 Cases
@@ -18,6 +22,19 @@
                 {% endif %}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
             </a>
+            {% if worklists %}
+                <section class="worklists" aria-labelledby="worklists-title">
+                    <h2 id="worklists-title">Case worklists</h2>
+                    <div class="worklist-links">
+                        {% for stage, total in worklists.items %}
+                            <a href="{% url 'case_list' %}?stage={{ stage.value }}" class="stage-{{ stage.value }}">
+                                <span>{{ stage.label }}</span>
+                                <span class="worklist-count">{{ total }}</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
             <a class="button secondary" href="{% url 'certified_mail' %}">
                 Certified Mail
                 {% if available_count is not None %}
