@@ -28,6 +28,15 @@
             <div class="entry-details">
                 <div class="hint">{{ entry.get_sender_display }} · {% if entry.response_here %}PSD response{% else %}General correspondence{% endif %}{% if not entry.payment_included %} · No payment{% endif %}{% if entry.actor %} · Logged by {{ entry.actor }}{% endif %}</div>
                 <div class="hint">Date received {{ entry.received_at|timezone:"America/New_York"|date:"M j, Y" }} · Correspondence date {{ entry.correspondence_date|date:"M j, Y"|default:"Unknown" }}</div>
+                {% if can_edit and entry.response_editable %}
+                    <form class="correct-response" method="post" action="{% url 'case_response' case.pk entry.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="state" value="{{ case.updated_at.isoformat }}">
+                        <button type="submit" name="response" value="{{ entry.response_here|yesno:'no,yes' }}">
+                            {% if entry.response_here %}Remove PSD response designation{% else %}Mark as PSD response{% endif %}{% if entry.payment.allocations.all|length > 1 %} for this case{% endif %}
+                        </button>
+                    </form>
+                {% endif %}
                 {% if entry.payment_included %}{% include "main/payment_detail.html" with payment=entry.payment %}{% endif %}
                 {% if entry.notes %}<div class="case-comments">{{ entry.notes }}</div>{% endif %}
                 {% if entry.document_description %}
@@ -58,14 +67,6 @@
                 <p class="hint">{{ case.case_number }} · {{ case.case_name }}</p>
                 <div data-entry-context hidden></div>
                 <fieldset id="entry-fields">
-                    <div class="payment-question" role="group" aria-labelledby="payment-label">
-                        <strong id="payment-label">{{ form.payment_included.label }}</strong>
-                        <div class="payment-options">
-                            {% for choice in form.payment_included %}
-                                <label>{{ choice.tag }}{{ choice.choice_label }}</label>
-                            {% endfor %}
-                        </div>
-                    </div>
                     <div class="case-grid source-fields">
                         {% include "main/case_field.html" with field=form.sender %}
                         {% include "main/case_field.html" with field=form.channel %}
@@ -75,6 +76,14 @@
                             <input type="checkbox" id="response" {% if case.psd_sent_date %}name="psd_response"{% endif %}>
                             <span>Response to PSD sent {{ case.psd_sent_date|date:"M j, Y" }}</span>
                         </label>
+                    </div>
+                    <div class="payment-question" role="group" aria-labelledby="payment-label">
+                        <strong id="payment-label">{{ form.payment_included.label }}</strong>
+                        <div class="payment-options">
+                            {% for choice in form.payment_included %}
+                                <label>{{ choice.tag }}{{ choice.choice_label }}</label>
+                            {% endfor %}
+                        </div>
                     </div>
                 </fieldset>
                 {% include "main/payment_form.html" with payment=payment_form %}

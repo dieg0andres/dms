@@ -37,6 +37,7 @@
     let destination, correction;
 
     function showSender() {
+        if (!fields.disabled) payments.senderChanged();
         const required = sender.value === "other";
         other.hidden = form.elements.other_sender.disabled = !required;
         form.elements.other_sender.required = required;
@@ -86,6 +87,7 @@
                 timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric",
             });
             form.elements.correspondence_date.value = now.toLocaleDateString("sv-SE", {timeZone: "America/New_York"});
+            form.querySelector(".payment-question").hidden = false;
             payments.reset(correction);
             showSender();
             files.length = 0;

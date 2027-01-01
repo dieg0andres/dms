@@ -283,6 +283,14 @@ class Case(models.Model):
         ACTIVE = "active", "Active"
         CLOSED = "closed", "Closed"
 
+    class Recommendation(models.TextChoices):
+        SUIT = "suit", "Potential suit"
+        CLOSURE = "closure", "Potential closure"
+        RESEND = "resend", "Resend PSD"
+
+    recommendation = models.CharField(max_length=8, choices=Recommendation, blank=True, editable=False)
+    recommended_at = models.DateTimeField(null=True, editable=False)
+
     CHARGE_CAP = Decimal("10000.00")
 
     # SQLite assigns the ID and formats its public reference in the same insert.
@@ -334,6 +342,11 @@ class Case(models.Model):
     class Meta:
         ordering = ["-pk"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(recommendation="", recommended_at__isnull=True) |
+                models.Q(status="active", recommendation__in=["suit", "closure", "resend"], recommended_at__isnull=False),
+                name="valid_recommendation",
+            ),
             models.CheckConstraint(condition=models.Q(status__in=["active", "closed"]), name="valid_case_status"),
             models.CheckConstraint(
                 condition=models.Q(service_end__gte=models.F("service_start")),
@@ -362,6 +375,18 @@ class Case(models.Model):
     @property
     def is_closed(self):
         return self.status == self.Status.CLOSED
+
+    @property
+    def stage_label(self):
+        from .lifecycle import Stage
+
+        return Stage(self.stage).label if self.stage else "—"
+
+    @property
+    def days_waiting(self):
+        from .certified_mail import EASTERN
+
+        return max(0, (timezone.localdate(timezone=EASTERN) - self.psd_sent_date).days)
 
     @property
     def tracking_number(self):
@@ -422,6 +447,9 @@ class Case(models.Model):
     def _check_mailing(self, revision, confirm_shared, update_fields):
         # Read again after acquiring the writer slot, including for admin edits.
         current = Case.objects.with_envelopes().get(pk=self.pk)
+        # Ordinary case edits cannot replace a recommendation made in another tab.
+        self.recommendation = current.recommendation
+        self.recommended_at = current.recommended_at
         if self.mailing_id != current.mailing_id or (revision and not self.mailing_id):
             raise CaseConflict("The tracking number changed. Review the case and try again.")
         changing_date = self.psd_sent_date != current.psd_sent_date and (
@@ -451,7 +479,11 @@ class Case(models.Model):
     @transaction.atomic
     def close(self, *, actor, reason, other_reason, comment, return_label=False):
         now = timezone.now()
-        self.update_active(self.pk, status=self.Status.CLOSED, updated_at=now)
+        from .lifecycle import Stage, with_stages
+
+        self.update_active(self.pk, status=self.Status.ACTIVE)
+        previous = with_stages(Case.objects.all()).get(pk=self.pk)
+        self.update_active(self.pk, status=self.Status.CLOSED, updated_at=now, recommendation="", recommended_at=None)
         if reason is not None:
             if reason.pk is None:
                 reason.full_clean()
@@ -472,7 +504,7 @@ class Case(models.Model):
         self.history.create(
             action=CaseHistory.Action.CLOSED, occurred_at=now, actor=actor_name(actor),
             reason=reason, reason_text=reason.name if reason else other_reason.strip(),
-            comment=comment, balance=self.balance,
+            comment=comment, balance=self.balance, previous_stage=Stage(previous.stage).label,
         )
 
     def _remove_from_mailing(self):
@@ -571,9 +603,14 @@ class CaseHistory(models.Model):
         CREATED = "created", "Created"
         CLOSED = "closed", "Closed"
         REOPENED = "reopened", "Reopened"
+        RECOMMEND = "recommend", "Recommendation changed"
+        RESPONSE = "response", "PSD response corrected"
+        SENT = "sent", "PSD sent"
+        CANCEL = "cancel", "Resend canceled"
 
     case = models.ForeignKey(Case, related_name="history", on_delete=models.CASCADE)
-    action = models.CharField(max_length=8, choices=Action)
+    action = models.CharField(max_length=12, choices=Action)
+    previous_stage = models.CharField(max_length=40, blank=True)
     occurred_at = models.DateTimeField(db_index=True)
     # Snapshot names so account and directory changes cannot rewrite past reports.
     actor = models.CharField(max_length=150, blank=True)
@@ -590,7 +627,7 @@ class CaseHistory(models.Model):
             models.CheckConstraint(
                 condition=(
                     models.Q(action="closed", balance__isnull=False, balance__gte=0) & ~models.Q(reason_text="")
-                    | models.Q(action__in=["created", "reopened"], balance__isnull=True,
+                    | models.Q(action__in=["created", "reopened", "recommend", "response", "sent", "cancel"], balance__isnull=True,
                                reason__isnull=True, reason_text="")
                 ),
                 name="valid_case_history",

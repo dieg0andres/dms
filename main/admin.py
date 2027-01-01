@@ -241,7 +241,7 @@ class CaseChildAdmin(admin.ModelAdmin):
 
 @admin.register(CaseHistory)
 class CaseHistoryAdmin(CaseChildAdmin):
-    list_display = (parent_case, "action", "occurred_at", "actor", "reason_text", "balance")
+    list_display = (parent_case, "action", "occurred_at", "actor", "previous_stage", "reason_text", "balance")
     list_filter = ("action",)
     search_fields = ("case__case_number",)
     readonly_fields = (parent_case_link, *list_display[1:], "comment")

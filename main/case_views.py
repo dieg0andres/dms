@@ -23,6 +23,7 @@ from .correspondence import CorrespondenceForm, save_correspondence
 from .demand_pdf import PDFConversionError
 from .document_print import print_pdf
 from .forms import CaseDocumentsForm, CaseForm, CloseCaseForm, ReopenCaseForm
+from .lifecycle import apply_recommendations, blocker, correct_response, review_recommendations, with_stages
 from .models import Case, CaseConflict, CaseDocument, Correspondence, DemandTemplate, DocumentKind
 from .payments import case_info, change_payment, payment_context
 
@@ -165,7 +166,7 @@ def case_list(request):
 def case_detail(request, pk):
     if denied := require_access(request, "view"):
         return denied
-    case = get_object_or_404(case_records().with_envelopes().with_benefits(), pk=pk)
+    case = get_object_or_404(with_stages(case_records().with_envelopes().with_benefits()), pk=pk)
     history = list(case.history.all())
     can_change = can_access(request, "change")
     can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
@@ -173,18 +174,58 @@ def case_detail(request, pk):
     slots = document_slots(case)
     can_edit = can_change and not case.is_closed
     payments = payment_context(case)
+    actions = [(key, label) for key, label in Case.Recommendation.choices if not blocker(case, key)]
+    if case.recommendation:
+        actions.append(("remove", "Remove recommendation"))
     return render(request, "main/case_detail.html", {
         "master": DemandTemplate.objects.filter(active=True).first(),
         "can_assign": can_assign,
         "envelopes": pending_envelopes(case.insurance_company_id) if can_assign else [],
         "letters": case.demand_letters.all(),
-        "case": case, "can_edit": can_edit, "slots": slots,
+        "case": case, "can_edit": can_edit, "slots": slots, "recommendations": actions,
         "correspondence_form": CorrespondenceForm(case) if can_edit else None,
         **payments,
         "has_documents": bool(payments["replies"]) or any(slot["document"] for slot in slots),
         "history": history, "closure": closure,
         "reopen": ReopenCaseForm(initial={"closure_id": closure.pk}, label_suffix="") if can_change and closure else None,
     })
+
+
+@never_cache
+@sensitive_post_parameters()
+@require_POST
+def case_recommend(request, pk):
+    if denied := require_access(request, "change"):
+        return denied
+    case = get_object_or_404(Case, pk=pk)
+    action = request.POST.get("action")
+    try:
+        if request.POST.get("state") != case.updated_at.isoformat():
+            raise CaseConflict("The case changed. Review it before choosing a recommendation.")
+        review = review_recommendations({pk}, action)
+        if review["excluded"]:
+            raise CaseConflict(review["excluded"][0][1])
+        apply_recommendations({pk}, action, review["revision"], request.user, {})
+    except CaseConflict as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Recommendation removed." if action == "remove" else "Recommendation saved.")
+    return redirect("case_detail", pk=pk)
+
+
+@never_cache
+@require_POST
+def case_response(request, pk, entry_id):
+    if denied := require_access(request, "change"):
+        return denied
+    try:
+        correct_response(pk, entry_id, request.POST.get("response"), request.POST.get("state"), request.user)
+    except Case.DoesNotExist:
+        raise Http404 from None
+    except CaseConflict as exc:
+        messages.error(request, str(exc))
+        return redirect("case_detail", pk=pk)
+    return redirect(reverse("case_detail", args=[pk]) + f"#correspondence-{entry_id}")
 
 
 @never_cache

@@ -50,7 +50,7 @@ function paymentEditor(form) {
             if (remaining && !total.validationMessage) total.setCustomValidity("Allocate the full payment before saving.");
         }
         const shared = !fields.disabled && split;
-        const showResponse = shared ? sent : base.sent;
+        const showResponse = form.elements.sender.value.startsWith("insurer:") && (shared ? sent : base.sent);
         response.parentElement.hidden = response.disabled = !showResponse;
         if (!showResponse) response.checked = false;
         response.name = showResponse ? "psd_response" : "";
@@ -168,6 +168,18 @@ function paymentEditor(form) {
                 total.value = payment.total;
             }
             show(Boolean(payment));
+        },
+        senderChanged() {
+            const insurer = form.elements.sender.value.startsWith("insurer:");
+            const question = form.querySelector(".payment-question");
+            if (question.hidden !== !insurer) {
+                question.hidden = !insurer;
+                for (const input of form.elements.payment_included) {
+                    input.checked = !insurer && input.value === "no";
+                }
+                show(false);
+            }
+            update();
         },
         includesCurrentCase() {
             return [...rows.querySelectorAll("[name=allocation_case]")].some(input => Number(input.value) === base.id);

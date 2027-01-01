@@ -5,6 +5,7 @@
     <link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">
     <link rel="stylesheet" href="{% static 'main/correspondence.css' %}">
     <link rel="stylesheet" href="{% static 'main/payments.css' %}">
+    <link rel="stylesheet" href="{% static 'main/lifecycle.css' %}">
 {% endblock %}
 {% block title %}Case details · {{ case.case_number }}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
@@ -25,6 +26,26 @@
         {% endif %}
     </div>
     <article class="panel case-record">
+        {% if not case.is_closed %}
+            <section class="stage-panel" aria-label="Case stage">
+                <div>
+                    {% include "main/stage.html" %}
+                </div>
+                {% if can_edit %}
+                    <form class="stage-actions" method="post" action="{% url 'case_recommend' case.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="state" value="{{ case.updated_at.isoformat }}">
+                        <span class="hint">Recommend</span>
+                        {% for key, label in recommendations %}
+                            <button class="button secondary" name="action" value="{{ key }}">{{ label }}</button>
+                        {% endfor %}
+                    </form>
+                {% endif %}
+                {% if case.recommendation and case.response_at %}
+                    <div class="stage-response">Response received · {{ case.response_at|timezone:"America/New_York"|date:"M j, Y" }}{% if case.recommendation == 'resend' %}. Resend blocked. Review the response and change or remove the recommendation.{% endif %}</div>
+                {% endif %}
+            </section>
+        {% endif %}
         {% if closure %}
             <section class="closure-summary">
                 <h2>Closed {{ closure.occurred_at|timezone:"America/New_York"|date:"M j, Y" }}</h2>
@@ -129,6 +150,7 @@
                             <strong>{{ event.get_action_display }}</strong>
                             <span>{{ event.occurred_at|timezone:"America/New_York"|date:"M j, Y · g:i a" }} ET{% if event.actor %} · {{ event.actor }}{% endif %}</span>
                         </div>
+                        {% if event.previous_stage %}<div class="hint">Previous stage · {{ event.previous_stage }}</div>{% endif %}
                         {% if event.action == "closed" %}
                             <div class="case-comments">{% if not event.reason_id %}Other · {% endif %}{{ event.reason_text }}</div>
                             <div class="hint">Balance at closure · ${{ event.balance|floatformat:"2g" }}</div>

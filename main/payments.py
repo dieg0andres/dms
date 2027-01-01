@@ -152,6 +152,9 @@ def payment_context(case):
         versions = list(entry.payments.all())
         entry.payment = next((v for v in versions if v.current), None)
         entry.response_here = entry.psd_response
+        entry.response_editable = case.psd_sent_date and entry.sender == Correspondence.Sender.INSURER and (
+            entry.psd_response or timezone.localdate(entry.received_at, timezone=EASTERN) >= case.psd_sent_date
+        )
         entry.can_change = not case.is_closed
         if not entry.payment_included:
             continue

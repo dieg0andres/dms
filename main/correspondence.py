@@ -82,6 +82,11 @@ class CorrespondenceForm(AttachmentsForm):
         elif sender:
             party = self.case.insurance_company if sender == Correspondence.Sender.INSURER else self.case.provider
             values["sender_name"] = party.short_name
+        if sender != Correspondence.Sender.INSURER:
+            if values.get("payment_included"):
+                self.add_error("payment_included", "Only insurer correspondence can include a payment.")
+            if values.get("psd_response"):
+                self.add_error("psd_response", "Only an insurer can respond to a PSD.")
         if values.get("psd_response") and not self.case.psd_sent_date and not values.get("payment_included"):
             self.add_error("psd_response", "A PSD response requires a sent date.")
         return values
