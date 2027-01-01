@@ -52,7 +52,7 @@ class CaseDocumentsForm(forms.Form):
         super().clean()
         for key in self.files:
             if key not in self.fields:
-                raise forms.ValidationError("Use one of the four document fields.")
+                raise forms.ValidationError("Use one of the listed document fields.")
             if len(self.files.getlist(key)) > 1:
                 self.add_error(key, "Choose one file for this document.")
 

@@ -341,8 +341,9 @@ moving the local preview.
 
 ### Case documents
 
-Use **Documents** when adding or editing a case. The four optional slots
-are Assignment of benefits, CMS 1500, Ledger and Explanation of benefits.
+Use **Documents** when adding or editing a case. The five optional slots
+are Assignment of benefits, CMS 1500, Ledger, Explanation of benefits and
+Bundled documents. Use **Bundled documents** to upload an already combined file.
 Each holds one file up to 10 MB. Supported formats are PDF, JPEG, PNG,
 Word (`.doc` and `.docx`), single-file Pages (`.pages`) and plain text
 (`.txt`). Save Pages packages as a single file before uploading. DMS checks
@@ -380,6 +381,7 @@ permissions. Keep this private directory outside static serving. Do not
 move or rename individual files. The documents index in admin also requires
 the document view permission outside the local preview. Migration 0007
 widens the content type field to fit the full Word document media type.
+Migration 0023 adds Bundled documents to the allowed document types.
 
 ### Database and document backups
 
@@ -408,7 +410,8 @@ Keep both parts together when copying or restoring. A manual copy of just
 `db.sqlite3` omits attachments. A local snapshot is on the same disk and
 is ignored by Git. Preserve needed backups and uploads before retiring
 a worktree. Before deployment review storage access, off-host backups and
-the proxy request limit for four files in one request.
+the proxy request limit. Five 10 MiB files in one request need more than
+50 MiB to allow for the form fields and multipart headers.
 
 ### Lawyers
 

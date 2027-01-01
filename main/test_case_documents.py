@@ -99,18 +99,21 @@ class CaseDocumentTests(TestCase):
         self.assertFalse(Case.objects.exists())
         self.assertFalse(self.files())
 
-    def test_form_and_detail_show_all_four_optional_slots(self):
+    def test_form_and_detail_show_all_optional_slots(self):
         case = self.create_case()
         self.assertFalse(case.documents.exists())
         self.assertFalse(self.root.exists())
         for url in (reverse("case_add"), self.edit, self.detail):
             page = self.client.get(url)
+            self.assertEqual([slot["label"] for slot in page.context["slots"]], [
+                "Assignment of benefits", "CMS 1500", "Ledger", "Explanation of benefits", "Bundled documents",
+            ])
             for kind in DocumentKind:
                 self.assertContains(page, kind.label)
             if url != self.detail:
                 self.assertContains(page, 'enctype="multipart/form-data"')
-                self.assertContains(page, 'type="file"', count=4)
-        self.assertContains(self.client.get(self.detail), "Not uploaded", count=4)
+                self.assertContains(page, 'type="file"', count=len(DocumentKind))
+        self.assertContains(self.client.get(self.detail), "Not uploaded", count=len(DocumentKind))
         self.assertNotContains(self.client.get(self.detail), "print_letter.js")
 
     def test_print_each_uploaded_pdf_without_letters_or_case_edits(self):
@@ -118,7 +121,7 @@ class CaseDocumentTests(TestCase):
         before = self.files()
         page = self.client.get(self.detail)
         self.assertContains(page, "print_letter.js", count=1)
-        self.assertContains(page, ">Print</button>", count=4)
+        self.assertContains(page, ">Print</button>", count=len(DocumentKind))
         self.assertNotContains(self.client.get(self.edit), ">Print</button>")
         with patch("main.document_print.convert_to_pdf") as convert:
             for doc in case.documents.all():
@@ -192,11 +195,11 @@ class CaseDocumentTests(TestCase):
 
     def test_files_are_private_and_only_relative_paths_are_stored(self):
         case = self.create_case(**{kind.value: pdf("Same name.PDF", kind.value.encode()) for kind in DocumentKind})
-        self.assertEqual(case.documents.count(), 4)
+        self.assertEqual(case.documents.count(), len(DocumentKind))
         with connection.cursor() as cursor:
             cursor.execute("SELECT file, typeof(file) FROM main_casedocument")
             self.assertEqual(set(cursor.fetchall()), {(name, "text") for name in self.files()})
-        self.assertEqual(len(self.files()), 4)
+        self.assertEqual(len(self.files()), len(DocumentKind))
         for doc in case.documents.all():
             path = Path(doc.file.path)
             self.assertEqual(path.parent, self.root / case.case_number)
@@ -257,7 +260,7 @@ class CaseDocumentTests(TestCase):
                 expected = content.decode("cp1252").encode() if mime == "text/plain" else content
                 convert.assert_called_once_with(expected, Path(name).suffix.lower())
             self.assertEqual(Path(doc.file.path).read_bytes(), content)
-        self.assertEqual(len(self.files()), 4)
+        self.assertEqual(len(self.files()), len(letters))
 
     def test_older_pages_and_windows_text_encodings(self):
         for name, data in (
@@ -317,6 +320,19 @@ class CaseDocumentTests(TestCase):
         self.assertNotIn(previous, self.files())
         self.assertEqual(case.documents.count(), 2)
 
+    def test_adding_and_replacing_a_bundle_keeps_the_individual_documents(self):
+        case = self.create_case(
+            assignment_of_benefits=pdf(), cms_1500=pdf(), ledger=pdf(), explanation_of_benefits=pdf(),
+        )
+        originals = self.files()
+        for name in ("bundle.pdf", "updated.pdf"):
+            with self.captureOnCommitCallbacks(execute=True):
+                result = self.client.post(self.edit, {**self.data, "bundled_documents": pdf(name)})
+                self.assertRedirects(result, self.detail)
+            bundle = case.documents.get(kind="bundled_documents")
+            self.assertEqual(bundle.filename, name)
+            self.assertEqual(self.files(), originals | {bundle.file.name})
+
     def test_bad_files_reject_every_change(self):
         case = self.create_case(ledger=pdf("old.pdf"))
         before = self.files()
@@ -343,7 +359,7 @@ class CaseDocumentTests(TestCase):
     def test_delete_only_removes_the_selected_attachment_and_allows_new_upload(self):
         case = self.create_case(**{kind.value: pdf("same.pdf", kind.value.encode()) for kind in DocumentKind})
         page = self.client.get(self.edit)
-        self.assertContains(page, 'class="delete-document"', count=4)
+        self.assertContains(page, 'class="delete-document"', count=len(DocumentKind))
         self.assertNotContains(self.client.get(self.detail), 'class="delete-document"')
         self.assertNotContains(self.client.get(reverse("case_add")), 'class="delete-document"')
         original = Case.objects.values().get(pk=case.pk)
@@ -370,7 +386,7 @@ class CaseDocumentTests(TestCase):
                     self.assertEqual(self.client.get(self.download_url(doc)).status_code, 404)
                     self.assertEqual(self.client.post(url, {"revision": doc.upload_revision}).status_code, 404)
         self.assertNotContains(self.client.get(self.edit), 'class="delete-document"')
-        self.assertContains(self.client.get(self.detail), "Not uploaded", count=4)
+        self.assertContains(self.client.get(self.detail), "Not uploaded", count=len(DocumentKind))
         self.assertRedirects(self.client.post(self.edit, {**self.data, "ledger": pdf("new.pdf")}), self.detail)
         self.assertEqual(case.documents.get().filename, "new.pdf")
 
