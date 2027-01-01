@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError
+from django.db.models import Prefetch
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,6 +19,7 @@ from .case_filters import CaseFilters
 from .case_printing import print_psds
 from .case_sending import mark_sent, review_sending
 from .certified_mail import pending_envelopes
+from .correspondence import CorrespondenceForm, save_correspondence
 from .demand_pdf import PDFConversionError
 from .document_print import print_pdf
 from .forms import CaseDocumentsForm, CaseForm, CloseCaseForm, ReopenCaseForm
@@ -47,7 +49,7 @@ def case_records():
 
 
 def document_slots(case, uploads=None):
-    saved = {doc.kind: doc for doc in case.documents.all()} if case else {}
+    saved = {doc.kind: doc for doc in case.documents.filter(correspondence=None)} if case else {}
     return [
         {"label": kind.label, "document": saved.get(kind), "field": uploads[kind] if uploads else None}
         for kind in DocumentKind
@@ -163,16 +165,42 @@ def case_detail(request, pk):
     can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
     closure = history[0] if case.is_closed else None
     slots = document_slots(case)
+    can_edit = can_change and not case.is_closed
+    entries = list(case.correspondence.prefetch_related(Prefetch(
+        "attachments", queryset=case.documents.order_by("pk"),
+    )))
+    replies = [doc for entry in entries for doc in entry.attachments.all()]
     return render(request, "main/case_detail.html", {
         "master": DemandTemplate.objects.filter(active=True).first(),
         "can_assign": can_assign,
         "envelopes": pending_envelopes(case.insurance_company_id) if can_assign else [],
         "letters": case.demand_letters.all(),
-        "case": case, "can_edit": can_change and not case.is_closed, "slots": slots,
-        "has_documents": any(slot["document"] for slot in slots),
+        "case": case, "can_edit": can_edit, "slots": slots,
+        "correspondence_form": CorrespondenceForm(case) if can_edit else None,
+        "entries": entries, "replies": replies,
+        "has_documents": bool(replies) or any(slot["document"] for slot in slots),
         "history": history, "closure": closure,
         "reopen": ReopenCaseForm(initial={"closure_id": closure.pk}, label_suffix="") if can_change and closure else None,
     })
+
+
+@never_cache
+@sensitive_post_parameters()
+@require_POST
+def case_correspondence(request, pk, entry_id=None):
+    if denied := require_access(request, "change"):
+        return denied
+    try:
+        entry = save_correspondence(pk, entry_id, request.POST, request.FILES, request.user)
+    except Case.DoesNotExist:
+        raise Http404 from None
+    except CaseConflict as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
+    except ValidationError as exc:
+        return JsonResponse({"error": " ".join(exc.messages)}, status=400)
+    except (OSError, DatabaseError):
+        return JsonResponse({"error": "Could not save the correspondence. No changes were saved."}, status=503)
+    return JsonResponse({"entry": entry.pk})
 
 
 @never_cache
@@ -263,5 +291,8 @@ def case_form(request, pk=None):
     return render(request, "main/case_form.html", {
         "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
         "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
+        "replies": case.documents.filter(correspondence__isnull=False).select_related("correspondence").order_by(
+            "-correspondence__received_at", "-correspondence_id", "pk",
+        ) if case else [],
         "review": review, "add_another": add_another,
     })

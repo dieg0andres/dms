@@ -568,7 +568,44 @@ class CaseHistory(models.Model):
         return f"{self.case} — {self.get_action_display()}"
 
 
+class Correspondence(models.Model):
+    class Sender(models.TextChoices):
+        INSURER = "insurer", "Insurance company"
+        PROVIDER = "provider", "Medical service provider"
+        OTHER = "other", "Other"
+
+    class Channel(models.TextChoices):
+        EMAIL = "email", "Email"
+        MAIL = "mail", "Mail"
+
+    case = models.ForeignKey(Case, related_name="correspondence", on_delete=models.CASCADE)
+    received_at = models.DateTimeField("Date received", auto_now_add=True)
+    actor = models.CharField(max_length=150, blank=True)
+    sender = models.CharField(max_length=12, choices=Sender)
+    # Keep the sender as logged even if a directory entry or case assignment changes.
+    sender_name = models.CharField(max_length=200)
+    channel = models.CharField("Received via", max_length=8, choices=Channel)
+    payment_included = models.BooleanField()
+    psd_response = models.BooleanField("PSD response", default=False)
+    notes = models.TextField(blank=True)
+    document_description = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name_plural = "correspondence"
+        ordering = ["-received_at", "-pk"]
+
+    def __str__(self):
+        return f"{self.case} — Correspondence #{self.pk}"
+
+    @property
+    def reply_label(self):
+        if self.sender == self.Sender.OTHER:
+            return f"Reply from {self.sender_name}"
+        return f"Reply from {self.get_sender_display()} · {self.sender_name}"
+
+
 class DocumentKind(models.TextChoices):
+    """The fixed, replaceable slots on the case form."""
     ASSIGNMENT = "assignment_of_benefits", "Assignment of benefits"
     CMS_1500 = "cms_1500", "CMS 1500"
     LEDGER = "ledger", "Ledger"
@@ -582,9 +619,15 @@ def case_document_path(document, filename):
     return f"{document.case.case_number}/{document.kind}-{uuid.uuid4().hex}{suffix}"
 
 
+REPLY = "correspondence"
+
+
 class CaseDocument(models.Model):
     case = models.ForeignKey(Case, related_name="documents", on_delete=models.CASCADE)
-    kind = models.CharField("Document type", max_length=32, choices=DocumentKind)
+    kind = models.CharField("Document type", max_length=32, choices=[*DocumentKind.choices, (REPLY, "Correspondence")])
+    correspondence = models.ForeignKey(
+        Correspondence, related_name="attachments", on_delete=models.CASCADE, null=True, editable=False,
+    )
     filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=128)
     size = models.PositiveIntegerField("Size in bytes")
@@ -596,12 +639,35 @@ class CaseDocument(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["case", "kind"], name="unique_document_per_case_kind"),
-            models.CheckConstraint(condition=models.Q(kind__in=DocumentKind.values), name="valid_case_document_kind"),
+            models.UniqueConstraint(
+                fields=["case", "kind"], condition=models.Q(correspondence__isnull=True),
+                name="unique_document_per_case_kind",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind__in=DocumentKind.values, correspondence__isnull=True)
+                    | models.Q(kind=REPLY, correspondence__isnull=False)
+                ),
+                name="valid_case_document_kind",
+            ),
         ]
 
     def __str__(self):
         return f"{self.case} — {self.get_kind_display()}"
+
+    def save(self, *args, **kwargs):
+        if self.correspondence_id and self.correspondence.case_id != self.case_id:
+            raise ValidationError("The attachment and correspondence must belong to the same case.")
+        super().save(*args, **kwargs)
+
+    def store_upload(self, upload, cleanup):
+        self.retire_file()
+        self.filename = upload.name
+        self.content_type = upload.content_type
+        self.size = upload.size
+        self.file.save(upload.name, upload, save=False)
+        cleanup.callback(self.file.storage.delete, self.file.name)
+        self.save()
 
     @property
     def upload_revision(self):

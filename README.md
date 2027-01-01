@@ -361,6 +361,42 @@ These are private runtime files. A code checkout or migration alone does
 not install the master. Preserve the database and files together when
 moving the local preview.
 
+### Incoming correspondence
+
+On an active case, select **+ Log correspondence** beside **Edit case**
+or in the **Correspondence** section. You can log mail or email before
+or after sending a PSD. DMS records a single date received using the
+day you save the entry in Eastern time.
+
+1. Answer whether a payment was included. This records the answer only.
+   The amounts, balance and case status stay unchanged.
+2. DMS starts with the case insurer and **Email**. Change **From** to
+   the case provider or **Other** if needed. For **Other**, enter the
+   sender's name. Select **Mail** for a mailed item.
+3. If the PSD has a sent date, check **Response to PSD** only for an
+   actual response to that demand, including a denial without payment.
+4. Add any notes and a brief document description. Choose or drop files
+   together or in batches. Use **Remove** to exclude a file before saving.
+   Select **Save correspondence**.
+
+Entries appear newest first. Expand one to read the details, add more
+attachments or delete an attachment. The **Reply from** link in **Documents**
+opens the same entry. Both sections offer **Download** and **Print** for
+the same file. Confirming deletion removes the file from both sections
+and keeps the entry. The five standard document slots remain separate.
+Closed cases keep read-only access.
+
+Migration 0024 adds correspondence and links repeatable uploads to each
+entry through the existing case document table. The same file types,
+10 MB per-file limit, storage, permissions and backups apply. Sender names
+stay as recorded when directory names change. The admin index is read-only.
+
+The next payment phase will keep the original balance separate from the
+remaining balance. Only benefits reduce the latter. It must handle several
+checks per entry and one check allocated among cases, optional payment method
+and check numbers, corrections with history and a reason for voiding a payment.
+Response tracking and follow-up views are a later phase.
+
 ### Case documents
 
 Use **Documents** when adding or editing a case. The five optional slots

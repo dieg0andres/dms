@@ -1,0 +1,92 @@
+{% load tz %}
+<section id="correspondence" aria-labelledby="correspondence-title">
+    <div class="documents-heading">
+        <h2 id="correspondence-title">Correspondence</h2>
+        {% if can_edit %}
+            <button type="button" class="button secondary" data-log aria-haspopup="dialog">+ Log correspondence</button>
+        {% endif %}
+    </div>
+    {% for entry in entries %}
+        <details class="correspondence-entry" id="correspondence-{{ entry.pk }}">
+            <summary>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                <span class="entry-source">
+                    <strong>{{ entry.sender_name }}</strong>
+                    <span class="hint">{{ entry.received_at|timezone:"America/New_York"|date:"M j, Y" }} · {{ entry.get_channel_display }}</span>
+                </span>
+                <span class="entry-preview">{{ entry.notes|default:entry.document_description|truncatechars:100 }}</span>
+                <span class="entry-tags">
+                    {% if entry.psd_response %}<span class="version-tag">PSD response</span>{% endif %}
+                    {% if entry.payment_included %}<span class="version-tag active">Payment included</span>{% endif %}
+                    {% if entry.attachments.all %}
+                        <span class="file-count">{{ entry.attachments.all|length }} file{{ entry.attachments.all|pluralize }}</span>
+                    {% endif %}
+                </span>
+            </summary>
+            <div class="entry-details">
+                <div class="hint">{{ entry.get_sender_display }} · {% if entry.psd_response %}PSD response{% else %}General correspondence{% endif %} · {% if entry.payment_included %}Payment included{% else %}No payment{% endif %}{% if entry.actor %} · Logged by {{ entry.actor }}{% endif %}</div>
+                {% if entry.notes %}<div class="case-comments">{{ entry.notes }}</div>{% endif %}
+                {% if entry.document_description %}
+                    <div class="case-comments"><strong>Document description</strong><br>{{ entry.document_description }}</div>
+                {% endif %}
+                {% for document in entry.attachments.all %}
+                    {% include "main/reply_document.html" with in_entry=True %}
+                {% endfor %}
+                {% if can_edit %}
+                    <button type="button" class="add-row" data-log aria-haspopup="dialog"
+                            data-attach="{% url 'correspondence_attachments' case.pk entry.pk %}">+ Add attachments</button>
+                    <div class="notice error" role="alert" hidden></div>
+                {% endif %}
+            </div>
+        </details>
+    {% empty %}
+        <p class="hint">No correspondence yet.</p>
+    {% endfor %}
+    {% if can_edit %}
+        <dialog id="log-correspondence" class="status-dialog" aria-labelledby="log-title">
+            <form method="post" enctype="multipart/form-data" action="{% url 'case_correspondence' case.pk %}" autocomplete="off">
+                {% csrf_token %}
+                <div class="log-heading">
+                    <h2 id="log-title" tabindex="-1" autofocus>Log correspondence</h2>
+                    <div class="received-date">Date received <strong></strong></div>
+                </div>
+                <p class="hint">{{ case.case_number }} · {{ case.case_name }}</p>
+                <div data-entry-context hidden></div>
+                <fieldset id="entry-fields">
+                    <div class="payment-question" role="group" aria-labelledby="payment-label">
+                        <strong id="payment-label">{{ form.payment_included.label }}</strong>
+                        <div class="payment-options">
+                            {% for choice in form.payment_included %}
+                                <label>{{ choice.tag }}{{ choice.choice_label }}</label>
+                            {% endfor %}
+                        </div>
+                        <div class="hint" hidden>This records that a payment arrived. The case balance stays the same.</div>
+                    </div>
+                    <div class="case-grid">
+                        {% include "main/case_field.html" with field=form.sender %}
+                        {% include "main/case_field.html" with field=form.channel %}
+                        <div id="other-sender" class="full" hidden>{{ form.other_sender.label_tag }}{{ form.other_sender }}</div>
+                        {% if case.psd_sent_date %}
+                            <label class="full response-check">{{ form.psd_response }} Response to PSD sent {{ case.psd_sent_date|date:"M j, Y" }}</label>
+                        {% endif %}
+                        {% include "main/case_field.html" with field=form.notes full=True %}
+                        {% include "main/case_field.html" with field=form.document_description full=True %}
+                    </div>
+                </fieldset>
+                <div class="attach-box">
+                    {{ form.attachments }}
+                    <label for="{{ form.attachments.id_for_label }}">
+                        <strong>+ Add attachments</strong> or drop files here
+                        <span class="hint">PDF, Word, Pages, TXT, JPEG or PNG · up to 10 MB each</span>
+                    </label>
+                </div>
+                <ul class="file-selection" aria-live="polite"></ul>
+                <div class="actions">
+                    <div class="notice error" role="alert" hidden></div>
+                    <button type="button" class="button secondary" data-cancel>Cancel</button>
+                    <button type="submit" class="button">Save correspondence</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+</section>

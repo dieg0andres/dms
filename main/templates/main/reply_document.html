@@ -1,0 +1,30 @@
+{% load tz %}
+<div class="document-row">
+    <div class="document-info">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12 11 21a6 6 0 1 1-8-9l10-10a4 4 0 0 1 6 6L9 18a2 2 0 0 1-3-3l9-9"/></svg>
+        <div>
+            {% if not in_entry %}
+                <a href="{% url 'case_detail' case.pk %}#correspondence-{{ document.correspondence_id }}">{{ document.correspondence.reply_label }}</a>
+            {% endif %}
+            <div class="document-file">
+                <a href="{% url 'case_document' case.pk document.pk %}" download>{{ document.filename }}</a>
+                <span class="hint">{{ document.size|filesizeformat }} · {{ document.uploaded_at|timezone:"America/New_York"|date:"M j, Y" }}</span>
+            </div>
+            <div class="print-status" role="status"></div>
+        </div>
+    </div>
+    <div class="document-actions">
+        {% if uploads %}
+            <a href="{% url 'case_detail' case.pk %}#correspondence-{{ document.correspondence_id }}">View correspondence</a>
+        {% else %}
+            <a href="{% url 'case_document' case.pk document.pk %}" download aria-label="Download {{ document.filename }}">Download</a>
+            <button type="button" class="print-file" hidden aria-label="Print {{ document.filename }}"
+                    data-pdf-url="{% url 'case_document_print' case.pk document.pk document.upload_revision %}">Print</button>
+            {% if in_entry and can_edit %}
+                <button type="button" class="delete-document" aria-label="Delete {{ document.filename }}"
+                        data-url="{% url 'case_document_delete' case.pk document.pk %}"
+                        data-revision="{{ document.upload_revision }}">Delete</button>
+            {% endif %}
+        {% endif %}
+    </div>
+</div>

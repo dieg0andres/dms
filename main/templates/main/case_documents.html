@@ -58,4 +58,7 @@
             {% endif %}
         </div>
     {% endfor %}
+    {% for document in replies %}
+        {% include "main/reply_document.html" %}
+    {% endfor %}
 </section>

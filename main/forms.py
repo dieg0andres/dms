@@ -70,13 +70,7 @@ class CaseDocumentsForm(forms.Form):
                     if not upload:
                         continue
                     document = case.documents.filter(kind=kind).first() or CaseDocument(case=case, kind=kind)
-                    document.retire_file()
-                    document.filename = upload.name
-                    document.content_type = upload.content_type
-                    document.size = upload.size
-                    document.file.save(upload.name, upload, save=False)
-                    cleanup.callback(document.file.storage.delete, document.file.name)
-                    document.save()
+                    document.store_upload(upload, cleanup)
                 if closure:
                     case.close(actor=actor, **closure.cleaned_data)
             cleanup.pop_all()

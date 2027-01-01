@@ -10,8 +10,8 @@ from config.admin import local_admin_preview
 
 from .forms import BaseCompanyNameFormSet, BaseContactFormSet, CaseForm
 from .models import (
-    Case, CaseDocument, CaseHistory, CertifiedMail, ClosureReason, DemandLetter, DemandTemplate, InsuranceCompany,
-    InsuranceCompanyName, InsuranceCompanyPersonalContact, Lawyer,
+    Case, CaseDocument, CaseHistory, CertifiedMail, ClosureReason, Correspondence, DemandLetter, DemandTemplate,
+    InsuranceCompany, InsuranceCompanyName, InsuranceCompanyPersonalContact, Lawyer,
     MedicalServiceProvider, MedicalServiceProviderContact,
 )
 
@@ -245,10 +245,18 @@ class CaseHistoryAdmin(CaseChildAdmin):
     fields = readonly_fields
 
 
+@admin.register(Correspondence)
+class CorrespondenceAdmin(CaseChildAdmin):
+    list_display = (parent_case, "received_at", "sender_name", "channel", "psd_response", "payment_included")
+    list_filter = ("sender", "channel", "psd_response", "payment_included")
+    search_fields = ("case__case_number",)
+    readonly_fields = fields = (parent_case_link, "sender", *list_display[1:], "notes", "document_description", "actor")
+
+
 @admin.register(CaseDocument)
 class CaseDocumentAdmin(CaseChildAdmin):
     list_display = (parent_case, "kind", "filename", "size", "uploaded_at", "download")
-    readonly_fields = (parent_case_link, *list_display[1:], "content_type")
+    readonly_fields = (parent_case_link, *list_display[1:], "content_type", "correspondence")
     fields = readonly_fields
     ordering = ("-uploaded_at",)
 

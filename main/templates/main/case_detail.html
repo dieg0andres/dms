@@ -3,6 +3,7 @@
 {% block styles %}{{ block.super }}
     <link rel="stylesheet" href="{% static 'main/demands.css' %}">
     <link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">
+    <link rel="stylesheet" href="{% static 'main/correspondence.css' %}">
 {% endblock %}
 {% block title %}Case details · {{ case.case_number }}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
@@ -11,10 +12,13 @@
     <div class="title-row">
         {% include "main/case_heading.html" with name=case.case_name %}
         {% if can_edit %}
-            <a class="button" href="{% url 'case_edit' case.pk %}">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
-                Edit case
-            </a>
+            <div class="case-actions">
+                <button type="button" class="button secondary" data-log aria-haspopup="dialog">+ Log correspondence</button>
+                <a class="button" href="{% url 'case_edit' case.pk %}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg>
+                    Edit case
+                </a>
+            </div>
         {% elif reopen %}
             <button type="button" class="button" aria-haspopup="dialog" data-open-status>Reopen Case</button>
         {% endif %}
@@ -102,6 +106,7 @@
             </dl>
             {% include "main/demand_letters.html" %}
         </section>
+        {% include "main/correspondence.html" with form=correspondence_form %}
         {% include "main/case_documents.html" %}
         <section id="case-history">
             <h2>Case history</h2>
@@ -122,6 +127,7 @@
             </ol>
         </section>
     </article>
+    <script src="{% static 'main/correspondence.js' %}"></script>
     {% if letters or has_documents %}
         <script src="{% static 'main/print_letter.js' %}"></script>
     {% endif %}
