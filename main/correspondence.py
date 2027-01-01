@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from .forms import DocumentUploadField
 from .models import REPLY, Case, CaseDocument, Correspondence, actor_name
+from .payments import record_payment
 
 
 class MultipleFileInput(forms.FileInput):
@@ -41,6 +42,7 @@ class AttachmentsForm(forms.Form):
 
 
 class CorrespondenceForm(AttachmentsForm):
+    correspondence_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
     payment_included = forms.TypedChoiceField(
         label="Did this correspondence include a payment for this case?",
         choices=[("yes", "Yes"), ("no", "No")], coerce=lambda choice: choice == "yes", widget=forms.RadioSelect,
@@ -80,7 +82,7 @@ class CorrespondenceForm(AttachmentsForm):
         elif sender:
             party = self.case.insurance_company if sender == Correspondence.Sender.INSURER else self.case.provider
             values["sender_name"] = party.short_name
-        if values.get("psd_response") and not self.case.psd_sent_date:
+        if values.get("psd_response") and not self.case.psd_sent_date and not values.get("payment_included"):
             self.add_error("psd_response", "A PSD response requires a sent date.")
         return values
 
@@ -90,23 +92,32 @@ def save_correspondence(case_id, entry_id, data, files, actor):
     # Roll back newly stored files if any upload or the database commit fails.
     with ExitStack() as cleanup:
         with transaction.atomic(durable=True):
-            Case.update_active(case_id, updated_at=timezone.now())
+            Case.update_active(case_id, status=Case.Status.ACTIVE)
             if entry_id is None:
                 case = Case.objects.select_related("insurance_company", "provider").get(pk=case_id)
                 form = CorrespondenceForm(case, data, files)
             else:
-                entry = get_object_or_404(Correspondence.objects.select_related("case"), pk=entry_id, case_id=case_id)
+                entry = get_object_or_404(Correspondence.for_case(case_id).select_related("case"), pk=entry_id)
+                entry.check_open()
                 case = entry.case
                 form = AttachmentsForm(data, files)
             if not form.is_valid():
                 raise forms.ValidationError([error for errors in form.errors.values() for error in errors])
             uploads = form.cleaned_data.pop("attachments")
             if entry_id is None:
+                response = form.cleaned_data["psd_response"]
+                form.cleaned_data["psd_response"] = bool(response and case.psd_sent_date)
                 entry = case.correspondence.create(actor=actor_name(actor), **form.cleaned_data)
+                if entry.payment_included:
+                    record_payment(entry, data, actor, response=response)
+                elif data.getlist("allocation_case"):
+                    raise forms.ValidationError("Remove the payment amounts or select Yes.")
             elif not uploads:
                 raise forms.ValidationError("Choose at least one attachment.")
             for upload in uploads:
                 document = CaseDocument(case=case, kind=REPLY, correspondence=entry)
                 document.store_upload(upload, cleanup)
+            if entry_id is not None or not entry.payment_included:
+                Case.update_active(case_id, updated_at=timezone.now())
         cleanup.pop_all()
     return entry

@@ -114,12 +114,12 @@ class CaseFilters(TableFilters):
         # capped, nonnegative Case.balance in cents to avoid SQLite float noise.
         name = Concat("patient_first_name", Value(" "), "patient_middle_name", Value(" "), "patient_last_name")
         balance = Greatest(Least("provider_charge", Case.CHARGE_CAP) - F("amount_paid"), Decimal("0"))
-        cases = cases.alias(
+        cases = cases.with_benefits().alias(
             patient_sort=Lower(Replace(name, Value("  "), Value(" "))),
             provider_sort=Lower("provider__short_name"),
             insurer_sort=Lower("insurance_company__short_name"),
             has_tracking=Q(mailing_id__isnull=False),
-            balance_cents=Cast(Round(balance * 100), BigIntegerField()),
+            balance_cents=Greatest(Cast(Round(balance * 100), BigIntegerField()) - F("credited_cents"), 0),
         )
         values = self.cleaned_data
         if values["provider_status"] != "all":

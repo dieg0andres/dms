@@ -20,7 +20,7 @@
             <a href="{% url 'case_document' case.pk document.pk %}" download aria-label="Download {{ document.filename }}">Download</a>
             <button type="button" class="print-file" hidden aria-label="Print {{ document.filename }}"
                     data-pdf-url="{% url 'case_document_print' case.pk document.pk document.upload_revision %}">Print</button>
-            {% if in_entry and can_edit %}
+            {% if in_entry and can_edit and entry.can_change %}
                 <button type="button" class="delete-document" aria-label="Delete {{ document.filename }}"
                         data-url="{% url 'case_document_delete' case.pk document.pk %}"
                         data-revision="{{ document.upload_revision }}">Delete</button>

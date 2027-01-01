@@ -4,6 +4,7 @@
     <link rel="stylesheet" href="{% static 'main/demands.css' %}">
     <link rel="stylesheet" href="{% static 'main/certified_mail.css' %}">
     <link rel="stylesheet" href="{% static 'main/correspondence.css' %}">
+    <link rel="stylesheet" href="{% static 'main/payments.css' %}">
 {% endblock %}
 {% block title %}Case details · {{ case.case_number }}{% endblock %}
 {% block layout %}case-page case-sheet{% endblock %}
@@ -68,11 +69,22 @@
                 <div><dt>Service start date</dt><dd>{{ case.service_start|date:"M j, Y" }}</dd></div>
                 <div><dt>Service end date</dt><dd>{{ case.service_end|date:"M j, Y" }}</dd></div>
             </dl>
-            <dl class="case-grid three amounts">
+            <dl class="case-grid two financial-summary">
                 <div><dt>Provider charge</dt><dd>${{ case.provider_charge|floatformat:"2g" }}</dd></div>
-                <div><dt>Amount paid</dt><dd>${{ case.amount_paid|floatformat:"2g" }}</dd></div>
-                <div><dt>Balance</dt><dd>${{ case.balance|floatformat:"2g" }}</dd></div>
+                <div><dt>Previously paid</dt><dd>${{ case.amount_paid|floatformat:"2g" }}</dd></div>
             </dl>
+            <dl class="case-grid three amounts">
+                <div><dt>Original balance</dt><dd>${{ case.original_balance|floatformat:"2g" }}</dd></div>
+                <div><dt>Benefits received</dt><dd>${{ receipts.benefits|floatformat:"2g" }}</dd></div>
+                <div><dt>Remaining balance</dt><dd>${{ case.balance|floatformat:"2g" }}</dd></div>
+            </dl>
+            {% if case.original_balance != case.balance_before_payments %}
+                <p class="hint">After updates to the charge or prior payments, the balance before benefits is ${{ case.balance_before_payments|floatformat:"2g" }}.</p>
+            {% endif %}
+            {% if case.overpayment %}<p class="payment-warning">Benefits overpayment · ${{ case.overpayment|floatformat:"2g" }}</p>{% endif %}
+            {% if receipts.total %}
+                {% include "main/payment_summary.html" with amounts=receipts total_label="Total received" %}
+            {% endif %}
         </section>
         <section id="comments">
             <h2>Comments</h2>
@@ -127,6 +139,7 @@
             </ol>
         </section>
     </article>
+    {% if can_edit %}<script src="{% static 'main/payments.js' %}"></script>{% endif %}
     <script src="{% static 'main/correspondence.js' %}"></script>
     {% if letters or has_documents %}
         <script src="{% static 'main/print_letter.js' %}"></script>

@@ -96,8 +96,11 @@ shows the current short names of both.
 A linked provider or insurer cannot be deleted. **Same as patient**
 keeps the policyholder name in sync. On a new case, service must start on
 or after the date of loss. Service must end on or after the start date.
-All three dates can be the same. Balance is the smaller of the provider
-charge and $10,000, less the amount paid, with a minimum of $0.
+All three dates can be the same. Enter prior payments in **Amount paid**.
+The original balance at creation is the smaller of the provider charge
+and $10,000, less prior payments, with a minimum of $0. Later changes to
+these inputs adjust the remaining balance and leave the original intact.
+Use **Log correspondence** to credit new payments.
 
 From **Cases**, choose **Add case** to start with the provider office and
 insurance company from the most recently created case. You can change
@@ -365,11 +368,11 @@ moving the local preview.
 
 On an active case, select **+ Log correspondence** beside **Edit case**
 or in the **Correspondence** section. You can log mail or email before
-or after sending a PSD. DMS records a single date received using the
-day you save the entry in Eastern time.
+or after sending a PSD. **Date received** is automatic on save in Eastern
+time. **Correspondence date** starts at today's date when the dialog opens.
+Change it to the date the sender wrote the letter or email.
 
-1. Answer whether a payment was included. This records the answer only.
-   The amounts, balance and case status stay unchanged.
+1. Answer whether a payment was included. **Yes** opens payment details.
 2. DMS starts with the case insurer and **Mail**. Change **From** to
    the case provider or **Other** if needed. For **Other**, enter the
    sender's name. Select **Email** for an email.
@@ -391,11 +394,37 @@ entry through the existing case document table. The same file types,
 10 MB per-file limit, storage, permissions and backups apply. Sender names
 stay as recorded when directory names change. The admin index is read-only.
 
-The next payment phase will keep the original balance separate from the
-remaining balance. Only benefits reduce the latter. It must handle several
-checks per entry and one check allocated among cases, optional payment method
-and check numbers, corrections with history and a reason for voiding a payment.
-Response tracking and follow-up views are a later phase.
+### Payments
+
+For one or several checks, enter the combined **Benefits**, **Interest**,
+**Penalty** and **Postage** for the case. Unused amounts count as zero.
+The method defaults to **Check**. Both method and reference are optional.
+Use one line per check number and include any notes on that line.
+
+Choose **+ Apply payment to another case** to split the receipt. Search
+active cases by number, patient, provider or claim, across all insurers.
+Enter each case's portion and the total payment independently. Each case
+must receive a positive amount and the remaining amount to allocate must
+be $0.00. The sender, correspondence, references and attachments are shared.
+The PSD response checkbox applies only to selected cases with a sent date.
+
+Only benefits reduce the remaining balance. DMS warns about excess benefits
+and reports the overpayment separately. Cases remain open until closed
+manually. The Cases list, balance filters, new demand letters and closure
+use the remaining balance. New letters combine prior payments and subsequent
+benefits in Amount Paid. Saved letters and past closure balances stay intact.
+
+Expand an entry to review the distribution, **Correct payment** or **Void
+payment**. A correction replaces the whole distribution and keeps previous
+versions in **Payment history**. Keep the originating case in the split.
+To reverse a payment, enter a reason. Voiding removes all credits and keeps
+the correspondence, attachments and history. A closed case makes shared
+payments and files read-only until it is reopened.
+
+Migration 0025 snapshots each existing case's pre-payment balance from its
+current inputs. Historical correspondence dates remain unknown. Earlier
+payment flags receive no automatic credit. Use **Record amounts** to fill
+them in. Payment revisions and allocations have read-only admin indexes.
 
 ### Case documents
 

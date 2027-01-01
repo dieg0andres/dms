@@ -34,7 +34,8 @@
         }
         const billedCents = Math.round(charge.valueAsNumber * 100);
         const paidCents = Math.round(paid.valueAsNumber * 100);
-        const cents = Math.max(0, Math.min(cap, billedCents) - paidCents);
+        const benefits = Math.round(Number(balance.dataset.benefits) * 100);
+        const cents = Math.max(0, Math.min(cap, billedCents) - paidCents - benefits);
         balance.value = dollars.format(cents / 100);
     }
 

@@ -1,0 +1,48 @@
+{% load tz %}
+<div class="payment-detail"{% if payment.allocations.all|length > 1 %} data-shared{% endif %}>
+    {% if payment %}
+        {% if payment.void_reason %}
+            <p class="payment-warning">Payment voided · {{ payment.void_reason }}</p>
+        {% else %}
+            {% include "main/payment_summary.html" with amounts=entry.credit total_label="This case" %}
+        {% endif %}
+        {% if payment.method %}<strong>{{ payment.get_method_display }}</strong>{% endif %}
+        {% if payment.reference %}<div class="case-comments">{{ payment.reference }}</div>{% endif %}
+        {% if payment.allocations.all|length > 1 %}
+            <details class="distribution-details">
+                <summary>View distribution · ${{ payment.total|floatformat:"2g" }} across {{ payment.allocations.all|length }} cases</summary>
+                {% include "main/payment_distribution.html" %}
+            </details>
+        {% endif %}
+        {% if entry.payments.all|length > 1 %}
+            <details class="distribution-details">
+                <summary>Payment history</summary>
+                {% for version in entry.payments.all %}
+                    <div class="revision">
+                        <strong>{% if version.void_reason %}Voided{% elif forloop.last %}Recorded{% else %}Corrected{% endif %} · ${{ version.total|floatformat:"2g" }}</strong>
+                        <span class="hint">{{ version.recorded_at|timezone:"America/New_York"|date:"M j, Y · g:i A" }} ET{% if version.actor %} · {{ version.actor }}{% endif %}</span>
+                        {% if version.void_reason %}<div>{{ version.void_reason }}</div>
+                        {% else %}
+                            <div class="case-comments">{{ version.get_method_display }}{% if version.reference %} · {{ version.reference }}{% endif %}</div>
+                            {% include "main/payment_distribution.html" with payment=version %}
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </details>
+        {% endif %}
+    {% else %}
+        <p class="hint">Payment reported before amounts were tracked. No amounts credited yet.</p>
+    {% endif %}
+    {% if can_edit and entry.can_change and not payment.void_reason %}
+        {% url 'change_payment' case.pk entry.pk as change_url %}
+        {{ entry.editor|json_script:entry.editor_id }}
+        <div class="payment-actions">
+            <button type="button" class="add-row" data-log data-payment="{{ entry.editor_id }}" data-url="{{ change_url }}"
+                    aria-haspopup="dialog">{% if payment %}Correct payment{% else %}Record amounts{% endif %}</button>
+            {% if payment %}
+                <button type="button" class="clear-file" data-void="{{ entry.editor_id }}" data-url="{{ change_url }}"
+                        aria-haspopup="dialog">Void payment</button>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>

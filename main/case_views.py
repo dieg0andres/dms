@@ -1,8 +1,8 @@
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import DatabaseError
-from django.db.models import Prefetch
+from django.db import DatabaseError, transaction
+from django.db.models import Q
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,7 +15,7 @@ from django.views.decorators.http import require_http_methods, require_POST, req
 from config.admin import local_preview
 
 from .case_duplicates import duplicate_review
-from .case_filters import CaseFilters
+from .case_filters import CaseFilters, search_cases
 from .case_printing import print_psds
 from .case_sending import mark_sent, review_sending
 from .certified_mail import pending_envelopes
@@ -23,7 +23,8 @@ from .correspondence import CorrespondenceForm, save_correspondence
 from .demand_pdf import PDFConversionError
 from .document_print import print_pdf
 from .forms import CaseDocumentsForm, CaseForm, CloseCaseForm, ReopenCaseForm
-from .models import Case, CaseConflict, CaseDocument, DemandTemplate, DocumentKind
+from .models import Case, CaseConflict, CaseDocument, Correspondence, DemandTemplate, DocumentKind
+from .payments import case_info, change_payment, payment_context
 
 
 def can_access(request, action):
@@ -56,12 +57,16 @@ def document_slots(case, uploads=None):
     ]
 
 
+def documents_for_case(pk):
+    return CaseDocument.objects.filter(Q(case_id=pk) | Q(correspondence__in=Correspondence.for_case(pk)))
+
+
 @never_cache
 @require_safe
 def case_document(request, pk, document_id, revision=None):
     if denied := require_access(request, "view"):
         return denied
-    document = get_object_or_404(CaseDocument, case_id=pk, pk=document_id)
+    document = get_object_or_404(documents_for_case(pk), pk=document_id)
     if revision is not None and revision != document.upload_revision:
         return HttpResponse(status=409)
     try:
@@ -86,12 +91,12 @@ def case_document(request, pk, document_id, revision=None):
 def case_document_delete(request, pk, document_id):
     if denied := require_access(request, "change"):
         return denied
-    document = get_object_or_404(CaseDocument, case_id=pk, pk=document_id)
+    document = get_object_or_404(documents_for_case(pk), pk=document_id)
     if request.POST.get("revision") != document.upload_revision:
         return HttpResponse(status=409)
     try:
-        document.delete_upload()
-    except CaseDocument.DoesNotExist:
+        document.delete_upload(viewing_case_id=pk)
+    except (CaseDocument.DoesNotExist, Correspondence.DoesNotExist, CaseConflict):
         return HttpResponse(status=409)
     except (OSError, DatabaseError):
         return HttpResponse(status=503)
@@ -156,20 +161,18 @@ def case_list(request):
 
 @never_cache
 @require_safe
+@transaction.atomic
 def case_detail(request, pk):
     if denied := require_access(request, "view"):
         return denied
-    case = get_object_or_404(case_records().with_envelopes(), pk=pk)
+    case = get_object_or_404(case_records().with_envelopes().with_benefits(), pk=pk)
     history = list(case.history.all())
     can_change = can_access(request, "change")
     can_assign = can_change and not case.is_closed and not case.mailing_id and not case.psd_sent_date
     closure = history[0] if case.is_closed else None
     slots = document_slots(case)
     can_edit = can_change and not case.is_closed
-    entries = list(case.correspondence.prefetch_related(Prefetch(
-        "attachments", queryset=case.documents.order_by("pk"),
-    )))
-    replies = [doc for entry in entries for doc in entry.attachments.all()]
+    payments = payment_context(case)
     return render(request, "main/case_detail.html", {
         "master": DemandTemplate.objects.filter(active=True).first(),
         "can_assign": can_assign,
@@ -177,8 +180,8 @@ def case_detail(request, pk):
         "letters": case.demand_letters.all(),
         "case": case, "can_edit": can_edit, "slots": slots,
         "correspondence_form": CorrespondenceForm(case) if can_edit else None,
-        "entries": entries, "replies": replies,
-        "has_documents": bool(replies) or any(slot["document"] for slot in slots),
+        **payments,
+        "has_documents": bool(payments["replies"]) or any(slot["document"] for slot in slots),
         "history": history, "closure": closure,
         "reopen": ReopenCaseForm(initial={"closure_id": closure.pk}, label_suffix="") if can_change and closure else None,
     })
@@ -187,11 +190,14 @@ def case_detail(request, pk):
 @never_cache
 @sensitive_post_parameters()
 @require_POST
-def case_correspondence(request, pk, entry_id=None):
+def case_correspondence(request, pk, entry_id=None, payment=False):
     if denied := require_access(request, "change"):
         return denied
     try:
-        entry = save_correspondence(pk, entry_id, request.POST, request.FILES, request.user)
+        if payment:
+            entry = change_payment(pk, entry_id, request.POST, request.user)
+        else:
+            entry = save_correspondence(pk, entry_id, request.POST, request.FILES, request.user)
     except Case.DoesNotExist:
         raise Http404 from None
     except CaseConflict as exc:
@@ -200,7 +206,18 @@ def case_correspondence(request, pk, entry_id=None):
         return JsonResponse({"error": " ".join(exc.messages)}, status=400)
     except (OSError, DatabaseError):
         return JsonResponse({"error": "Could not save the correspondence. No changes were saved."}, status=503)
-    return JsonResponse({"entry": entry.pk})
+    return JsonResponse({"entry": entry.pk, "owner": reverse("case_detail", args=[entry.case_id])})
+
+
+@never_cache
+@sensitive_post_parameters()
+@require_POST
+def payment_cases(request):
+    if denied := require_access(request, "change"):
+        return denied
+    cases = case_records().with_benefits().filter(status=Case.Status.ACTIVE)
+    results = search_cases(cases, request.POST.get("q", "").strip()[:400])
+    return JsonResponse({"cases": [case_info(case, search=True) for case in results[:30]]})
 
 
 @never_cache
@@ -291,7 +308,7 @@ def case_form(request, pk=None):
     return render(request, "main/case_form.html", {
         "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
         "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
-        "replies": case.documents.filter(correspondence__isnull=False).select_related("correspondence").order_by(
+        "replies": CaseDocument.objects.filter(correspondence__in=Correspondence.for_case(pk)).select_related("correspondence").order_by(
             "-correspondence__received_at", "-correspondence_id", "pk",
         ) if case else [],
         "review": review, "add_another": add_another,

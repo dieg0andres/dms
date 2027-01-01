@@ -12,7 +12,7 @@ from .forms import BaseCompanyNameFormSet, BaseContactFormSet, CaseForm
 from .models import (
     Case, CaseDocument, CaseHistory, CertifiedMail, ClosureReason, Correspondence, DemandLetter, DemandTemplate,
     InsuranceCompany, InsuranceCompanyName, InsuranceCompanyPersonalContact, Lawyer,
-    MedicalServiceProvider, MedicalServiceProviderContact,
+    MedicalServiceProvider, MedicalServiceProviderContact, PaymentAllocation, PaymentRevision,
 )
 
 
@@ -129,7 +129,7 @@ class CaseAdmin(DirectoryAdmin):
     list_select_related = ("provider", "insurance_company")
     search_fields = ("case_number",)
     search_help_text = "Search by case number."
-    readonly_fields = (case_reference, "status", "created_at", "updated_at", "balance", "psd_generated_date",
+    readonly_fields = (case_reference, "status", "created_at", "updated_at", "balance", "original_balance", "psd_generated_date",
                        "tracking_number", "previous_tracking_number")
     fieldsets = (
         (None, {"fields": (case_reference, "status", "created_at", "updated_at", "provider", "insurance_company",
@@ -138,7 +138,7 @@ class CaseAdmin(DirectoryAdmin):
         ("Policyholder", {"fields": ("policyholder_is_patient", "policyholder_first_name",
                                      "policyholder_last_name", "policyholder_middle_name")}),
         ("Service and payment", {"fields": ("service_start", "service_end", "provider_charge",
-                                            "amount_paid", "balance")}),
+                                            "amount_paid", "original_balance", "balance")}),
         (None, {"fields": ("comments",)}),
         ("Pre-suit demand", {"fields": ("tracking_number", "previous_tracking_number",
                                         "psd_generated_date", "psd_sent_date")}),
@@ -158,7 +158,10 @@ class CaseAdmin(DirectoryAdmin):
     def save_model(self, request, obj, form, change):
         obj.save(actor=request.user)
 
-    @admin.display(description="Balance")
+    def get_queryset(self, request):
+        return super().get_queryset(request).with_benefits()
+
+    @admin.display(description="Remaining balance")
     def balance(self, obj):
         if obj.provider_charge is None or obj.amount_paid is None:
             return None
@@ -247,10 +250,34 @@ class CaseHistoryAdmin(CaseChildAdmin):
 
 @admin.register(Correspondence)
 class CorrespondenceAdmin(CaseChildAdmin):
-    list_display = (parent_case, "received_at", "sender_name", "channel", "psd_response", "payment_included")
+    list_display = (parent_case, "received_at", "correspondence_date", "sender_name", "channel", "psd_response", "payment_included")
     list_filter = ("sender", "channel", "psd_response", "payment_included")
     search_fields = ("case__case_number",)
     readonly_fields = fields = (parent_case_link, "sender", *list_display[1:], "notes", "document_description", "actor")
+
+
+@admin.register(PaymentRevision)
+class PaymentRevisionAdmin(CaseChildAdmin):
+    list_display = ("entry", "recorded_at", "method", "total", "current", "actor", "void_reason")
+    readonly_fields = fields = (*list_display, "reference")
+    search_fields = ("entry__case__case_number", "reference")
+
+    def get_queryset(self, request):
+        return PaymentRevision.objects.select_related("entry__case")
+
+
+@admin.register(PaymentAllocation)
+class PaymentAllocationAdmin(CaseChildAdmin):
+    list_display = (parent_case, "revision", "benefits", "interest", "penalty", "postage", "total", "psd_response", "status")
+    readonly_fields = fields = (parent_case_link, *list_display[1:])
+    search_fields = ("case__case_number",)
+    list_select_related = ("case__provider", "revision")
+
+    @admin.display(description="Status")
+    def status(self, obj):
+        if obj.revision.void_reason:
+            return "Voided"
+        return "Current" if obj.revision.current else "Superseded"
 
 
 @admin.register(CaseDocument)

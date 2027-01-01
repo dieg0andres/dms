@@ -1,0 +1,7 @@
+<dl class="payment-summary">
+    <div><dt>Benefits</dt><dd>${{ amounts.benefits|floatformat:"2g" }}</dd></div>
+    <div><dt>Interest</dt><dd>${{ amounts.interest|floatformat:"2g" }}</dd></div>
+    <div><dt>Penalty</dt><dd>${{ amounts.penalty|floatformat:"2g" }}</dd></div>
+    <div><dt>Postage</dt><dd>${{ amounts.postage|floatformat:"2g" }}</dd></div>
+    <div><dt>{{ total_label }}</dt><dd>${{ amounts.total|floatformat:"2g" }}</dd></div>
+</dl>

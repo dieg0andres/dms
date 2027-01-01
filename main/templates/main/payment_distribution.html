@@ -1,0 +1,17 @@
+<div class="payment-breakdown">
+    <table>
+        <thead><tr><th>Case</th><th>Benefits</th><th>Interest</th><th>Penalty</th><th>Postage</th><th>Total</th></tr></thead>
+        <tbody>
+        {% for row in payment.allocations.all %}
+            <tr>
+                <th><a href="{% url 'case_detail' row.case_id %}{% if payment.current %}#correspondence-{{ entry.pk }}{% endif %}">{{ row.case.case_number }} · {{ row.case.patient_last_name }}</a></th>
+                <td>${{ row.benefits|floatformat:"2g" }}</td>
+                <td>${{ row.interest|floatformat:"2g" }}</td>
+                <td>${{ row.penalty|floatformat:"2g" }}</td>
+                <td>${{ row.postage|floatformat:"2g" }}</td>
+                <td>${{ row.total|floatformat:"2g" }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>

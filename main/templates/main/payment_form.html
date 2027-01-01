@@ -1,0 +1,39 @@
+<fieldset id="payment-fields" hidden disabled>
+    <div class="case-grid payment-meta">
+        {% include "main/case_field.html" with field=payment.method %}
+        {% include "main/case_field.html" with field=payment.reference %}
+    </div>
+    <div class="allocation-rows"></div>
+    <template id="allocation-template">
+        <div class="allocation">
+            <input type="hidden" name="allocation_case">
+            <input type="hidden" name="allocation_state">
+            <div class="allocation-case">
+                <strong></strong>
+                <span class="hint"></span>
+                <button type="button" class="remove-row">Remove</button>
+            </div>
+            <div class="allocation-amounts">
+                <label>Benefits<input name="benefits" inputmode="decimal" placeholder="0.00"></label>
+                <label>Interest<input name="interest" inputmode="decimal" placeholder="0.00"></label>
+                <label>Penalty<input name="penalty" inputmode="decimal" placeholder="0.00"></label>
+                <label>Postage<input name="postage" inputmode="decimal" placeholder="0.00"></label>
+                <div><span>Amount received</span><strong class="row-total">$0.00</strong></div>
+            </div>
+            <div class="payment-warning" role="status" hidden></div>
+        </div>
+    </template>
+    <button type="button" class="add-row" id="add-case">+ Apply payment to another case</button>
+    <div class="case-finder" hidden data-url="{% url 'payment_cases' %}">
+        <div>
+            <input type="search" aria-label="Find a case" placeholder="Case number, patient, claim or provider">
+            <button type="button" class="clear-file">Cancel</button>
+        </div>
+        <div class="case-results" aria-live="polite"></div>
+    </div>
+    <div class="distribution" hidden>
+        <label>Total payment to allocate<input name="payment_total" inputmode="decimal" placeholder="0.00"></label>
+        <div>Allocated<strong id="allocated"></strong></div>
+        <div aria-live="polite">Remaining to allocate<strong id="unallocated"></strong></div>
+    </div>
+</fieldset>

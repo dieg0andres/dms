@@ -22,11 +22,15 @@ class CorrespondenceTests(DemandFixtures, TestCase):
         self.case.refresh_from_db()
         self.url = reverse("case_correspondence", args=[self.case.pk])
         self.data = {
+            "correspondence_date": "2026-12-30",
             "payment_included": "no", "sender": f"insurer:{self.insurer.pk}", "channel": "email",
             "notes": "Request for records", "document_description": "Request and cover letter",
         }
 
     def log(self, **changes):
+        if changes.get("payment_included") == "yes":
+            self.case.refresh_from_db()
+            changes["allocation_state"] = self.case.updated_at.isoformat()
         response = self.client.post(self.url, {**self.data, **changes})
         self.assertEqual(response.status_code, 200, response.content)
         return self.case.correspondence.get(pk=response.json()["entry"])
@@ -60,7 +64,9 @@ class CorrespondenceTests(DemandFixtures, TestCase):
 
     def test_payment_and_response_are_independent_and_do_not_change_finances_or_close(self):
         before = self.case.balance, self.case.amount_paid
-        first = self.log(payment_included="yes", notes="", document_description="")
+        payment = {"payment_included": "yes", "allocation_case": self.case.pk, "benefits": "0",
+                   "postage": "2", "interest": "0", "penalty": "0"}
+        first = self.log(**payment, notes="", document_description="")
         self.assertFalse(first.psd_response)
         self.assign_label()
         self.generate(self.master())
@@ -71,7 +77,7 @@ class CorrespondenceTests(DemandFixtures, TestCase):
         denial = self.log(psd_response="on", notes="Denied")
         self.assertTrue(denial.psd_response)
         self.assertFalse(denial.payment_included)
-        paid = self.log(psd_response="on", payment_included="yes", amount_paid="123", benefits="9999", channel="mail")
+        paid = self.log(psd_response="on", **payment, amount_paid="123", channel="mail")
         self.assertTrue(paid.psd_response and paid.payment_included)
         self.case.refresh_from_db()
         self.assertEqual((self.case.balance, self.case.amount_paid), before)
@@ -142,7 +148,7 @@ class CorrespondenceTests(DemandFixtures, TestCase):
             self.assertEqual(self.client.post(url, {}).status_code, 400)
         self.assertEqual(self.client.post(url, {
             "attachments": [pdf("extra.pdf"), pdf("more.pdf")], "notes": "Changed",
-        }).json(), {"entry": entry.pk})
+        }).json()["entry"], entry.pk)
         entry.refresh_from_db()
         self.assertEqual(entry.notes, self.data["notes"])
         delete = reverse("case_document_delete", args=[self.case.pk, original.pk])

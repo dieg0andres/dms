@@ -11,7 +11,7 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
-from django.db.models.functions import Length, Lower, Trim
+from django.db.models.functions import Cast, Coalesce, Length, Lower, Round, Trim
 from django.db.models.lookups import GreaterThan
 from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
@@ -255,6 +255,15 @@ def actor_name(user):
 
 
 class CaseQuerySet(models.QuerySet):
+    def with_benefits(self):
+        # Sum integer cents so SQLite rounding and unrelated joins cannot affect the credit.
+        paid = PaymentAllocation.objects.filter(
+            case_id=models.OuterRef("pk"), revision__current=True, revision__void_reason="",
+        ).values("case_id").annotate(
+            cents=models.Sum(Cast(Round(models.F("benefits") * 100), models.BigIntegerField())),
+        )
+        return self.annotate(credited_cents=Coalesce(models.Subquery(paid.values("cents")), 0))
+
     def with_envelopes(self):
         # Include every member, even if the list filters hide some cases.
         letters = DemandLetter.objects.filter(case_id=models.OuterRef("pk")).exclude(file="").order_by(
@@ -311,6 +320,7 @@ class Case(models.Model):
     amount_paid = models.DecimalField(
         max_digits=12, decimal_places=2, validators=[MinValueValidator(0)],
     )
+    original_balance = models.DecimalField(max_digits=12, decimal_places=2, editable=False)
     comments = models.TextField(blank=True)
     previous_tracking_number = models.CharField(max_length=100, blank=True, editable=False)
     mailing = models.ForeignKey(
@@ -398,6 +408,7 @@ class Case(models.Model):
             for field in ("date_of_loss", "service_start", "service_end"):
                 setattr(self, field, self._meta.get_field(field).to_python(getattr(self, field)))
             self.clean()
+            self.original_balance = self.balance_before_payments
         else:
             if self.is_closed:
                 raise CaseConflict("Reopen this case before making changes.")
@@ -501,8 +512,30 @@ class Case(models.Model):
         )))
 
     @property
+    def balance_before_payments(self):
+        return max(Decimal("0.00"), min(Decimal(self.provider_charge), self.CHARGE_CAP) - Decimal(self.amount_paid))
+
+    @property
+    def benefits_received(self):
+        if not self.pk:
+            return Decimal("0.00")
+        if hasattr(self, "credited_cents"):
+            return Decimal(self.credited_cents) / 100
+        return sum(self.allocations.filter(revision__current=True, revision__void_reason="").values_list(
+            "benefits", flat=True,
+        ), Decimal("0.00"))
+
+    @property
     def balance(self):
-        return max(Decimal("0.00"), min(self.provider_charge, self.CHARGE_CAP) - self.amount_paid)
+        return max(Decimal("0.00"), self.balance_before_payments - self.benefits_received)
+
+    @property
+    def overpayment(self):
+        return max(Decimal("0.00"), self.benefits_received - self.balance_before_payments)
+
+    @property
+    def total_benefits_paid(self):
+        return Decimal(self.amount_paid) + self.benefits_received
 
     def clean(self):
         super().clean()
@@ -580,6 +613,7 @@ class Correspondence(models.Model):
 
     case = models.ForeignKey(Case, related_name="correspondence", on_delete=models.CASCADE)
     received_at = models.DateTimeField("Date received", auto_now_add=True)
+    correspondence_date = models.DateField(null=True, blank=True)
     actor = models.CharField(max_length=150, blank=True)
     sender = models.CharField(max_length=12, choices=Sender)
     # Keep the sender as logged even if a directory entry or case assignment changes.
@@ -602,6 +636,71 @@ class Correspondence(models.Model):
         if self.sender == self.Sender.OTHER:
             return f"Correspondence from {self.sender_name}"
         return f"Correspondence from {self.get_sender_display()} · {self.sender_name}"
+
+    @classmethod
+    def for_case(cls, case_id):
+        shared = PaymentAllocation.objects.filter(case_id=case_id, revision__current=True)
+        return cls.objects.filter(
+            models.Q(case_id=case_id) | models.Q(pk__in=shared.values("revision__entry_id"))
+        )
+
+    def check_open(self):
+        if self.case.is_closed or self.payments.filter(current=True, allocations__case__status=Case.Status.CLOSED).exists():
+            raise CaseConflict("Reopen the closed cases linked to this correspondence before making changes.")
+
+
+class PaymentRevision(models.Model):
+    """One version per save. Earlier distributions stay available for review."""
+    class Method(models.TextChoices):
+        CHECK = "check", "Check"
+        ELECTRONIC = "electronic", "Electronic transfer"
+        OTHER = "other", "Other"
+
+    entry = models.ForeignKey(Correspondence, related_name="payments", on_delete=models.PROTECT)
+    current = models.BooleanField(default=True)
+    method = models.CharField(max_length=16, choices=Method, blank=True)
+    reference = models.TextField(blank=True)
+    total = models.DecimalField(max_digits=14, decimal_places=2)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    actor = models.CharField(max_length=150, blank=True)
+    void_reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["entry"], condition=models.Q(current=True), name="one_current_payment"),
+            models.CheckConstraint(condition=models.Q(total__gt=0), name="positive_payment"),
+        ]
+
+    def __str__(self):
+        return f"Payment #{self.entry_id} · revision {self.pk}"
+
+
+class PaymentAllocation(models.Model):
+    revision = models.ForeignKey(PaymentRevision, related_name="allocations", on_delete=models.PROTECT)
+    case = models.ForeignKey(Case, related_name="allocations", on_delete=models.PROTECT)
+    benefits = models.DecimalField(max_digits=12, decimal_places=2)
+    interest = models.DecimalField(max_digits=12, decimal_places=2)
+    penalty = models.DecimalField(max_digits=12, decimal_places=2)
+    postage = models.DecimalField(max_digits=12, decimal_places=2)
+    psd_response = models.BooleanField("PSD response")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["revision", "case"], name="one_allocation_per_case"),
+            models.CheckConstraint(
+                condition=models.Q(benefits__gte=0, interest__gte=0, penalty__gte=0, postage__gte=0) & (
+                    models.Q(benefits__gt=0) | models.Q(interest__gt=0) | models.Q(penalty__gt=0) | models.Q(postage__gt=0)
+                ), name="positive_allocation",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.case} · ${self.total:,.2f}"
+
+    @property
+    def total(self):
+        return self.benefits + self.interest + self.penalty + self.postage
 
 
 class DocumentKind(models.TextChoices):
@@ -674,7 +773,7 @@ class CaseDocument(models.Model):
         # Replacements keep the row ID but get a unique private storage path.
         return sha256(self.file.name.encode()).hexdigest()
 
-    def delete_upload(self):
+    def delete_upload(self, *, viewing_case_id=None):
         """Delete the selected upload without saving any other case edits."""
         storage, name = self.file.storage, self.file.name
         with ExitStack() as rollback:
@@ -684,6 +783,9 @@ class CaseDocument(models.Model):
                 # prevents post_delete from scheduling a second removal.
                 if not row.filter(file=name, case__status=Case.Status.ACTIVE).update(file=""):
                     raise CaseDocument.DoesNotExist
+                if self.correspondence_id:
+                    entry = Correspondence.for_case(viewing_case_id or self.case_id).get(pk=self.correspondence_id)
+                    entry.check_open()
                 row.delete()
                 try:
                     with storage.open(name, "rb") as source:

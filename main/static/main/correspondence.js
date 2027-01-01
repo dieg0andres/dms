@@ -27,13 +27,14 @@
     const fields = form.querySelector("#entry-fields");
     const sender = form.elements.sender;
     const other = form.querySelector("#other-sender");
-    const paymentHint = form.querySelector(".payment-question .hint");
+    const notes = form.querySelector("#entry-notes");
+    const payments = paymentEditor(form);
     const error = form.querySelector("[role=alert]");
     const submit = form.querySelector('[type="submit"]');
     const picker = form.elements.attachments;
     const selection = form.querySelector(".file-selection");
     const files = [];
-    let destination;
+    let destination, correction;
 
     function showSender() {
         const required = sender.value === "other";
@@ -62,25 +63,30 @@
             row.append(name, remove);
             selection.append(row);
         });
-        submit.disabled = fields.disabled && !files.length;
+        submit.disabled = fields.disabled && !correction && !files.length;
     }
 
     for (const button of document.querySelectorAll("[data-log]")) {
         button.addEventListener("click", () => {
             form.reset();
             const attach = button.dataset.attach;
-            destination = attach || form.action;
-            fields.disabled = fields.hidden = Boolean(attach);
-            dialog.querySelector("h2").textContent = attach ? "Add attachments" : "Log correspondence";
+            correction = button.dataset.payment && JSON.parse(document.getElementById(button.dataset.payment).textContent);
+            destination = attach || button.dataset.url || form.action;
+            fields.disabled = fields.hidden = notes.disabled = notes.hidden = Boolean(attach || correction);
+            picker.disabled = picker.closest(".attach-box").hidden = Boolean(correction);
+            dialog.querySelector("h2").textContent = correction ? button.textContent.trim()
+                : attach ? "Add attachments" : "Log correspondence";
             const context = dialog.querySelector("[data-entry-context]");
-            context.hidden = !attach;
-            if (attach) context.textContent = button.closest("details").querySelector(".entry-source").innerText;
-            submit.textContent = attach ? "Save attachments" : "Save correspondence";
-            dialog.querySelector(".received-date").hidden = Boolean(attach);
-            dialog.querySelector(".received-date strong").textContent = new Date().toLocaleDateString("en-US", {
+            context.hidden = !attach && !correction;
+            if (!context.hidden) context.textContent = button.closest("details").querySelector(".entry-source").innerText;
+            submit.textContent = correction ? "Save payment" : attach ? "Save attachments" : "Save correspondence";
+            dialog.querySelector(".received-date").hidden = Boolean(attach || correction);
+            const now = new Date();
+            dialog.querySelector(".received-date strong").textContent = now.toLocaleDateString("en-US", {
                 timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric",
             });
-            paymentHint.hidden = true;
+            form.elements.correspondence_date.value = now.toLocaleDateString("sv-SE", {timeZone: "America/New_York"});
+            payments.reset(correction);
             showSender();
             files.length = 0;
             showFiles();
@@ -89,9 +95,6 @@
         });
     }
     sender.addEventListener("change", showSender);
-    fields.addEventListener("change", () => {
-        paymentHint.hidden = form.elements.payment_included.value !== "yes";
-    });
     picker.addEventListener("change", () => {
         // Append repeated selections and allow removing any one file before saving.
         files.push(...picker.files);
@@ -108,6 +111,10 @@
         event.preventDefault();
         if (form.inert) return;
         const body = new FormData(form);
+        if (correction) {
+            body.set("action", "correct");
+            body.set("revision", correction.revision);
+        }
         body.delete("attachments");
         for (const file of files) body.append("attachments", file);
         error.hidden = true;
@@ -120,6 +127,10 @@
             if (response.status === 413) throw new Error("Choose fewer or smaller files and try again.");
             const result = await response.json();
             if (!response.ok) throw new Error(result.error);
+            if (correction && !payments.includesCurrentCase()) {
+                location.assign(result.owner + "#correspondence-" + result.entry);
+                return;
+            }
             reloadEntry("correspondence-" + result.entry);
         } catch (failure) {
             form.inert = false;
@@ -130,12 +141,46 @@
         }
     });
 
+    const voidDialog = document.getElementById("void-payment");
+    const voidForm = voidDialog.querySelector("form");
+    const voidError = voidForm.querySelector("[role=alert]");
+    for (const button of document.querySelectorAll("[data-void]")) {
+        button.addEventListener("click", () => {
+            const payment = JSON.parse(document.getElementById(button.dataset.void).textContent);
+            voidForm.reset();
+            voidError.hidden = true;
+            voidForm.dataset.url = button.dataset.url;
+            voidForm.elements.revision.value = payment.revision;
+            const cases = payment.rows.map(row => row.number).join(", ");
+            voidForm.querySelector("p").textContent =
+                "Reverse $" + payment.total + " across " + cases + "? Correspondence and files will be kept.";
+            voidDialog.showModal();
+        });
+    }
+    voidForm.querySelector(".secondary").addEventListener("click", () => voidDialog.close());
+    voidForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (voidForm.inert) return;
+        voidForm.inert = true;
+        try {
+            const response = await fetch(voidForm.dataset.url, {method: "POST", body: new FormData(voidForm)});
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error);
+            reloadEntry("correspondence-" + data.entry);
+        } catch (failure) {
+            voidForm.inert = false;
+            voidError.textContent = failure.name === "Error" ? failure.message : "Reload to verify the payment status.";
+            voidError.hidden = false;
+        }
+    });
+
     for (const button of document.querySelectorAll(".correspondence-entry .delete-document")) {
         button.addEventListener("click", async () => {
             const entry = button.closest("details");
             const status = entry.querySelector("[role=alert]");
             const name = button.closest(".document-row").querySelector(".document-file a").textContent;
-            if (!confirm("Delete “" + name + "” from both Correspondence and Documents? The entry will be kept.")) return;
+            const scope = entry.querySelector("[data-shared]") ? " on all linked cases" : "";
+            if (!confirm("Delete “" + name + "” from Correspondence and Documents" + scope + "? The entry will be kept.")) return;
             status.hidden = true;
             button.disabled = true;
             try {

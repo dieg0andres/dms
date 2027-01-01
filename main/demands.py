@@ -37,7 +37,7 @@ def case_values(case, names, today):
         "MEDICAL SERVICE PROVIDER NAME": case.provider.name,
         "MEDICAL SERVICE PROVIDER TAX ID": case.provider.tax_id,
         "PROVIDER CHARGE": f"{case.provider_charge:,.2f}",
-        "AMOUNT PAID": f"{case.amount_paid:,.2f}",
+        "AMOUNT PAID": f"{case.total_benefits_paid:,.2f}",
         "BALANCE": f"{case.balance:,.2f}",
         "SERVICE START DATE": case.service_start.strftime("%m/%d/%Y"),
         "SERVICE END DATE": case.service_end.strftime("%m/%d/%Y"),

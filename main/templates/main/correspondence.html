@@ -16,15 +16,19 @@
                 </span>
                 <span class="entry-preview">{{ entry.notes|default:entry.document_description|truncatechars:100 }}</span>
                 <span class="entry-tags">
-                    {% if entry.psd_response %}<span class="version-tag">PSD response</span>{% endif %}
-                    {% if entry.payment_included %}<span class="version-tag active">Payment included</span>{% endif %}
+                    {% if entry.response_here %}<span class="version-tag">PSD response</span>{% endif %}
+                    {% if entry.payment.void_reason %}<span class="version-tag">Voided</span>
+                    {% elif entry.credit %}<span class="version-tag active">${{ entry.credit.total|floatformat:"2g" }} received</span>
+                    {% elif entry.payment_included %}<span class="version-tag">Amount pending</span>{% endif %}
                     {% if entry.attachments.all %}
                         <span class="file-count">{{ entry.attachments.all|length }} file{{ entry.attachments.all|pluralize }}</span>
                     {% endif %}
                 </span>
             </summary>
             <div class="entry-details">
-                <div class="hint">{{ entry.get_sender_display }} · {% if entry.psd_response %}PSD response{% else %}General correspondence{% endif %} · {% if entry.payment_included %}Payment included{% else %}No payment{% endif %}{% if entry.actor %} · Logged by {{ entry.actor }}{% endif %}</div>
+                <div class="hint">{{ entry.get_sender_display }} · {% if entry.response_here %}PSD response{% else %}General correspondence{% endif %}{% if not entry.payment_included %} · No payment{% endif %}{% if entry.actor %} · Logged by {{ entry.actor }}{% endif %}</div>
+                <div class="hint">Date received {{ entry.received_at|timezone:"America/New_York"|date:"M j, Y" }} · Correspondence date {{ entry.correspondence_date|date:"M j, Y"|default:"Unknown" }}</div>
+                {% if entry.payment_included %}{% include "main/payment_detail.html" with payment=entry.payment %}{% endif %}
                 {% if entry.notes %}<div class="case-comments">{{ entry.notes }}</div>{% endif %}
                 {% if entry.document_description %}
                     <div class="case-comments"><strong>Document description</strong><br>{{ entry.document_description }}</div>
@@ -32,17 +36,18 @@
                 {% for document in entry.attachments.all %}
                     {% include "main/reply_document.html" with in_entry=True %}
                 {% endfor %}
-                {% if can_edit %}
+                {% if can_edit and entry.can_change %}
                     <button type="button" class="add-row" data-log aria-haspopup="dialog"
                             data-attach="{% url 'correspondence_attachments' case.pk entry.pk %}">+ Add attachments</button>
                     <div class="notice error" role="alert" hidden></div>
-                {% endif %}
+                {% elif can_edit %}<p class="hint">Reopen the linked closed cases to make changes.</p>{% endif %}
             </div>
         </details>
     {% empty %}
         <p class="hint">No correspondence yet.</p>
     {% endfor %}
     {% if can_edit %}
+        {{ payment_case|json_script:"payment-case" }}
         <dialog id="log-correspondence" class="status-dialog" aria-labelledby="log-title">
             <form method="post" enctype="multipart/form-data" action="{% url 'case_correspondence' case.pk %}" autocomplete="off">
                 {% csrf_token %}
@@ -60,15 +65,21 @@
                                 <label>{{ choice.tag }}{{ choice.choice_label }}</label>
                             {% endfor %}
                         </div>
-                        <div class="hint" hidden>This records that a payment arrived. The case balance stays the same.</div>
                     </div>
-                    <div class="case-grid">
+                    <div class="case-grid source-fields">
                         {% include "main/case_field.html" with field=form.sender %}
                         {% include "main/case_field.html" with field=form.channel %}
+                        {% include "main/case_field.html" with field=form.correspondence_date %}
                         <div id="other-sender" class="full" hidden>{{ form.other_sender.label_tag }}{{ form.other_sender }}</div>
-                        {% if case.psd_sent_date %}
-                            <label class="full response-check">{{ form.psd_response }} Response to PSD sent {{ case.psd_sent_date|date:"M j, Y" }}</label>
-                        {% endif %}
+                        <label class="full response-check" {% if not case.psd_sent_date %}hidden{% endif %}>
+                            <input type="checkbox" id="response" {% if case.psd_sent_date %}name="psd_response"{% endif %}>
+                            <span>Response to PSD sent {{ case.psd_sent_date|date:"M j, Y" }}</span>
+                        </label>
+                    </div>
+                </fieldset>
+                {% include "main/payment_form.html" with payment=payment_form %}
+                <fieldset id="entry-notes">
+                    <div class="case-grid">
                         {% include "main/case_field.html" with field=form.notes full=True %}
                         {% include "main/case_field.html" with field=form.document_description full=True %}
                     </div>
@@ -85,6 +96,22 @@
                     <div class="notice error" role="alert" hidden></div>
                     <button type="button" class="button secondary" data-cancel>Cancel</button>
                     <button type="submit" class="button">Save correspondence</button>
+                </div>
+            </form>
+        </dialog>
+        <dialog class="status-dialog" id="void-payment" aria-labelledby="void-title">
+            <form method="post">
+                {% csrf_token %}
+                <h2 id="void-title">Void payment?</h2>
+                <p></p>
+                <input type="hidden" name="action" value="void">
+                <input type="hidden" name="revision">
+                <label for="void-reason">Reason for voiding</label>
+                <textarea id="void-reason" rows="2" name="void_reason" required></textarea>
+                <div class="notice error" role="alert" hidden></div>
+                <div class="actions">
+                    <button type="button" class="button secondary" autofocus>Cancel</button>
+                    <button type="submit" class="button destructive">Void payment</button>
                 </div>
             </form>
         </dialog>

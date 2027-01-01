@@ -78,11 +78,15 @@
                 {% include "main/case_field.html" with field=form.provider_charge money=True %}
                 {% include "main/case_field.html" with field=form.amount_paid money=True %}
                 <div>
-                    <label for="balance">Balance</label>
-                    <output id="balance" for="id_provider_charge id_amount_paid" data-cap="{{ charge_cap|stringformat:'f' }}">—</output>
+                    <label for="balance">{% if case %}Remaining balance{% else %}Original balance{% endif %}</label>
+                    <output id="balance" for="id_provider_charge id_amount_paid" data-cap="{{ charge_cap|stringformat:'f' }}"
+                            data-benefits="{{ case.benefits_received|default:'0' }}">—</output>
                 </div>
             </div>
-            <p class="hint">The balance uses up to ${{ charge_cap|floatformat:"0g" }} of the provider charge, minus the amount paid. It cannot fall below $0.</p>
+            {% if case %}
+                <p class="hint">Original balance ${{ case.original_balance|floatformat:"2g" }} · Benefits received ${{ case.benefits_received|floatformat:"2g" }}. Enter only payments made before the case was opened in Amount paid.</p>
+            {% endif %}
+            <p class="hint">The balance uses up to ${{ charge_cap|floatformat:"0g" }} of the provider charge, minus prior payments and benefits received. It cannot fall below $0.</p>
         </section>
         <section id="comments">
             <h2>{{ form.comments.label_tag }} <span class="hint">(optional)</span></h2>
