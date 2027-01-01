@@ -81,6 +81,19 @@ class CaseTests(TestCase):
         self.assertRedirects(self.client.post(self.edit, {**self.data, "action": "add_another"}), self.detail)
         self.assertEqual(Case.objects.count(), 1)
 
+    def test_save_and_add_another_focuses_claim_number_once_after_success(self):
+        data = {**self.data, "action": "add_another"}
+        invalid = self.client.post(self.add, {**data, "patient_last_name": ""})
+        self.assertIn("patient_last_name", invalid.context["form"].errors)
+        self.assertNotContains(invalid, "autofocus")
+
+        fresh = self.client.post(self.add, data, follow=True)
+        self.assertRedirects(fresh, self.add)
+        self.assertContains(fresh, f"Case created · {Case.objects.latest('pk').case_number}")
+        self.assertIn("autofocus", str(fresh.context["form"]["claim_number"]))
+        self.assertNotContains(self.client.get(self.add), "autofocus")
+        self.assertNotIn("autofocus", str(self.client.get(self.edit).context["form"]["claim_number"]))
+
     def test_comments_section_position_and_optional_entry(self):
         for url in (self.add, self.edit, self.detail):
             with self.subTest(url=url):
