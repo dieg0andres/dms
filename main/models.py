@@ -600,8 +600,8 @@ class Correspondence(models.Model):
     @property
     def reply_label(self):
         if self.sender == self.Sender.OTHER:
-            return f"Reply from {self.sender_name}"
-        return f"Reply from {self.get_sender_display()} · {self.sender_name}"
+            return f"Correspondence from {self.sender_name}"
+        return f"Correspondence from {self.get_sender_display()} · {self.sender_name}"
 
 
 class DocumentKind(models.TextChoices):

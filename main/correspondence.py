@@ -48,7 +48,7 @@ class CorrespondenceForm(AttachmentsForm):
     sender = forms.ChoiceField(label="From", error_messages={"invalid_choice": "The sender changed. Reload the case."})
     other_sender = forms.CharField(label="Sender name", max_length=200, required=False)
     channel = forms.ChoiceField(
-        label="Received via", choices=Correspondence.Channel.choices, initial=Correspondence.Channel.EMAIL,
+        label="Received via", choices=Correspondence.Channel.choices, initial=Correspondence.Channel.MAIL,
     )
     psd_response = forms.BooleanField(label="Response to the PSD", required=False)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))

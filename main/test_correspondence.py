@@ -45,7 +45,7 @@ class CorrespondenceTests(DemandFixtures, TestCase):
         self.assertNotContains(page, 'name="received_at"')
         form = page.context["correspondence_form"]
         self.assertEqual(form["sender"].value(), self.data["sender"])
-        self.assertEqual(form["channel"].value(), "email")
+        self.assertEqual(form["channel"].value(), "mail")
         self.assertEqual(len(form.fields["sender"].choices), 3)
         self.assertContains(page, "Insurance company — EXM")
         self.assertContains(page, "Medical service provider — Sample West")
@@ -87,7 +87,7 @@ class CorrespondenceTests(DemandFixtures, TestCase):
                          document_description="<Receipt>", attachments=[pdf()])
         self.assertEqual(other.sender_name, "Pat & Jo")
         page = self.client.get(self.detail)
-        for label in ("Reply from Medical service provider · Sample West", "Reply from Pat &amp; Jo",
+        for label in ("Correspondence from Medical service provider · Sample West", "Correspondence from Pat &amp; Jo",
                       "&lt;email&gt;\nSecond line", "&lt;Receipt&gt;"):
             self.assertContains(page, label)
         self.assertNotContains(page, "<email>")
@@ -120,8 +120,9 @@ class CorrespondenceTests(DemandFixtures, TestCase):
         self.assertContains(page, "print_letter.js", count=1)
         self.assertContains(page, 'aria-label="Print same.pdf"', count=6)
         self.assertContains(page, f'href="{self.detail}#correspondence-{first.pk}"', count=2)
-        self.assertContains(page, "Reply from Insurance company · EXM", count=3)
+        self.assertContains(page, "Correspondence from Insurance company · EXM", count=3)
         edit = self.client.get(reverse("case_edit", args=[self.case.pk]))
+        self.assertContains(edit, "Correspondence from Insurance company · EXM", count=3)
         self.assertContains(edit, 'type="file"', count=len(DocumentKind))
         self.assertContains(edit, "View correspondence", count=3)
         for doc, data in zip(self.case.documents.order_by("pk"), (b"one", b"two", b"three"), strict=True):

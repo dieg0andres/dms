@@ -370,9 +370,9 @@ day you save the entry in Eastern time.
 
 1. Answer whether a payment was included. This records the answer only.
    The amounts, balance and case status stay unchanged.
-2. DMS starts with the case insurer and **Email**. Change **From** to
+2. DMS starts with the case insurer and **Mail**. Change **From** to
    the case provider or **Other** if needed. For **Other**, enter the
-   sender's name. Select **Mail** for a mailed item.
+   sender's name. Select **Email** for an email.
 3. If the PSD has a sent date, check **Response to PSD** only for an
    actual response to that demand, including a denial without payment.
 4. Add any notes and a brief document description. Choose or drop files
@@ -380,7 +380,7 @@ day you save the entry in Eastern time.
    Select **Save correspondence**.
 
 Entries appear newest first. Expand one to read the details, add more
-attachments or delete an attachment. The **Reply from** link in **Documents**
+attachments or delete an attachment. The **Correspondence from** link in **Documents**
 opens the same entry. Both sections offer **Download** and **Print** for
 the same file. Confirming deletion removes the file from both sections
 and keeps the entry. The five standard document slots remain separate.
