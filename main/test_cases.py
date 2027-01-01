@@ -83,7 +83,7 @@ class CaseTests(TestCase):
         self.assertEqual(Case.objects.count(), 1)
 
     def test_save_and_add_another_focuses_claim_number_once_after_success(self):
-        data = {**self.data, "action": "add_another"}
+        data = {**self.data, "patient_first_name": "Taylor", "action": "add_another"}
         invalid = self.client.post(self.add, {**data, "patient_last_name": ""})
         self.assertIn("patient_last_name", invalid.context["form"].errors)
         self.assertNotContains(invalid, "autofocus")
@@ -149,7 +149,9 @@ class CaseTests(TestCase):
         self.assertIsNone(new.psd_generated_date)
 
     def test_new_case_dates_allow_equality_and_reject_earlier_dates(self):
-        same_day = {**self.data, "service_start": "2026-02-01", "service_end": "2026-02-01"}
+        same_day = {
+            **self.data, "patient_first_name": "Taylor", "service_start": "2026-02-01", "service_end": "2026-02-01",
+        }
         for url, action in ((self.add, ""), (self.add, "add_another"), (reverse("admin:main_case_add"), "")):
             for field, value in (("service_start", "2026-01-31"), ("service_end", "2026-01-31")):
                 with self.subTest(url=url, action=action, field=field):

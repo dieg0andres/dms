@@ -212,10 +212,6 @@ def case_form(request, pk=None):
     form = CaseForm(data, instance=case, label_suffix="")
     uploads = CaseDocumentsForm(data, request.FILES or None, label_suffix="")
     can_view = can_access(request, "view")
-    context = {
-        "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
-        "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
-    }
     if case is None and not form.is_bound and can_view:
         # Use creation order so edits and mailings don't change the next case's defaults.
         latest = Case.objects.order_by("-pk").values("provider", "insurance_company").first()
@@ -224,12 +220,12 @@ def case_form(request, pk=None):
                 form.initial[field] = pk_value
         if any(message.extra_tags == "add_another" for message in messages.get_messages(request)):
             form.fields["claim_number"].widget.attrs["autofocus"] = True
-    if data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid()):
-        if case is None and can_view:
-            review = duplicate_review(form.instance, data.get("confirm_duplicate", ""))
-            if review:
-                context.update(review=review, add_another=data.get("action") == "add_another")
-                return render(request, "main/case_form.html", context)
+    valid = data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid())
+    add_another = case is None and request.POST.get("action") == "add_another"
+    review = None
+    if valid and case is None and can_view:
+        review = duplicate_review(form.instance, data.get("confirm_duplicate", ""))
+    if valid and not review:
         try:
             saved = uploads.save_case(form, actor=request.user, closure=closure if closing else None)
         except CaseConflict as exc:
@@ -240,7 +236,6 @@ def case_form(request, pk=None):
         except OSError:
             uploads.add_error(None, "Could not store the documents. No changes were saved.")
         else:
-            add_another = case is None and data.get("action") == "add_another"
             if not can_view or add_another:
                 messages.success(
                     request, f"Case created · {saved.case_number}", extra_tags="add_another" if add_another else "",
@@ -252,4 +247,8 @@ def case_form(request, pk=None):
             if "psd_sent_date" in form.changed_data and case and case.mailing_id and len(case.mailing.members) > 1:
                 messages.success(request, f"Updated the sent date for all {len(case.mailing.members)} cases.")
             return redirect("case_detail", pk=saved.pk)
-    return render(request, "main/case_form.html", context)
+    return render(request, "main/case_form.html", {
+        "case": case, "saved_name": saved_name, "form": form, "can_view": can_view, "charge_cap": Case.CHARGE_CAP,
+        "uploads": uploads, "slots": document_slots(case, uploads), "closure": closure,
+        "review": review, "add_another": add_another,
+    })
