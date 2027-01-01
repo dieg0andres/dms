@@ -10,9 +10,13 @@
     const start = document.getElementById("id_service_start");
     const end = document.getElementById("id_service_end");
 
-    function updateServiceDates() {
-        if (start.hasAttribute("data-new-case")) start.min = loss.value;
-        end.min = start.value;
+    // Reassigning a date's own min while typing can reset the year in Chrome.
+    function linkMinimumDate(source, target) {
+        function update() {
+            target.min = source.value;
+        }
+        source.addEventListener("input", update);
+        update();
     }
 
     function updatePolicyholder() {
@@ -37,9 +41,8 @@
     same.addEventListener("change", updatePolicyholder);
     charge.addEventListener("input", updateBalance);
     paid.addEventListener("input", updateBalance);
-    loss.addEventListener("input", updateServiceDates);
-    start.addEventListener("input", updateServiceDates);
-    updateServiceDates();
+    if (start.hasAttribute("data-new-case")) linkMinimumDate(loss, start);
+    linkMinimumDate(start, end);
     updatePolicyholder();
     updateBalance();
 })();
