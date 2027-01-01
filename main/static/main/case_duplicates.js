@@ -15,7 +15,11 @@
                 document.getElementById(link.getAttribute("aria-controls")).showModal();
             });
         }
-        warning.querySelector('a[href="#documents"]')?.addEventListener("click", () => warning.close());
+        warning.querySelector('a[href="#documents"]')?.addEventListener("click", event => {
+            event.preventDefault();
+            warning.close();
+            document.getElementById("documents").scrollIntoView();
+        });
         warning.showModal();
     }
 
@@ -27,13 +31,14 @@
             event.preventDefault();
             return;
         }
-        if (checked || event.submitter?.name === "confirm_duplicate") {
+        if (checked) {
             submitting = true;
             return;
         }
         event.preventDefault();
         error.hidden = true;
-        // Leave files in the original form. Only the final, confirmed POST uploads them.
+        // Recheck on Continue too, while the browser still has all selected files.
+        const warning = review.querySelector(".duplicate-warning");
         const data = new FormData(form, event.submitter);
         for (const input of form.querySelectorAll("input[type=file]")) data.delete(input.name);
         form.inert = true;
@@ -42,15 +47,18 @@
                 method: "POST", body: data, redirect: "error", signal: AbortSignal.timeout(15000),
             });
             if (!response.ok) throw new Error();
+            const html = await response.text();
+            if (warning && !warning.open) return;  // Esc dismissed this review during the check.
             if (response.status === 204) {
                 form.inert = false;
                 checked = true;
                 form.requestSubmit(event.submitter);
             } else {
-                review.innerHTML = await response.text();
+                review.innerHTML = html;
                 showReview();
             }
         } catch {
+            warning?.close();
             error.textContent = "Could not check for duplicate cases. Nothing was saved. Please try again.";
             error.hidden = false;
         } finally {

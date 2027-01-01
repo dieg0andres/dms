@@ -93,9 +93,12 @@ class DuplicateCaseTests(TestCase):
         data = {**self.data, "action": "add_another"}
         first = self.client.post(self.check, data)
         self.assertContains(first, 'name="action" value="add_another"')
+        confirmed = {**data, "confirm_duplicate": first.context["review"]["revision"]}
+        self.assertEqual(self.client.post(self.check, confirmed).status_code, 204)
         other = CaseForm(self.data).save()
         other.close(actor=None, reason=None, other_reason="Resolved", comment="")
-        stale = self.client.post(self.add, {**data, "confirm_duplicate": first.context["review"]["revision"]})
+        self.assertContains(self.client.post(self.check, confirmed), other.case_number)
+        stale = self.client.post(self.add, confirmed)
         self.assertContains(stale, self.saved.case_number)
         self.assertContains(stale, other.case_number)
         self.assertContains(stale, "Closed")

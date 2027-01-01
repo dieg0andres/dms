@@ -191,7 +191,8 @@ def case_duplicate_check(request):
     if denied := require_access(request, "add") or require_access(request, "view"):
         return denied
     form = CaseForm(request.POST)
-    if not form.is_valid() or not (review := duplicate_review(form.instance)):
+    confirmation = request.POST.get("confirm_duplicate", "")
+    if not form.is_valid() or not (review := duplicate_review(form.instance, confirmation)):
         return HttpResponse(status=204)
     return render(request, "main/case_duplicate_review.html", {
         "review": review, "add_another": request.POST.get("action") == "add_another",
