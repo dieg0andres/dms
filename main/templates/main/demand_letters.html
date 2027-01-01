@@ -1,7 +1,7 @@
 {% load tz %}
 {% if can_edit %}
     {% if not case.mailing_id %}
-        <p class="hint">Assign a certified mail tracking number before generating a demand letter.</p>
+        <p class="hint">Generating a demand letter requires an assigned certified mail tracking number.</p>
     {% elif master %}
         <form class="generate-letter" method="post" action="{% url 'demand_generate' case.pk %}">
             {% csrf_token %}

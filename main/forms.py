@@ -126,7 +126,9 @@ class CaseForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if not self.fields:  # View-only admin forms have no editable fields.
             return
-        self.sent_date_blocker = "" if self.instance.psd_sent_date else self.instance.sent_blocker()
+        self.sent_date_blocker = ""
+        if "psd_sent_date" in self.fields and not self.instance.psd_sent_date:
+            self.sent_date_blocker = self.instance.sent_blocker()
         if self.instance._state.adding:
             self.fields["service_start"].widget.attrs["data-new-case"] = True
         provider = self.fields["provider"]

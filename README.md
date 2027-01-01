@@ -83,8 +83,8 @@ shows the current short names of both.
 A linked provider or insurer cannot be deleted. **Same as patient**
 keeps the policyholder name in sync. On a new case, service must start on
 or after the date of loss. Service must end on or after the start date.
-All three dates can be the same. Balance is the smaller of the provider charge and $10,000,
-less the amount paid, with a minimum of $0.
+All three dates can be the same. Balance is the smaller of the provider
+charge and $10,000, less the amount paid, with a minimum of $0.
 
 From **Cases**, choose **Add case** to start with the provider office and
 insurance company from the most recently created case. You can change
@@ -131,11 +131,12 @@ the latest saved pre-suit demand letter.
    assignment leaves saved files unchanged. Check the warning beside an
    older letter and generate a fresh copy before mailing.
 4. Once every case in the envelope has a saved demand letter, use
-   **Enter sent date** in the case editor or **Mark PSD as sent** in Cases.
-   For a shared envelope, confirm the cases before saving the date. Corrections apply to the whole
-   envelope and require all its cases to be active. A sent label cannot be
-   unassigned or used again. DMS records the date entered by the operator
-   and does not contact USPS.
+   **Enter sent date** on the case page to enter the date manually or
+   **Mark PSD as sent** in Cases to record today's date (Eastern time).
+   For a shared envelope, confirm the cases before saving the date.
+   Corrections apply to the whole envelope and require all its cases to be
+   active. A sent label cannot be unassigned or used again. DMS does not
+   contact USPS.
 
 Save a case before assigning a number. The insurer is fixed while a number is linked.
 **Unassign** removes the case from an unsent envelope. If it is the last case,
