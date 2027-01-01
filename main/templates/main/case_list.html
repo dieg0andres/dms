@@ -69,13 +69,24 @@
         {% if can_edit %}
             <div class="sent-controls">
                 <input type="hidden" name="current_page" value="{{ page.number }}">
-                <span role="status" data-selected-count></span>
+                <div class="selection-summary">
+                    <span role="status" data-selected-count></span>
+                    <small hidden data-print-hint>Print single-sided</small>
+                </div>
+                <button class="button secondary" type="button" data-print-psds hidden>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 11.5h1"/></svg>
+                    Print PSDs
+                </button>
                 <button class="button" name="review_sent" value="yes">Mark PSD as sent</button>
             </div>
+            <div class="print-status" role="status"></div>
         {% endif %}
     </div>
     {% if review %}{% include "main/case_sent_review.html" %}{% endif %}
-    {% if can_edit %}<script src="{% static 'main/case_selection.js' %}" defer></script>{% endif %}
+    {% if can_edit %}
+        <script src="{% static 'main/print_letter.js' %}" defer></script>
+        <script src="{% static 'main/case_selection.js' %}" defer></script>
+    {% endif %}
 {% endblock %}
 {% block selection_header %}
     {% if can_edit %}

@@ -51,11 +51,24 @@ dates stay blank. To find letters awaiting mailing, filter **PSD generated**
 to **Yes** and **PSD sent** to **No**. Verify the letter’s tracking number
 on the case before mailing.
 
-To record today’s sent date, check the cases and choose **Mark PSD as sent**.
+Case editors can check active, unsent cases with a tracking number and
+a saved demand letter. Every case in a shared envelope must qualify.
 The header checkbox selects eligible rows on the current page. Changing
-the page, sort order or filters clears the selection. This action is
-available to case editors for active, unsent cases with a tracking number
-and a saved demand letter. Every case in a shared envelope must qualify.
+the page, sort order or filters clears the selection.
+
+Choose **Print PSDs** to open one Chrome print preview with the latest
+saved letter for each checked case. Letters follow the list order, keeping
+cases in the same envelope together. If an envelope includes unchecked cases,
+DMS asks before printing just the selected letters. If a selected letter has
+missing or outdated tracking, or its PDF cannot be prepared, the whole batch
+stops. Correct the problem or uncheck that case and try again.
+
+Check **single-sided** printing in Chrome so different cases stay on separate
+sheets. Printing or canceling leaves the same cases checked and sent dates
+unchanged. The combined PDF is temporary. Use **Print** on a case for a
+specific saved version or to reprint a sent letter.
+
+After mailing, choose **Mark PSD as sent** to record today’s sent date.
 Review the cases grouped by tracking number, including any additional
 cases outside the current view. Confirm those additional cases if prompted,
 then choose **Save PSD sent date**. DMS records today’s Eastern date for the
@@ -527,6 +540,12 @@ python manage.py migrate
 Templates live in `main/templates/main/` and `templates/admin/`. Both use
 styles from `main/static/main/`.
 Run `./tools/check` before handoff and on the merged commit.
+
+If the shared Mac environment predates batch printing, install the added
+dependency separately in the main checkout with
+`python -m pip install --target .env.deps pypdf==7.4.2`. Local debug
+checkouts look beside the shared virtual environment for these packages.
+New installations get the PDF merger from `requirements.txt`.
 
 ## Parallel development and local integration
 

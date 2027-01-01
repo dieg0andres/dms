@@ -15,6 +15,7 @@ from config.admin import local_preview
 
 from .case_duplicates import duplicate_review
 from .case_filters import CaseFilters
+from .case_printing import print_psds
 from .case_sending import mark_sent, review_sending
 from .certified_mail import pending_envelopes
 from .demand_pdf import PDFConversionError
@@ -100,26 +101,38 @@ def case_document_delete(request, pk, document_id):
 @require_http_methods(["GET", "HEAD", "POST"])
 @timezone.override("America/New_York")
 def case_list(request):
+    printing = "print_psds" in request.POST
     sending = "review_sent" in request.POST or "confirm_sent" in request.POST
-    if denied := require_access(request, "change" if sending else "view"):
+    if denied := require_access(request, "change" if printing or sending else "view"):
         return denied
+    if printing and sending:
+        return JsonResponse({"error": "Choose only one action."}, status=400)
     can_edit = can_access(request, "change")
     data = request.POST.copy() if request.method == "POST" else {
         key: request.GET[key] for key in ("status", "provider_status", "insurer_status") if key in request.GET
     }
-    if sending:
+    if printing or sending:
         data["page"] = data.get("current_page", "1")
     filters = CaseFilters(data)
     rows = case_records().with_envelopes() if can_edit else case_records()
     context = filters.context(rows)
-    if sending:
+    if printing or sending:
         checked = data.getlist("selected")
-        selected = {case.pk for case in context["page"] if str(case.pk) in checked}
+        cases = [case for case in context["page"] if str(case.pk) in checked]
         try:
             if not checked:
                 raise CaseConflict("Select at least one case.")
-            if len(selected) != len(checked):
+            if len(cases) != len(checked):
                 raise CaseConflict("The selection changed. Review the current page and try again.")
+            if printing:
+                pdf, missing = print_psds(cases)
+                if pdf is None:
+                    return HttpResponse(status=202)
+                return HttpResponse(pdf, content_type="application/pdf", headers={
+                    "Content-Disposition": 'attachment; filename="PSDs.pdf"',
+                    "X-Unselected-Envelope-Cases": str(missing),
+                })
+            selected = {case.pk for case in cases}
             if "review_sent" in data:
                 context.update(review=review_sending(selected), selected=selected)
             else:
@@ -127,6 +140,8 @@ def case_list(request):
                 noun = "case" if count == 1 else "cases"
                 messages.success(request, f"Marked PSD as sent for {count} {noun} on {date_format(today, 'M j, Y')}.")
         except CaseConflict as exc:
+            if printing:
+                return JsonResponse({"error": str(exc)}, status=409)
             messages.error(request, f"{exc} No sent dates were saved.")
         if "review" not in context:
             context = filters.context(rows)

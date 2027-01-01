@@ -11,8 +11,7 @@ from .models import Case, DemandLetter
 from .test_demands import DemandFixtures
 
 
-@override_settings(DEBUG=True)
-class CaseSendingTests(DemandFixtures, TestCase):
+class CaseSelectionFixtures(DemandFixtures):
     def setUp(self):
         super().setUp()
         self.listing = reverse("case_list")
@@ -38,6 +37,9 @@ class CaseSendingTests(DemandFixtures, TestCase):
         case.refresh_from_db()
         return case
 
+
+@override_settings(DEBUG=True)
+class CaseSendingTests(CaseSelectionFixtures, TestCase):
     def review(self, *cases, **filters):
         data = {"selected": [case.pk for case in cases], **filters}
         response = self.client.post(self.listing, {**data, "review_sent": "yes"})

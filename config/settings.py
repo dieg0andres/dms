@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import environ
@@ -8,6 +9,11 @@ env.read_env(BASE_DIR / ".env")
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
+# Local worktrees share a read-only venv. Keep extra packages beside it.
+if DEBUG:
+    extras = (BASE_DIR / ".venv").resolve().parent / ".env.deps"
+    if extras.is_dir():
+        sys.path.append(str(extras))
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1", "[::1]"])
 DMS_SOFFICE = env("DMS_SOFFICE", default="")
 

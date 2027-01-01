@@ -28,10 +28,19 @@
 }
 .case-check :disabled, .case-check label:has(:disabled) { cursor: not-allowed; }
 .case-list tbody tr:has(.case-check :checked) { background: #edf9f6; }
-.sent-controls { margin-left: auto; display: flex; align-items: center; gap: .85rem; color: var(--teal); font-size: .9rem; }
-.sent-controls .button { font-size: .9rem; padding: .55rem 1rem; }
+.sent-controls { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; color: var(--teal); font-size: .9rem; }
+.selection-summary { text-align: right; display: grid; min-width: 6.3rem; margin-right: .25rem; font-weight: 600; }
+.sent-controls [hidden] { display: none; }
+.selection-summary small { color: var(--muted); font-weight: 400; }
+.sent-controls .button { font-size: .9rem; padding: .55rem .8rem; }
+.sent-controls .secondary { color: var(--teal); }
 .sent-controls .button:disabled { background: #e7eded; color: var(--muted); cursor: not-allowed; }
-.case-options:has(.sent-controls button:enabled) {
+.print-status { flex-basis: 100%; color: var(--muted); font-size: .88rem; }
+.print-status:empty { display: none; }
+.print-status.error { color: var(--danger); }
+.print-frame { position: fixed; inset: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+.case-options .print-status { text-align: right; }
+.case-options:has([data-selected-count]:not(:empty)) {
     position: sticky;
     top: 0;
     z-index: 3;
@@ -253,6 +262,16 @@
     background: #def2ed;
     border-color: #8acabc;
     color: #075e54;
+}
+@media (min-width: 1200px) and (max-width: 1340px) {
+    .case-options { column-gap: .6rem; }
+    .sent-controls .button { padding-inline: .6rem; }
+    .status-filter { gap: .4rem; }
+    .status-filter select { width: 6.1rem; padding-inline: .45rem; }
+}
+@media (max-width: 650px) {
+    .selection-summary { text-align: left; }
+    .selection-summary:has([data-selected-count]:empty) { display: none; }
 }
 
 /* Case status and activity */
