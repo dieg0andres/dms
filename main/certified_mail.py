@@ -64,6 +64,16 @@ def resolve_label(pk, decision):
         raise CaseConflict("This label is no longer pending review.")
 
 
+def restore_unavailable(pk):
+    # Recheck the label in the same write, including mailings now linked only by history.
+    labels = CertifiedMail.objects.filter(
+        pk=pk, disposition="unavailable", assigned_on=None, sent_on=None, lost_on=None,
+        cases__isnull=True, deliveries__isnull=True,
+    )
+    if not labels.update(disposition=""):
+        raise CaseConflict("This label cannot be restored. Check its current status and linked cases.")
+
+
 def pending_envelopes(insurer_id):
     labels = CertifiedMail.objects.filter(
         Q(cases__psd_sent_date__isnull=True) | Q(cases__preparing_resend=True),

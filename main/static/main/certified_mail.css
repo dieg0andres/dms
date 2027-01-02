@@ -23,7 +23,7 @@
 .mail-list [data-mail-dialog="mark-lost"], .mail-list [name="resolve_unavailable"] { color: var(--danger); }
 .mail-list .label-action:hover { text-decoration: underline; }
 #mark-lost [name="mark_lost"] { background: var(--danger); }
-#mark-lost .mail-number { color: var(--ink); margin-top: .75rem; }
+#mark-lost .mail-number, #restore-unavailable .mail-number { color: var(--ink); margin-top: .75rem; }
 #numbers { margin-top: .4rem; }
 .mail-line { display: flex; align-items: center; gap: .65rem 1rem; flex-wrap: wrap; }
 .mail-line > a { margin-left: auto; font-size: .9rem; }

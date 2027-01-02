@@ -2,8 +2,8 @@ for (const trigger of document.querySelectorAll("[data-mail-dialog]")) {
     const dialog = document.getElementById(trigger.dataset.mailDialog);
     trigger.addEventListener("click", () => {
         if (trigger.dataset.labelId) {
-            dialog.querySelector("#lost-number").textContent = trigger.dataset.number;
-            dialog.querySelector("[name=mark_lost]").value = trigger.dataset.labelId;
+            dialog.querySelector(".mail-number").textContent = trigger.dataset.number;
+            dialog.querySelector('button[type="submit"]').value = trigger.dataset.labelId;
         }
         dialog.showModal();
     });

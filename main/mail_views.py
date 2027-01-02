@@ -17,6 +17,7 @@ from .models import Case, CaseConflict, CertifiedMail
 LABEL_ACTIONS = {
     "mark_lost": "Label marked as lost.",
     "restore": "Label restored to available inventory.",
+    "confirm_restore_unavailable": "Label restored to available inventory.",
     "resolve_available": "Label returned to available inventory.",
     "resolve_unavailable": "Label marked as unavailable.",
 }
@@ -40,7 +41,9 @@ def directory(request):
         except ValueError:
             return HttpResponseBadRequest("Invalid label.")
         try:
-            if action.startswith("resolve_"):
+            if action == "confirm_restore_unavailable":
+                certified_mail.restore_unavailable(label_id)
+            elif action.startswith("resolve_"):
                 certified_mail.resolve_label(label_id, action.removeprefix("resolve_"))
             else:
                 certified_mail.change_label_status(label_id, lost=action == "mark_lost")
@@ -99,7 +102,7 @@ def directory(request):
     return render(request, "main/certified_mail.html", {
         "can_edit": can_access(request, "change"), "available": available, "rejected": rejected,
         "query": query, "statuses": statuses, "status": status,
-        "page": page,
+        "page": page, "has_unavailable": any(label.status == "Unavailable" for label in page),
     })
 
 

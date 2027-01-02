@@ -225,6 +225,9 @@ leaves a pending envelope, choose **Yes** to return a reusable label, **No**
 to make it unavailable, or **Decide later** to hold it for review. Bulk
 cancellations show all affected labels in the same confirmation. In Certified
 mail, open **Pending review** to return a label or mark it unavailable.
+If an unavailable label is still unused and usable, open **Unavailable**,
+choose **Restore**, verify the number and select **Restore label**. The
+label returns to its original place in the queue. **Cancel** leaves it unavailable.
 Sent envelopes retain their links when cases close.
 
 If an unused label goes missing, choose **Mark as lost** in Certified mail
