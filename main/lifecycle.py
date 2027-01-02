@@ -79,7 +79,9 @@ def review_recommendations(selected, action):
         from .models import CertifiedMail
 
         leaving = {case.pk for case in canceled}
-        envelopes = CertifiedMail.objects.filter(pk__in={c.mailing_id for c in canceled}).prefetch_related("cases")
+        envelopes = CertifiedMail.objects.filter(pk__in={c.mailing_id for c in canceled}).prefetch_related(
+            "cases__demand_letters",
+        )
         for label in envelopes:
             state.append(label.revision)
             if all(member.pk in leaving for member in label.members):

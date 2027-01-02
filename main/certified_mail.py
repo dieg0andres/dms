@@ -94,7 +94,7 @@ def pending_envelopes(insurer_id):
         Q(cases__psd_sent_date__isnull=True) | Q(cases__preparing_resend=True),
         cases__insurance_company_id=insurer_id, cases__status=Case.Status.ACTIVE,
         sent_on=None, disposition="",
-    ).distinct().prefetch_related("cases__provider")
+    ).distinct().prefetch_related("cases__provider", "cases__demand_letters")
     # Check every member, including any closed cases in historical data.
     return [label for label in labels if label.can_share_with(insurer_id)]
 

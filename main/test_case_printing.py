@@ -121,6 +121,18 @@ class CasePrintingTests(CaseSelectionFixtures, TestCase):
                 self.assertIn("no-store", response["Cache-Control"])
         self.assertFalse(Case.objects.exclude(psd_sent_date=None).exists())
 
+    def test_replacement_generated_during_batch_print_discards_the_outdated_pdf(self):
+        def replace_during_conversion(letter):
+            generate_letter(letter.case_id, self.version)
+            return pdf_bytes(612)
+
+        with patch("main.case_printing.letter_pdf", side_effect=replace_during_conversion):
+            result = self.batch(self.case)
+        self.assertEqual(result.status_code, 409)
+        self.assertIn("saved letters changed", result.json()["error"])
+        self.assertEqual(self.case.demand_letters.count(), 2)
+        self.assertFalse(self.case.deliveries.exists())
+
     def test_missing_pdfs_are_cached_one_at_a_time_and_selection_is_rechecked(self):
         other = self.another()
         with patch("main.demand_files.convert_to_pdf", side_effect=[pdf_bytes(610), pdf_bytes(611)]) as convert:

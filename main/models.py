@@ -263,12 +263,26 @@ class CertifiedMail(models.Model):
             ).exclude(mailing=self).select_related("provider")))
         return [*members, *self._former_members]
 
+    def matching_letter_ids(self, members):
+        models.prefetch_related_objects(members, "demand_letters")
+        tracking = str(self)
+        return {
+            case.pk: [
+                letter.pk for letter in case.demand_letters.all()
+                if letter.tracking_number == tracking and letter.file and not letter.canceled_at
+            ]
+            for case in members
+        }
+
     @property
     def revision(self):
-        # A pending envelope also changes when a member's saved PSD changes.
+        # Bind pending mail to its actual copies, even when two are saved on the same day.
+        members = self.date_members
+        letters = {} if self.sent_on else self.matching_letter_ids(members)
         return str(self.pk) + "".join(
-            f"/{case.pk}-{case.status}-{case.psd_sent_date}-{case.updated_at if not self.sent_on else ''}"
-            for case in self.date_members
+            f"/{case.pk}-{case.status}-{case.psd_sent_date}-{case.updated_at if case.preparing_resend else ''}"
+            f"-{letters.get(case.pk, [])}"
+            for case in members
         )
 
     def can_share_with(self, insurer_id):

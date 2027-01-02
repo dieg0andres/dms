@@ -10,6 +10,7 @@ from .certified_mail import EASTERN, add_numbers, available_labels, change_maili
 from .demands import delete_letter, generate_letter
 from .lifecycle import apply_recommendations, review_recommendations, with_stages
 from .models import Case, CaseConflict, CertifiedMail, DemandLetter
+from .test_case_printing import pdf_bytes
 from .test_case_sending import CaseSelectionFixtures
 
 
@@ -119,6 +120,15 @@ class ResendTests(CaseSelectionFixtures, TestCase):
         canceled.refresh_from_db()
         self.assertIsNotNone(canceled.canceled_at)
 
+    def test_first_mailing_tracks_letter_versions_independently_of_unrelated_edits(self):
+        revision = self.fresh(self.case).mailing.revision
+        self.assertContains(self.manual(self.case, comments="Follow up"), "Case updated")
+        self.assertEqual(self.fresh(self.case).mailing.revision, revision)
+        generate_letter(self.case.pk, self.version)
+        result = self.manual(self.case, self.today, mailing_revision=revision)
+        self.assertContains(result, "The envelope changed")
+        self.assertFalse(self.case.deliveries.exists())
+
     def test_manual_send_requires_another_review_if_a_shared_letter_changes(self):
         sibling = self.another(shared=True)
         self.first_send()
@@ -200,6 +210,25 @@ class ResendTests(CaseSelectionFixtures, TestCase):
             self.assertEqual(self.client.get(url, **printing).status_code, 409)
             self.assertEqual(self.client.get(url).content, b"saved")
         self.assertEqual(self.case.deliveries.count(), 1)
+
+    def test_batch_print_rechecks_shared_response_after_pdf_conversion(self):
+        other = self.another(shared=True)
+        self.first_send()
+        self.prepare(self.case)
+        self.prepare(other, shared=self.case)
+
+        def reply_during_conversion(letter):
+            self.case.correspondence.create(
+                sender="insurer", sender_name="EXM", channel="mail", psd_response=True, payment_included=False,
+            )
+            return pdf_bytes(612)
+
+        with patch("main.case_printing.letter_pdf", side_effect=reply_during_conversion):
+            result = self.client.post(self.listing, {"print_psds": "yes", "selected": other.pk})
+        self.assertEqual(result.status_code, 409)
+        self.assertIn(self.case.case_number, result.json()["error"])
+        self.assertIn("A PSD response blocks this resend", result.json()["error"])
+        self.assertEqual(other.deliveries.count(), 1)
 
     def test_late_response_blocks_generation_print_and_send_then_cancel_returns_to_received(self):
         self.first_send()
