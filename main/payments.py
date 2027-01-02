@@ -84,31 +84,23 @@ def record_payment(entry, data, actor, *, previous=None, response=False):
     if response and not any(case.psd_sent_date for case in cases.values()):
         raise forms.ValidationError("A PSD response requires a sent date.")
 
-    # A financial correction must not turn general mail into a response if
-    # a case's demand was sent after the original correspondence.
-    prior = {}
+    # Only a new receipt has an explicit response choice for all eligible cases.
+    # A correction keeps each current case's designation. A legacy receipt
+    # without amounts has a designation for the owner alone.
+    prior = {entry.case_id: entry.psd_response}
     if previous:
-        prior = dict(PaymentAllocation.objects.filter(revision__entry=entry).order_by("pk").values_list(
-            "case_id", "psd_response",
-        ))
-        # A previously removed case may since have started a new demand cycle.
-        received = timezone.localdate(entry.received_at, timezone=EASTERN)
-        for case_id in rows.keys() - set(previous.allocations.values_list("case_id", flat=True)):
-            if cases[case_id].psd_sent_date and cases[case_id].psd_sent_date > received:
-                prior[case_id] = False
-        response = any(prior.values())
+        prior = dict(previous.allocations.values_list("case_id", "psd_response"))
         previous.current = False
         previous.save(update_fields=["current"])
     payment = entry.payments.create(total=total, actor=actor_name(actor), **form.cleaned_data)
     for pk, amounts in rows.items():
-        sent = cases[pk].psd_sent_date
-        eligible = sent and (not previous or sent <= timezone.localdate(entry.received_at, timezone=EASTERN))
+        designated = prior.get(pk, bool(response and cases[pk].psd_sent_date))
         payment.allocations.create(
-            case=cases[pk], psd_response=prior.get(pk, bool(response and eligible)), **amounts,
+            case=cases[pk], psd_response=designated, **amounts,
         )
     affected = set(rows)
     if previous:
-        affected.update(previous.allocations.values_list("case_id", flat=True))
+        affected.update(prior)
     Case.objects.filter(pk__in=affected).update(updated_at=timezone.now())
 
 
@@ -121,7 +113,7 @@ def change_payment(case_id, entry_id, data, actor):
     if data.get("revision") != str(previous.pk if previous else 0) or (previous and previous.void_reason):
         raise CaseConflict("This payment changed. Reload the case before trying again.")
     if data.get("action") == "correct":
-        record_payment(entry, data, actor, previous=previous, response=entry.psd_response)
+        record_payment(entry, data, actor, previous=previous)
     elif data.get("action") == "void" and previous:
         reason = data.get("void_reason", "").strip()
         if not reason:

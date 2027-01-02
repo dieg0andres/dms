@@ -80,7 +80,7 @@ def activate_template(version):
         DemandTemplate.objects.filter(pk=version.pk).update(active=True, activated_at=timezone.now())
 
 
-def generate_letter(case_id, expected_version):
+def generate_letter(case_id, expected_version, *, expected_revision=None):
     today = letter_date()
     letter = None
     try:
@@ -88,6 +88,8 @@ def generate_letter(case_id, expected_version):
             # Take the SQLite writer slot before reading the current case and master.
             Case.update_active(case_id, psd_generated_date=today)
             case = with_stages(Case.objects.select_related("insurance_company", "provider", "mailing")).get(pk=case_id)
+            if expected_revision is not None and case.generation_revision != expected_revision:
+                raise CaseConflict("The case or mailing changed. Reload the case before generating a PSD.")
             if case.recommendation == Case.Recommendation.RESEND:
                 if case.response_at:
                     raise CaseConflict("A response has arrived. Review the resend recommendation.")
@@ -103,6 +105,8 @@ def generate_letter(case_id, expected_version):
                 raise TemplateError("Add an official name to the insurance company before generating a letter.")
             data = fill_template(read_document(version), case_values(case, names, today))
             letter = store_document(DemandLetter(case=case, template=version), data)
+            # Invalidate open sent-date and cancellation reviews even on the same day.
+            Case.update_active(case_id, updated_at=timezone.now())
             schedule_pdf(letter)
     except Exception:
         # The outer transaction itself can fail to commit after the file is written.
@@ -120,7 +124,7 @@ def delete_letter(letter):
         with transaction.atomic(durable=True):
             # Acquire the writer slot before fetching the file names. The PDF
             # may have finished since the confirmation page or POST lookup.
-            Case.update_active(letter.case_id, psd_generated_date=None)
+            Case.update_active(letter.case_id, psd_generated_date=None, updated_at=timezone.now())
             letters = DemandLetter.objects.filter(case_id=letter.case_id)
             current = letters.get(pk=letter.pk, file=letter.file.name)
             if current.canceled_at or (

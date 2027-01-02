@@ -125,6 +125,50 @@ class PaymentTests(DemandFixtures, TestCase):
             "benefits", "interest", "penalty", "postage",
         )))
 
+    def test_replacing_a_payment_recipient_never_transfers_its_psd_response(self):
+        third = Case.objects.create(
+            provider=self.case.provider, insurance_company=self.insurer, claim_number="Claim-X94",
+            patient_first_name="Chris", patient_last_name="North", policyholder_is_patient=True,
+            date_of_loss="2026-03-01", service_start="2026-03-01", service_end="2026-03-02",
+            provider_charge="500.00", amount_paid="0.00",
+        )
+        Case.objects.update(psd_sent_date=date(2026, 1, 15))
+        entry = self.log(True)
+        original = entry.payments.get()
+        self.second.refresh_from_db()
+        designation = reverse("case_response", args=[self.second.pk, entry.pk])
+        self.client.post(designation, {"state": self.second.updated_at.isoformat(), "response": "yes"})
+        self.assertTrue(original.allocations.get(case=self.second).psd_response)
+
+        data = self.data(True, revision=original.pk, action="correct")
+        data["allocation_case"][1] = third.pk
+        data["allocation_state"][1] = third.updated_at.isoformat()
+        self.assertEqual(self.client.post(self.change(entry), data).status_code, 200)
+        current = entry.payments.get(current=True)
+        self.assertFalse(current.allocations.filter(psd_response=True).exists())
+        self.assertTrue(original.allocations.get(case=self.second).psd_response)
+        third.refresh_from_db()
+        self.assertEqual(third.balance, Decimal("199.75"))
+        details = self.client.get(reverse("case_detail", args=[third.pk]))
+        self.assertEqual(details.context["case"].stage, "due")
+        self.assertContains(details, "Mark as PSD response")
+
+        # Adding the former recipient back cannot resurrect its obsolete flag.
+        data = self.data(True, revision=current.pk, action="correct")
+        self.assertEqual(self.client.post(self.change(entry), data).status_code, 200)
+        self.assertFalse(entry.payments.get(current=True).allocations.filter(psd_response=True).exists())
+
+    def test_recording_amounts_for_a_legacy_response_preserves_only_its_owner_flag(self):
+        Case.objects.update(psd_sent_date=date(2026, 1, 15))
+        entry = self.case.correspondence.create(
+            payment_included=True, sender="insurer", sender_name="Example", channel="mail", psd_response=True,
+        )
+        data = self.data(True, action="correct", revision="0")
+        self.assertEqual(self.client.post(self.change(entry), data).status_code, 200)
+        rows = entry.payments.get().allocations
+        self.assertTrue(rows.get(case=self.case).psd_response)
+        self.assertFalse(rows.get(case=self.second).psd_response)
+
     def test_correction_from_secondary_and_void_with_history(self):
         Case.objects.all().update(psd_sent_date=date(2026, 12, 1))
         entry = self.log(True, psd_response="on", attachments=[pdf()])

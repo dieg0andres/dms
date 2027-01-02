@@ -171,7 +171,11 @@
                             <span>{% if forloop.revcounter == 1 %}Original PSD{% else %}Resend {{ forloop.revcounter0 }}{% endif %}</span>
                             <span>Sent {{ record.sent_date|date:"M j, Y" }}</span>
                             <span class="mail-number">{{ record.tracking_number|default:"—" }}</span>
-                            {% if record.letter_id %}<a href="#letter-{{ record.letter_id }}">View letter</a>{% endif %}
+                            {% if record.letter_id %}
+                                <a href="#letter-{{ record.letter_id }}">View letter</a>
+                            {% else %}
+                                <span class="hint">Letter version unconfirmed</span>
+                            {% endif %}
                         </div>
                     {% endfor %}
                 </div>

@@ -265,9 +265,9 @@ class CertifiedMail(models.Model):
 
     @property
     def revision(self):
-        # Match a confirmation to the exact membership and mailing state shown.
+        # A pending envelope also changes when a member's saved PSD changes.
         return str(self.pk) + "".join(
-            f"/{case.pk}-{case.status}-{case.psd_sent_date}-{case.updated_at if case.preparing_resend else ''}"
+            f"/{case.pk}-{case.status}-{case.psd_sent_date}-{case.updated_at if not self.sent_on else ''}"
             for case in self.date_members
         )
 
@@ -427,6 +427,15 @@ class Case(models.Model):
     @property
     def tracking_number(self):
         return str(self.mailing) if self.mailing else ""
+
+    @property
+    def generation_revision(self):
+        # A returned number can be assigned to the same case again.
+        return f"{self.pk}/{self.mailing_id}/{self.preparing_resend}/{self.updated_at.isoformat()}"
+
+    def response_blocks_letter(self, letter):
+        # Only the pending replacement is blocked. Prior mailings can be reprinted.
+        return self.preparing_resend and self.response_at and letter.tracking_number == self.tracking_number
 
     def sent_blocker(self, *, printing=False):
         response_case, reason = self._mailing_issue()

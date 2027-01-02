@@ -10,6 +10,7 @@
         <form class="generate-letter" method="post" action="{% url 'demand_generate' case.pk %}">
             {% csrf_token %}
             <input type="hidden" name="version" value="{{ master.pk }}">
+            <input type="hidden" name="generation_revision" value="{{ case.generation_revision }}">
             <div class="demand-actions">
                 <button class="button" type="submit">{% if case.preparing_resend %}Generate replacement PSD{% else %}Generate demand letter{% endif %}</button>
                 <a href="{% url 'document_templates' %}">Master template v{{ master.pk }}</a>

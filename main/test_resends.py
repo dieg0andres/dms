@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -6,7 +7,7 @@ from django.utils import timezone
 
 from .case_sending import mark_sent, review_sending
 from .certified_mail import EASTERN, add_numbers, available_labels, change_mailing, resolve_label
-from .demands import generate_letter
+from .demands import delete_letter, generate_letter
 from .lifecycle import apply_recommendations, review_recommendations, with_stages
 from .models import Case, CaseConflict, CertifiedMail, DemandLetter
 from .test_case_sending import CaseSelectionFixtures
@@ -87,6 +88,118 @@ class ResendTests(CaseSelectionFixtures, TestCase):
         self.assertContains(self.client.get(self.detail), "Resend 2")
         self.assertNotContains(self.client.get(self.detail), reverse("demand_delete", args=[case.pk, replacement.pk]))
         self.assertTrue(self.letter.file.storage.exists(self.letter.file.name))
+
+    def test_old_generate_form_cannot_use_sent_or_reassigned_number(self):
+        self.first_send()
+        self.prepare(self.case, generate=False)
+        case = self.fresh(self.case)
+        form = {"version": self.version, "generation_revision": case.generation_revision}
+        replacement_id = case.mailing_id
+        self.assertContains(self.client.get(self.detail), f'value="{case.generation_revision}"')
+        self.recommend("remove", case, decisions={case.mailing_id: "available"})
+        for data in (form, {"version": self.version}):
+            self.assertContains(self.client.post(self.generate_url, data, follow=True), "Reload the case")
+        self.assertEqual(self.fresh(case).mailing_id, self.original_id)
+        self.prepare(case, generate=False)
+        self.assertEqual(case.mailing_id, replacement_id)
+        self.assertContains(self.client.post(self.generate_url, form, follow=True), "Reload the case")
+        self.assertEqual(case.demand_letters.count(), 1)
+        form["generation_revision"] = self.fresh(case).generation_revision
+        self.assertContains(self.client.post(self.generate_url, form, follow=True), "Demand letter saved")
+        self.assertEqual(case.demand_letters.latest("pk").tracking_number, case.tracking_number)
+
+    def test_reused_label_links_only_the_new_uncanceled_letter(self):
+        self.first_send()
+        canceled = self.prepare(self.case)
+        self.recommend("remove", self.case, decisions={self.case.mailing_id: "available"})
+        replacement = self.prepare(self.case)
+        self.assertEqual(replacement.tracking_number, canceled.tracking_number)
+        self.assertContains(self.manual(self.case, self.today), "Case updated")
+        self.assertEqual(self.case.deliveries.first().letter_id, replacement.pk)
+        canceled.refresh_from_db()
+        self.assertIsNotNone(canceled.canceled_at)
+
+    def test_manual_send_requires_another_review_if_a_shared_letter_changes(self):
+        sibling = self.another(shared=True)
+        self.first_send()
+        self.prepare(self.case)
+        self.prepare(sibling, shared=self.case)
+        revision = self.fresh(self.case).mailing.revision
+        generated = generate_letter(sibling.pk, self.version)
+        result = self.manual(self.case, self.today, mailing_revision=revision, confirm_shared="yes")
+        self.assertContains(result, "The envelope changed")
+        for case in (self.case, sibling):
+            self.assertTrue(self.fresh(case).preparing_resend)
+            self.assertEqual(case.deliveries.count(), 1)
+        revision = self.fresh(self.case).mailing.revision
+        delete_letter(generated)
+        result = self.manual(self.case, self.today, mailing_revision=revision, confirm_shared="yes")
+        self.assertContains(result, "The envelope changed")
+        self.assertContains(self.manual(self.case, self.today, confirm_shared="yes"), "Case updated")
+        self.assertEqual(self.case.deliveries.count(), 2)
+
+    def test_ambiguous_saved_versions_are_not_guessed_in_mailing_history(self):
+        self.first_send()
+        self.prepare(self.case)
+        generate_letter(self.case.pk, self.version)
+        review = review_sending([self.case.pk])
+        mark_sent([self.case.pk], review["revision"], False)
+        latest, original = self.case.deliveries.all()
+        self.assertIsNone(latest.letter_id)
+        self.assertEqual(latest.tracking_number, self.case.tracking_number)
+        self.assertEqual(original.letter_id, self.letter.pk)
+        self.assertEqual(self.case.demand_letters.count(), 3)
+        self.assertContains(self.client.get(self.detail), "Letter version unconfirmed", count=1)
+
+    def test_bulk_cancellation_rechecks_generated_letters_before_releasing_labels(self):
+        second = self.another(shared=True)
+        self.first_send()
+        self.prepare(self.case)
+        self.prepare(second)
+        url = reverse("bulk_recommendations")
+        data = {"recommendation": "remove", "selected": [self.case.pk, second.pk]}
+        preview = self.client.post(url, data).context["review"]
+        decisions = {f"label_{label.pk}": "available" for label in preview["labels"]}
+        fresh = generate_letter(second.pk, self.version)
+        result = self.client.post(url, {**data, **decisions, "confirm": preview["revision"]})
+        self.assertEqual(result.status_code, 409)
+        for case in (self.case, second):
+            self.assertTrue(self.fresh(case).preparing_resend)
+            self.assertFalse(available_labels().filter(pk=case.mailing_id).exists())
+        fresh.refresh_from_db()
+        self.assertIsNone(fresh.canceled_at)
+        updated = self.client.post(url, data).context["review"]
+        result = self.client.post(url, {**data, **decisions, "confirm": updated["revision"]})
+        self.assertEqual(result.status_code, 204)
+        fresh.refresh_from_db()
+        self.assertIsNotNone(fresh.canceled_at)
+
+    def test_individual_print_rechecks_response_and_cancel_but_preserves_downloads(self):
+        self.first_send()
+        replacement = self.prepare(self.case)
+        url = reverse("demand_pdf", args=[self.case.pk, replacement.pk])
+        original = reverse("demand_pdf", args=[self.case.pk, self.letter.pk])
+        printing = {"HTTP_ACCEPT": "application/pdf, application/json"}
+
+        def reply_during_conversion(letter):
+            self.case.correspondence.create(
+                sender="insurer", sender_name="EXM", channel="mail", psd_response=True, payment_included=False,
+            )
+            return b"prepared"
+
+        with patch("main.demand_views.letter_pdf", side_effect=reply_during_conversion):
+            self.assertEqual(self.client.get(url, **printing).status_code, 409)
+        with patch("main.demand_views.letter_pdf", return_value=b"saved") as render:
+            blocked = self.client.get(url, **printing)
+            self.assertEqual(blocked.status_code, 409)
+            self.assertIn("error", blocked.json())
+            render.assert_not_called()
+            self.assertEqual(self.client.get(original, **printing).content, b"saved")
+            self.assertEqual(self.client.get(url).content, b"saved")
+            self.recommend("remove", self.case)
+            self.assertEqual(self.client.get(url, **printing).status_code, 409)
+            self.assertEqual(self.client.get(url).content, b"saved")
+        self.assertEqual(self.case.deliveries.count(), 1)
 
     def test_late_response_blocks_generation_print_and_send_then_cancel_returns_to_received(self):
         self.first_send()

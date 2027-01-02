@@ -183,7 +183,7 @@ def case_detail(request, pk):
     letters = list(case.demand_letters.prefetch_related("deliveries"))
     for letter in letters:
         letter.archived = letter.tracking_number != case.tracking_number and bool(letter.deliveries.all())
-        letter.blocked = case.preparing_resend and case.response_at and letter.tracking_number == case.tracking_number
+        letter.blocked = case.response_blocks_letter(letter)
     payments = payment_context(case)
     actions = [(key, label) for key, label in Case.Recommendation.choices if not blocker(case, key)]
     if case.recommendation:

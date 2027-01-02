@@ -2,11 +2,12 @@
 
 from django.core.signing import Signer
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from .certified_mail import EASTERN, mailing_groups
-from .models import Case, CaseConflict, CaseHistory, CertifiedMail, actor_name
+from .models import Case, CaseConflict, CaseHistory, CertifiedMail, DemandLetter, actor_name
 
 
 def review_sending(selected):
@@ -59,6 +60,14 @@ def record_sending(envelope, sent, actor, *, correction=False):
         comment = CaseHistory.date_correction_comment(envelope.sent_date, sent, str(envelope))
     CertifiedMail.objects.filter(pk=envelope.pk).update(sent_on=sent)
     members = envelope.date_members if correction else envelope.members
+    if not correction:
+        # A user can print any saved version. Like historical migration 0027,
+        # link a letter only when the label identifies one uncanceled copy.
+        matching = DemandLetter.objects.filter(
+            case_id__in=[member.pk for member in members], tracking_number=str(envelope), canceled_at=None,
+        ).exclude(file="")
+        counts = matching.values("case_id").annotate(copies=Count("pk"))
+        ambiguous = set(counts.filter(copies__gt=1).values_list("case_id", flat=True))
     for member in members:
         changes = {"updated_at": now}
         if correction:
@@ -74,9 +83,10 @@ def record_sending(envelope, sent, actor, *, correction=False):
             changes["psd_sent_date"] = sent
             if member.preparing_resend:
                 changes.update(recommendation="", recommended_at=None, preparing_resend=False)
+            identified = member.saved_tracking == str(envelope) and member.pk not in ambiguous
             member.deliveries.create(
                 mailing=envelope, tracking_number=str(envelope), sent_date=sent,
-                letter_id=member.saved_letter_id if member.saved_tracking == str(envelope) else None,
+                letter_id=member.saved_letter_id if identified else None,
             )
         Case.update_active(member.pk, **changes)
         member.history.create(

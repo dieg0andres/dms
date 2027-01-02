@@ -190,6 +190,12 @@ are planned for a later phase.
    from its envelope. Canceled copies are kept as **Not sent**. Other cases
    in the pending envelope keep their label and letters.
 
+If a letter or envelope changes in another tab, reload the case or repeat
+the review before confirming. The **Print** button rechecks the resend
+before opening the PDF. Saved copies remain available for download.
+If DMS cannot identify one uncanceled letter for a mailing, **Mailing
+history** shows **Letter version unconfirmed** in place of the link.
+
 When you correct a sent date, **Case history** shows the previous and corrected
 dates and the tracking number when available. For a shared envelope, every
 affected case records the same correction. Later resends keep their own dates.
@@ -488,6 +494,9 @@ benefits in Amount Paid. Saved letters and past closure balances stay intact.
 Expand an entry to review the distribution, **Correct payment** or **Void
 payment**. A correction replaces the whole distribution and keeps previous
 versions in **Payment history**. Keep the originating case in the split.
+Each case that stays in the split keeps its own **Response to PSD** setting.
+New or re-added cases start as general correspondence. Mark a response
+on the individual case if needed.
 To reverse a payment, enter a reason. Voiding removes all credits and keeps
 the correspondence, attachments and history. A closed case makes shared
 payments and files read-only until it is reopened.

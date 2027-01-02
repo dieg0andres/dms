@@ -12,6 +12,7 @@ from .demand_docx import FIELDS, TemplateError, fill_template
 from .demand_files import letter_pdf
 from .demand_pdf import PDFConversionError
 from .demands import activate_template, delete_letter, generate_letter, read_document, sample_values, upload_template
+from .lifecycle import with_stages
 from .models import Case, CaseConflict, DemandLetter, DemandTemplate
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -85,7 +86,9 @@ def generate(request, pk):
     if denied := require_access(request, "change"):
         return denied
     try:
-        letter = generate_letter(pk, request.POST.get("version"))
+        letter = generate_letter(
+            pk, request.POST.get("version"), expected_revision=request.POST.get("generation_revision", ""),
+        )
     except Case.DoesNotExist:
         raise Http404("This case is unavailable.") from None
     except (CaseConflict, TemplateError) as exc:
@@ -100,21 +103,41 @@ def generate(request, pk):
     return redirect(reverse("case_detail", args=[pk]) + "#pre-suit-demand")
 
 
+def check_printable(letter):
+    # Read both the cancellation and response status again for already-open tabs.
+    case = with_stages(Case.objects.select_related("mailing")).filter(
+        pk=letter.case_id, demand_letters__pk=letter.pk, demand_letters__canceled_at=None,
+    ).first()
+    if not case:
+        raise CaseConflict("This letter was canceled or removed. Reload the case before printing.")
+    if case.response_blocks_letter(letter):
+        raise CaseConflict("A PSD response blocks this resend. Review the case before printing.")
+
+
 @never_cache
 @require_safe
 def letter_file(request, pk, letter_id, pdf=False):
     if denied := require_access(request, "view"):
         return denied
     letter = get_object_or_404(DemandLetter, case_id=pk, pk=letter_id)
+    # The print client asks for JSON errors. Ordinary archive downloads stay available.
+    printing = pdf and request.get_preferred_type(["text/html", "application/json"]) == "application/json"
     try:
         if pdf:
-            return download(letter_pdf(letter), letter.pdf_filename, "application/pdf")
+            if printing:
+                check_printable(letter)
+            data = letter_pdf(letter)
+            if printing:
+                check_printable(letter)  # Conversion can take several seconds.
+            return download(data, letter.pdf_filename, "application/pdf")
         return download(read_document(letter), letter.filename)
+    except CaseConflict as exc:
+        return JsonResponse({"error": str(exc)}, status=409)
     except (DemandLetter.DoesNotExist, OSError, TemplateError):
         raise Http404("This saved letter is unavailable.") from None
     except PDFConversionError as exc:
         # Print requests stay on the case page and show the error by the letter.
-        if request.get_preferred_type(["text/html", "application/json"]) == "application/json":
+        if printing:
             return JsonResponse({"error": str(exc)}, status=503)
         messages.error(request, str(exc), extra_tags="demand")
         return redirect(reverse("case_detail", args=[pk]) + "#pre-suit-demand")

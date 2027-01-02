@@ -113,7 +113,9 @@ class DemandFixtures:
         return version
 
     def generate(self, version):
-        return self.client.post(self.generate_url, {"version": version.pk}, follow=True)
+        return self.client.post(self.generate_url, {
+            "version": version.pk, "generation_revision": Case.objects.get(pk=self.case.pk).generation_revision,
+        }, follow=True)
 
 
 @override_settings(DEBUG=True)
@@ -605,7 +607,10 @@ class DemandTests(DemandFixtures, TestCase):
         other = InsuranceCompany.objects.create(short_name="Other", contact_name="Unrelated", address="11 St")
         other_name = other.names.create(name="Unrelated Insurer")
         self.insurer.names.create(name="Additional Name")
-        self.client.post(self.generate_url, {"version": v1.pk, "names": [self.other.pk, other_name.pk]})
+        self.client.post(self.generate_url, {
+            "version": v1.pk, "generation_revision": detail.context["case"].generation_revision,
+            "names": [self.other.pk, other_name.pk],
+        })
         merged = text(read_document(DemandLetter.objects.get()))
         self.assertIn("Example InsurerOther NameAdditional Name", merged)
         self.assertNotIn("Unrelated Insurer", merged)
