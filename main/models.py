@@ -427,29 +427,39 @@ class Case(models.Model):
     def tracking_number(self):
         return str(self.mailing) if self.mailing else ""
 
-    def sent_blocker(self):
+    def sent_blocker(self, *, printing=False):
+        response_case, reason = self._mailing_issue()
+        if response_case or (printing and reason):
+            case = response_case or self
+            return f"{case.patient_name} ({case.case_number}) — {reason}"
+        return reason
+
+    def _mailing_issue(self):
+        """Return the case with the PSD response, if any, and a name-free reason."""
         if self.is_closed:
-            return "This case is closed."
+            return None, "This case is closed."
         if self.psd_sent_date and not self.preparing_resend:
-            return "The PSD is already marked as sent."
+            return None, "The PSD is already marked as sent."
         if not self.mailing_id:
-            return "Assign a certified mail tracking number first."
+            return None, "Assign a certified mail tracking number first."
         for member in self.mailing.members:
             if member.is_closed or (member.psd_sent_date and not member.preparing_resend):
-                return "Every case in the envelope must be active and unsent."
+                return None, "Every case in the envelope must be active and unsent."
             if member.preparing_resend:
                 if not hasattr(member, "response_at"):
-                    return Case.objects.with_envelopes().get(pk=self.pk).sent_blocker()
-                if member.response_at or member.recommendation != self.Recommendation.RESEND:
-                    return "A PSD response blocks this resend. Review the recommendation."
+                    return Case.objects.with_envelopes().get(pk=self.pk)._mailing_issue()
+                if member.response_at:
+                    return member, "A PSD response blocks this resend. Review the recommendation."
+                if member.recommendation != self.Recommendation.RESEND:
+                    return None, "The resend recommendation changed. Review the case."
                 if (not member.saved_letter_id or member.saved_tracking != self.tracking_number
                         or member.saved_at < member.recommended_at):
-                    return "Generate a new PSD for the replacement tracking number first."
+                    return None, "Generate a new PSD for the replacement tracking number first."
             if not member.has_saved_letter():
                 if member.pk == self.pk:
-                    return "Save a pre-suit demand letter first."
-                return "Another case in this envelope needs a saved letter."
-        return ""
+                    return None, "Save a pre-suit demand letter first."
+                return None, "Another case in this envelope needs a saved letter."
+        return None, ""
 
     def has_saved_letter(self):
         # with_envelopes() preloads the latest saved letter for each member.
@@ -503,7 +513,9 @@ class Case(models.Model):
             update_fields is None or "psd_sent_date" in update_fields
         )
         if changing_date and (not current.psd_sent_date or current.preparing_resend):
-            if reason := current.sent_blocker():
+            # The editor can redirect with this message. Keep names out of cookies.
+            _, reason = current._mailing_issue()
+            if reason:
                 raise CaseConflict(reason)
         if not self.mailing_id:
             if changing_date:

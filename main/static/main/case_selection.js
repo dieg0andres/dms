@@ -27,9 +27,12 @@
         if (!blocked.length) return false;
         for (const row of blocked) row.title = row.dataset.mailBlocker;
         status.classList.add("error");
-        status.textContent = blocked.length === 1
-            ? "PSD mailing unavailable. " + blocked[0].dataset.mailBlocker
+        // A single response can block several rows in the same envelope.
+        const reasons = [...new Set(blocked.map(row => row.dataset.mailBlocker))];
+        const summary = blocked.length === 1
+            ? "PSD mailing unavailable."
             : `${blocked.length} selected cases are ineligible for PSD mailing.`;
+        status.textContent = [summary, ...reasons].join(" ");
         return true;
     }
 

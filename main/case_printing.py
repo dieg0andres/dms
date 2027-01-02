@@ -14,8 +14,8 @@ from .models import CaseConflict, DemandLetter
 
 def print_psds(cases):
     for case in cases:
-        if reason := case.sent_blocker():
-            raise CaseConflict(f"{case.patient_name} ({case.case_number}) — {reason}")
+        if reason := case.sent_blocker(printing=True):
+            raise CaseConflict(reason)
 
     missing = 0
     selected = []

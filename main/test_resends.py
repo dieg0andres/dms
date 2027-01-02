@@ -120,6 +120,34 @@ class ResendTests(CaseSelectionFixtures, TestCase):
         resolve_label(label.pk, "available")
         self.assertIn(label, available_labels())
 
+    def test_late_response_identifies_the_case_even_when_only_its_envelope_partner_is_selected(self):
+        other = self.another(shared=True)
+        self.first_send()
+        self.prepare(self.case)
+        self.prepare(other, shared=self.case)
+        data = {"selected": [other.pk, self.case.pk]}
+        review = self.client.post(self.listing, {**data, "review_sent": "yes"})
+        revision = review.context["review"]["revision"]
+        response = self.client.post(reverse("case_correspondence", args=[self.case.pk]), {
+            "sender": f"insurer:{self.insurer.pk}", "payment_included": "no", "channel": "mail",
+            "correspondence_date": self.today, "psd_response": "on",
+        })
+        self.assertEqual(response.status_code, 200)
+        warning = f"{self.case.patient_name} ({self.case.case_number}) — A PSD response blocks this resend."
+        result = self.client.post(self.listing, {**data, "confirm_sent": revision})
+        self.assertContains(result, warning + " Review the recommendation. No sent dates were saved.")
+        self.assertNotIn("messages", result.cookies)
+        self.assertContains(result, f'data-mail-blocker="{warning}', count=2)
+        for selected in [self.case, other]:
+            result = self.client.post(self.listing, {"selected": selected.pk, "print_psds": "yes"})
+            self.assertEqual(result.status_code, 409)
+            self.assertEqual(result.json()["error"], warning + " Review the recommendation.")
+            self.assertEqual(self.fresh(selected).psd_sent_date, self.old)
+            self.assertEqual(selected.deliveries.count(), 1)
+        self.recommend("remove", self.case)
+        self.assertEqual(self.fresh(self.case).stage, "received")
+        self.assertEqual(review_sending([other.pk])["total"], 1)
+
     def test_shared_cancellation_keeps_sibling_eligible_and_old_history(self):
         other = self.another(shared=True)
         self.first_send()

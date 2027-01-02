@@ -183,8 +183,10 @@ are planned for a later phase.
 3. Print and mark the new mailing sent as usual. Only saving the replacement
    sent date clears the recommendation and restarts the 35 days. **Mailing
    history** keeps each sent date, tracking number and available letter link.
-4. If a PSD response arrives first, DMS blocks the resend. Review the reply
-   and change or remove the recommendation. Remove any printed replacement
+4. If a PSD response arrives first, DMS blocks the resend. The mailing warning
+   identifies the patient and case number even when you select another case
+   in the same envelope. Review the reply and change or remove the
+   recommendation. Remove any printed replacement
    from its envelope. Canceled copies are kept as **Not sent**. Other cases
    in the pending envelope keep their label and letters.
 
