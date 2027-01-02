@@ -75,8 +75,9 @@ unchanged. The combined PDF is temporary. Use **Print** on a case for a
 specific saved version or to reprint a sent letter.
 
 After mailing, choose **Mark PSD as sent** to record today’s sent date.
-Review the cases grouped by tracking number, including any additional
-cases outside the current view. Confirm those additional cases if prompted,
+With the same selection and sort, envelopes and checked cases appear in
+the same order as the print preview. Any unchecked cases appear last in
+their envelope. Confirm those additional cases if prompted,
 then choose **Save PSD sent date**. DMS records today’s Eastern date for the
 whole group together. This only records mailing. It does not send or
 generate letters. Use the individual case editor for a different date.

@@ -2,10 +2,10 @@
     <h2 id="sent-title">Mark PSD as sent for {{ review.total }} case{{ review.total|pluralize }}?</h2>
     <p>PSD sent date · <strong>{{ review.today|date:"M j, Y" }}</strong> (today, Eastern time)</p>
     <div class="sent-envelopes">
-        {% for envelope in review.envelopes %}
+        {% for envelope, members in review.envelopes %}
             <section>
                 <div class="sent-number">{{ envelope }}</div>
-                {% for member in envelope.members %}
+                {% for member in members %}
                     <div class="sent-member">
                         <strong>{{ member.patient_name }}</strong>
                         {% if member.pk not in selected %}<span class="sent-note">Also in this envelope</span>{% endif %}

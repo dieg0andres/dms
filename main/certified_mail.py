@@ -15,6 +15,21 @@ LOST = FREE & Q(lost_on__isnull=False)
 EASTERN = ZoneInfo("America/New_York")
 
 
+def mailing_groups(cases):
+    """Keep envelopes in first appearance order and checked letters in table order."""
+    groups = {}
+    for case in cases:
+        groups.setdefault(case.mailing_id, []).append(case)
+    for group in groups.values():
+        envelope = group[0].mailing
+        remaining = {member.pk: member for member in envelope.members}
+        try:
+            checked = [remaining.pop(case.pk) for case in group]
+        except KeyError:
+            raise CaseConflict("The envelope changed. Review the current cases and try again.") from None
+        yield envelope, checked, list(remaining.values())
+
+
 def add_numbers(text):
     # One label per line, including the printed spacing. Accept pasted columns
     # of complete numbers, but never splice two incomplete rows together.

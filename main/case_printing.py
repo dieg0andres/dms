@@ -5,6 +5,7 @@ from io import BytesIO
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PyPdfError
 
+from .certified_mail import mailing_groups
 from .demand_docx import TemplateError
 from .demand_files import letter_pdf
 from .demand_pdf import PDFConversionError
@@ -12,28 +13,21 @@ from .models import CaseConflict, DemandLetter
 
 
 def print_psds(cases):
-    # Keep the list order, moving members of the same envelope together.
-    groups = {}
     for case in cases:
         if reason := case.sent_blocker():
             raise CaseConflict(f"{case.patient_name} ({case.case_number}) — {reason}")
-        groups.setdefault(case.mailing_id, []).append(case)
 
     missing = 0
     selected = []
-    for group in groups.values():
-        members = {m.pk: m for m in group[0].mailing.members}
-        missing += len(members) - len(group)
-        for case in group:
-            member = members.get(case.pk)
-            if not member:
-                raise CaseConflict("The envelope changed. Review the current cases and try again.")
-            if member.saved_tracking != case.tracking_number:
+    for envelope, checked, additional in mailing_groups(cases):
+        missing += len(additional)
+        for case in checked:
+            if case.saved_tracking != str(envelope):
                 raise CaseConflict(
                     f"{case.patient_name} ({case.case_number}) — The latest PSD has a different or missing "
                     "tracking number. Generate a new letter before printing."
                 )
-            selected.append(member)
+            selected.append(case)
 
     letters = DemandLetter.objects.in_bulk([case.saved_letter_id for case in selected])
     pending = sum(not letter.pdf_file for letter in letters.values())

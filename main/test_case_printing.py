@@ -61,6 +61,30 @@ class CasePrintingTests(CaseSelectionFixtures, TestCase):
         self.assertFalse(Case.objects.exclude(psd_sent_date=None).exists())
         self.assertContains(self.client.post(self.listing, data), "Marked PSD as sent for 3 cases")
 
+    def test_sent_review_matches_print_order_across_and_within_envelopes(self):
+        other = self.another()
+        shared = self.another(shared=True)
+        last = self.another()
+        cases = [self.case, other, shared, last]
+        for case in cases:
+            with patch("main.demand_files.convert_to_pdf", return_value=pdf_bytes(600 + case.pk)):
+                letter_pdf(case.demand_letters.get())
+
+        # Post the same selection each time. Only the table sort changes.
+        for order, expected in [
+            ("created", [self.case, shared, other, last]),
+            ("-created", [last, shared, self.case, other]),
+        ]:
+            with self.subTest(order=order):
+                pdf = PdfReader(BytesIO(self.batch(*cases, order=order).content))
+                self.assertEqual([p.mediabox.width for p in pdf.pages], [600 + c.pk for c in expected])
+                review = self.client.post(self.listing, {
+                    "review_sent": "yes", "selected": [c.pk for c in cases], "order": order,
+                })
+                dialog = review.content.decode().split('class="sent-envelopes"', 1)[1].split("</dialog>", 1)[0]
+                positions = [dialog.index(c.case_number) for c in expected]
+                self.assertEqual(positions, sorted(positions))
+
     def test_hidden_members_warn_but_are_never_printed_and_missing_pdf_uses_saved_word(self):
         shared = self.another(shared=True)
         with patch("main.demand_files.convert_to_pdf", return_value=pdf_bytes(612)) as convert:

@@ -143,7 +143,7 @@ def case_list(request):
                     "Content-Disposition": 'attachment; filename="PSDs.pdf"',
                     "X-Unselected-Envelope-Cases": str(missing),
                 })
-            selected = {case.pk for case in cases}
+            selected = [case.pk for case in cases]
             if "review_sent" in data:
                 context.update(review=review_sending(selected), selected=selected)
             else:

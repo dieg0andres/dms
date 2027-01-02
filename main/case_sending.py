@@ -5,29 +5,27 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
-from .certified_mail import EASTERN
+from .certified_mail import EASTERN, mailing_groups
 from .models import Case, CaseConflict, CaseHistory, CertifiedMail, actor_name
 
 
 def review_sending(selected):
-    cases = list(Case.objects.filter(pk__in=selected).with_envelopes())
-    if not cases or len(cases) != len(selected):
+    by_id = Case.objects.with_envelopes().in_bulk(selected)
+    if not by_id or len(by_id) != len(selected):
         raise CaseConflict("The selection changed. Review the current cases and try again.")
-    envelopes = {}
+    cases = [by_id[pk] for pk in selected]
     for case in cases:
         if reason := case.sent_blocker():
             raise CaseConflict(reason)
-        envelopes[case.mailing_id] = case.mailing
 
     today = timezone.localdate(timezone=EASTERN)
-    members = [member for envelope in envelopes.values() for member in envelope.members]
-    if not selected.issubset({m.pk for m in members}):
-        raise CaseConflict("The envelope changed. Review the current cases and try again.")
+    envelopes = [(envelope, checked + additional) for envelope, checked, additional in mailing_groups(cases)]
+    members = [member for _, group in envelopes for member in group]
     # Bind confirmation to the day, checked rows, envelope membership and saved letters.
     state = [(m.pk, m.mailing_id, m.updated_at, m.saved_letter_id) for m in members]
     revision = Signer(salt="main.mark_sent").signature(str((today, sorted(selected), state)))
     return {
-        "today": today, "envelopes": list(envelopes.values()), "revision": revision,
+        "today": today, "envelopes": envelopes, "revision": revision,
         "total": len(members), "additional": len(members) - len(selected),
     }
 
@@ -45,7 +43,7 @@ def mark_sent(selected, revision, include_shared, actor=None):
     if review["additional"] and not include_shared:
         raise CaseConflict("Confirm all cases in the shared envelope before saving.")
 
-    count = sum(record_sending(envelope, review["today"], actor) for envelope in review["envelopes"])
+    count = sum(record_sending(envelope, review["today"], actor) for envelope, _ in review["envelopes"])
     if count != review["total"]:
         raise CaseConflict("The envelope changed. Review the cases and try again.")
     return count, review["today"]

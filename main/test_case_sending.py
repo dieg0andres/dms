@@ -96,7 +96,9 @@ class CaseSendingTests(CaseSelectionFixtures, TestCase):
         params = {"q": "Jamie", "selected": [self.case.pk]}
         review = self.client.post(self.listing, {**params, "review_sent": "yes"})
         self.assertEqual(list(review.context["page"]), [self.case])
-        self.assertContains(review, shared.case_number)
+        dialog = review.content.decode().split('class="sent-envelopes"', 1)[1].split("</dialog>", 1)[0]
+        self.assertLess(dialog.index(self.case.case_number), dialog.index(shared.case_number))
+        self.assertContains(review, "Also in this envelope")
         self.assertContains(review, "Include 1 additional case")
         data = {**params, "confirm_sent": review.context["review"]["revision"]}
         self.assertContains(self.client.post(self.listing, data), "Confirm all cases")
