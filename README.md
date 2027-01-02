@@ -146,8 +146,10 @@ the latest saved pre-suit demand letter.
 
 On the dashboard, each active case appears in exactly one worklist. Open
 any count to see the oldest cases in that stage first. **Cases** still
-opens newest first. Sort by **Stage** or use its filter to select multiple
-stages together. Closed cases show a dash and keep their prior stage in history.
+opens newest first. Reversing the **Stage** sort reverses the groups and
+keeps the oldest cases first within each group. Use the Stage filter to
+select multiple stages together. Closed cases show a dash and keep their
+prior stage in history.
 
 | Stage | When a case appears | Worklist order |
 | --- | --- | --- |

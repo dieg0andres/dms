@@ -107,7 +107,7 @@ class CaseFilters(TableFilters):
     def ordering(self):
         if self.order.removeprefix("-") != "stage":
             return super().ordering()
-        # Each worklist opens oldest first using the date relevant to that stage.
+        # Only the stage groups change direction. Keep each group oldest first.
         since = Coalesce("recommended_at", "response_at", "psd_sent_date", "created_at",
                          output_field=models.DateTimeField())
         if len(self.cleaned_data["stage"]) == 1:
@@ -116,6 +116,8 @@ class CaseFilters(TableFilters):
             *(models.When(stage=stage, then=Value(index)) for index, stage in enumerate(Stage)),
             default=Value(len(Stage)),
         )
+        if self.order == "-stage":
+            rank = rank.desc()
         return rank, since, "pk"
 
     def context(self, rows):

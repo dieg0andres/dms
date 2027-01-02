@@ -84,8 +84,18 @@ class WorklistTests(DemandFixtures, TestCase):
         newest = self.add(Stage.DUE, 0)
         for age in range(1, 26):
             self.add(Stage.DUE, age)
-        page = self.client.post(self.listing, {"stage": ["due"], "order": "stage", "page": 2})
-        self.assertEqual(list(page.context["page"]), [newest])
-        self.assertContains(page, "35 days")
+        for order in ("stage", "-stage"):
+            page = self.client.post(self.listing, {"stage": ["due"], "order": order, "page": 2})
+            self.assertEqual(list(page.context["page"]), [newest])
+            self.assertContains(page, "35 days")
         changed = self.client.post(self.listing, {"stage": ["due"], "order": "stage", "sort": "-sent"})
         self.assertEqual(changed.context["page"][0], newest)
+
+    def test_reversing_stage_keeps_oldest_first_and_same_day_ties_stable(self):
+        recent = self.add(Stage.WAITING, 1)
+        waiting = [self.add(Stage.WAITING, 8), self.add(Stage.WAITING, 8), recent]
+        due = [self.add(Stage.DUE, 5), self.add(Stage.DUE, 2)]
+        for order, expected in (("stage", waiting + due), ("-stage", due + waiting)):
+            with self.subTest(order=order):
+                response = self.client.post(self.listing, {"stage": ["waiting", "due"], "sort": order})
+                self.assertEqual(list(response.context["page"]), expected)

@@ -117,7 +117,10 @@ class TableFilters(forms.Form):
             }
 
     def ordering(self):
-        return self.columns[self.order.removeprefix("-")].ordering, "pk"
+        field = self.columns[self.order.removeprefix("-")].ordering
+        if self.order.startswith("-"):
+            return f"-{field}", "-pk"
+        return field, "pk"
 
     def context(self, rows):
         query = self.data.get("q", "").strip()
@@ -128,8 +131,6 @@ class TableFilters(forms.Form):
             if self.cleaned_data["created_to"]:
                 rows = rows.filter(created_at__date__lte=self.cleaned_data["created_to"])
             rows = rows.order_by(*self.ordering())
-            if self.order.startswith("-"):
-                rows = rows.reverse()
         else:
             rows = rows.none()
         page = Paginator(rows, 25).get_page(self.data.get("page"))
