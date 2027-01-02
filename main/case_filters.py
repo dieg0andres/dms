@@ -54,6 +54,7 @@ def search_cases(cases, query, *, reference_only=False):
 
 class CaseFilters(TableFilters):
     singular, plural = "case", "cases"
+    page_size = 100
     default_order = "-created"
     status = forms.ChoiceField(label="Case status", choices=[("all", "All"), *reversed(Case.Status.choices)])
     provider_status = forms.ChoiceField(label="Provider status", required=False, choices=DIRECTORY_STATUSES)
@@ -68,7 +69,7 @@ class CaseFilters(TableFilters):
         "generated": Column("PSD generated", "psd_generated_date", ("generated",)),
         "sent": Column("PSD sent", "psd_sent_date", ("sent",)),
         "stage": Column("Stage", "stage", ("stage",)),
-        "balance": Column("Balance", "balance_cents", ("balance_min", "balance_max")),
+        "balance": Column("Remaining balance", "balance_cents", ("balance_min", "balance_max")),
     }
 
     patient = forms.CharField(label="Patient name", required=False, max_length=352)

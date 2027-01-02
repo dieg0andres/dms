@@ -82,8 +82,11 @@ class WorklistTests(DemandFixtures, TestCase):
 
     def test_worklist_order_survives_paging_and_can_be_overridden(self):
         newest = self.add(Stage.DUE, 0)
-        for age in range(1, 26):
+        for age in range(1, 101):
             self.add(Stage.DUE, age)
+        first = self.client.get(self.listing, {"stage": "due"})
+        self.assertEqual(len(first.context["page"]), 100)
+        self.assertNotIn(newest, first.context["page"])
         for order in ("stage", "-stage"):
             page = self.client.post(self.listing, {"stage": ["due"], "order": order, "page": 2})
             self.assertEqual(list(page.context["page"]), [newest])

@@ -65,6 +65,7 @@ def filter_label(fields, cleaned_data):
 class TableFilters(forms.Form):
     """One POST form for search, column filters, ordering and paging."""
 
+    page_size = 25
     created_from = date_filter("From")
     created_to = date_filter("To")
 
@@ -133,7 +134,7 @@ class TableFilters(forms.Form):
             rows = rows.order_by(*self.ordering())
         else:
             rows = rows.none()
-        page = Paginator(rows, 25).get_page(self.data.get("page"))
+        page = Paginator(rows, self.page_size).get_page(self.data.get("page"))
         columns = list(self.headers())
         filtered = any(column["summary"] for column in columns)
         return {

@@ -331,12 +331,16 @@ def case_form(request, pk=None):
     can_view = can_access(request, "view")
     if case is None and not form.is_bound and can_view:
         # Use creation order so edits and mailings don't change the next case's defaults.
-        latest = Case.objects.order_by("-pk").values("provider", "insurance_company").first()
-        for field, pk_value in (latest or {}).items():
-            if form.fields[field].queryset.filter(pk=pk_value).exists():
-                form.initial[field] = pk_value
-        if "provider" in form.initial and "insurance_company" in form.initial:
-            form.fields["claim_number"].widget.attrs["autofocus"] = True
+        latest = Case.objects.order_by("-pk").values(
+            "provider", "insurance_company", "claim_number", "date_of_loss",
+        ).first()
+        if latest:
+            for field in ("provider", "insurance_company"):
+                if not form.fields[field].queryset.filter(pk=latest[field]).exists():
+                    del latest[field]
+            form.initial.update(latest)
+            if "provider" in latest and "insurance_company" in latest:
+                form.fields["patient_first_name"].widget.attrs["autofocus"] = True
     valid = data is not None and form.is_valid() and uploads.is_valid() and (not closing or closure.is_valid())
     add_another = case is None and request.POST.get("action") == "add_another"
     review = None

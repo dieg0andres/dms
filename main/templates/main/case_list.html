@@ -157,7 +157,7 @@
             <td data-label="PSD generated">{{ case.psd_generated_date|date:"M j, Y" }}</td>
             <td data-label="PSD sent">{{ case.psd_sent_date|date:"M j, Y" }}</td>
             <td data-label="Stage">{% include "main/stage.html" %}</td>
-            <td data-label="Balance">${{ case.balance|floatformat:"2g" }}</td>
+            <td data-label="Remaining balance">${{ case.balance|floatformat:"2g" }}</td>
         </tr>
     {% endfor %}
 {% endblock %}

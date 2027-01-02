@@ -85,7 +85,10 @@ class CaseDocumentTests(TestCase):
         self.assertNotContains(response, "First case only")
         form = response.context["form"]
         self.assertFalse(form.is_bound)
-        self.assertEqual(form.initial, {"provider": saved.provider_id, "insurance_company": saved.insurance_company_id})
+        self.assertEqual(form.initial, {
+            "provider": saved.provider_id, "insurance_company": saved.insurance_company_id,
+            "claim_number": saved.claim_number, "date_of_loss": saved.date_of_loss,
+        })
         self.assertFalse(response.context["uploads"].is_bound)
         self.assertNotContains(response, "claim.pdf")
 

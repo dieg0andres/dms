@@ -109,14 +109,17 @@ and $10,000, less prior payments, with a minimum of $0. Later changes to
 these inputs adjust the remaining balance and leave the original intact.
 Use **Log correspondence** to credit new payments.
 
-From **Cases**, choose **Add case** to start with the provider office and
-insurance company from the most recently created case. You can change
-either selection. If a choice is no longer available, its dropdown starts
-blank. Editing an older case does not change the defaults.
+**Add case** and **Save and add another** both fill in the provider office,
+insurance company, claim / policy number and date of loss from the most
+recently created case. You can change all four. If a provider or insurer is
+no longer available, its dropdown starts blank. When both are available,
+the cursor starts in **Patient first name**. Editing an older case does
+not change the defaults.
 
 Choose **Save case** to open the saved case. For a batch, choose
 **Save and add another** to see the saved case number and start a fresh
-form with just the provider and insurer selected.
+form. Patient details, service dates, amounts, comments and files stay
+with the saved case.
 
 If you can view cases, either save button warns you when an active or
 closed case has the same patient name, provider office and date of loss.
@@ -147,6 +150,8 @@ the latest saved pre-suit demand letter.
 
 ### Case stages and worklists
 
+**Cases** and dashboard worklists show up to 100 cases per page.
+**Remaining balance** shows the amount still outstanding after benefits.
 On the dashboard, each active case appears in exactly one worklist. Open
 any count to see the oldest cases in that stage first. **Cases** still
 opens newest first. Reversing the **Stage** sort reverses the groups and

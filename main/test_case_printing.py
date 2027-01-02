@@ -146,14 +146,14 @@ class CasePrintingTests(CaseSelectionFixtures, TestCase):
         self.assertEqual([p.mediabox.width for p in PdfReader(BytesIO(result.content)).pages], [610, 611])
 
     def test_select_all_current_page_and_print_page_two(self):
-        for _ in range(25):
+        for _ in range(100):
             self.another()
-        first_page = list(Case.objects.all()[:25])
+        first_page = list(Case.objects.all()[:100])
         with patch("main.demand_files.convert_to_pdf", return_value=pdf_bytes(612)):
             for letter in DemandLetter.objects.all():
                 letter_pdf(letter)
         self.assertEqual(self.batch(self.case).status_code, 409)
-        self.assertEqual(len(PdfReader(BytesIO(self.batch(*first_page).content)).pages), 25)
+        self.assertEqual(len(PdfReader(BytesIO(self.batch(*first_page).content)).pages), 100)
         self.assertEqual(len(PdfReader(BytesIO(self.batch(self.case, current_page=2).content)).pages), 1)
 
     def test_only_eligible_rows_on_the_current_page_can_print(self):

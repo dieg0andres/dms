@@ -40,13 +40,16 @@ class CaseTests(TestCase):
     def setUp(self):
         self.client = Client(HTTP_HOST="localhost")
 
-    def test_add_prefills_only_provider_and_insurer_from_newest_case(self):
+    def test_add_prefills_four_editable_fields_from_newest_case_and_focuses_patient(self):
         office = MedicalServiceProvider.objects.create(
             name="East Clinic", short_name="East", address="30 East Street", tax_id="001234567",
         )
         insurer = InsuranceCompany.objects.create(short_name="Summit", address="1 Hill Road", contact_name="Test")
         insurer.names.create(name="Summit Insurance")
-        choices = {"provider": office.pk, "insurance_company": insurer.pk}
+        choices = {
+            "provider": office.pk, "insurance_company": insurer.pk,
+            "claim_number": "000B-456", "date_of_loss": date(2026, 1, 31),
+        }
         response = self.client.post(self.add, {**self.data, **choices, "comments": "Private notes"})
         self.assertRedirects(response, reverse("case_detail", args=[Case.objects.latest("pk").pk]))
 
@@ -54,27 +57,35 @@ class CaseTests(TestCase):
         self.assertRedirects(self.client.post(self.edit, {**self.data, "comments": "Updated"}), self.detail)
         form = self.client.get(self.add).context["form"]
         self.assertEqual(form.initial, choices)
-        self.assertIn("autofocus", str(form["claim_number"]))
+        self.assertIn('value="000B-456"', str(form["claim_number"]))
+        self.assertIn('value="2026-01-31"', str(form["date_of_loss"]))
+        self.assertIn("autofocus", str(form["patient_first_name"]))
+        self.assertNotIn("autofocus", str(form["claim_number"]))
         edit = self.client.get(self.edit).context["form"]
         self.assertEqual(edit["provider"].value(), self.provider.pk)
         self.assertEqual(edit["insurance_company"].value(), self.insurer.pk)
+        self.assertEqual(edit["claim_number"].value(), self.case.claim_number)
+        self.assertEqual(edit["date_of_loss"].value(), self.case.date_of_loss)
 
         invalid = self.client.post(self.add, {**self.data, "claim_number": ""}).context["form"]
         self.assertIn("claim_number", invalid.errors)
+        self.assertEqual(invalid["claim_number"].value(), "")
+        self.assertEqual(invalid["date_of_loss"].value(), self.data["date_of_loss"])
         self.assertEqual(invalid["provider"].value(), str(self.provider.pk))
         self.assertEqual(invalid["insurance_company"].value(), str(self.insurer.pk))
         self.assertEqual(self.client.get(self.add).context["form"].initial, choices)
 
     def test_add_skips_unavailable_choices_independently(self):
+        defaults = {"claim_number": self.case.claim_number, "date_of_loss": self.case.date_of_loss}
         MedicalServiceProvider.objects.update(is_active=False)
         form = self.client.get(self.add).context["form"]
-        self.assertEqual(form.initial, {"insurance_company": self.insurer.pk})
-        self.assertNotIn("autofocus", str(form["claim_number"]))
+        self.assertEqual(form.initial, {**defaults, "insurance_company": self.insurer.pk})
+        self.assertNotIn("autofocus", str(form["patient_first_name"]))
         MedicalServiceProvider.objects.update(is_active=True)
         InsuranceCompany.objects.update(is_active=False)
         form = self.client.get(self.add).context["form"]
-        self.assertEqual(form.initial, {"provider": self.provider.pk})
-        self.assertNotIn("autofocus", str(form["claim_number"]))
+        self.assertEqual(form.initial, {**defaults, "provider": self.provider.pk})
+        self.assertNotIn("autofocus", str(form["patient_first_name"]))
 
     def test_first_case_has_no_defaults(self):
         self.case.delete()
@@ -87,8 +98,8 @@ class CaseTests(TestCase):
         self.assertRedirects(self.client.post(self.edit, {**self.data, "action": "add_another"}), self.detail)
         self.assertEqual(Case.objects.count(), 1)
 
-    def test_save_and_add_another_focuses_claim_number_after_success(self):
-        data = {**self.data, "action": "add_another"}
+    def test_save_and_add_another_carries_edited_values_and_focuses_patient_after_success(self):
+        data = {**self.data, "action": "add_another", "claim_number": "000A-789", "date_of_loss": "2026-01-12"}
         invalid = self.client.post(self.add, {**data, "patient_last_name": ""})
         self.assertIn("patient_last_name", invalid.context["form"].errors)
         self.assertNotContains(invalid, "autofocus")
@@ -96,8 +107,12 @@ class CaseTests(TestCase):
         fresh = self.client.post(self.add, {**data, "patient_first_name": "Taylor"}, follow=True)
         self.assertRedirects(fresh, self.add)
         self.assertContains(fresh, f"Case created · {Case.objects.latest('pk').case_number}")
-        self.assertIn("autofocus", str(fresh.context["form"]["claim_number"]))
-        self.assertNotIn("autofocus", str(self.client.get(self.edit).context["form"]["claim_number"]))
+        form = fresh.context["form"]
+        self.assertEqual(form["claim_number"].value(), data["claim_number"])
+        self.assertEqual(form["date_of_loss"].value(), date(2026, 1, 12))
+        self.assertIsNone(form["patient_first_name"].value())
+        self.assertIn("autofocus", str(form["patient_first_name"]))
+        self.assertNotIn("autofocus", str(self.client.get(self.edit).context["form"]["patient_first_name"]))
 
     def test_comments_section_position_and_optional_entry(self):
         for url in (self.add, self.edit, self.detail):
@@ -304,8 +319,9 @@ class CaseTests(TestCase):
         self.assertContains(result, '<td data-label="Date of loss">Feb 1, 2026</td>', html=True)
         self.assertEqual([column["label"] for column in result.context["columns"]], [
             "Patient", "Provider", "Insurance company", "Date of loss", "Date created",
-            "Tracking", "PSD generated", "PSD sent", "Stage", "Balance",
+            "Tracking", "PSD generated", "PSD sent", "Stage", "Remaining balance",
         ])
+        self.assertContains(result, '<td data-label="Remaining balance">$4,171.86</td>', html=True)
         self.assertContains(result, 'name="sort"', count=10)
         self.assertContains(result, 'name="table-filters"', count=10)
         self.case.close(actor=None, reason=None, other_reason="Complete", comment="")
@@ -396,8 +412,11 @@ class CaseTests(TestCase):
             self.assertContains(result, f'href="{self.detail}"')
             self.assertIn("no-store", result["Cache-Control"])
         self.assertNotContains(self.client.post(self.listing, {"q": "Alternate"}), f'href="{self.detail}"')
-        for _ in range(25):
+        for _ in range(100):
             CaseForm(self.data).save()
+        first = self.client.post(self.listing, {"q": "Jamie"})
+        self.assertEqual(len(first.context["page"]), 100)
+        self.assertContains(first, "Page 1 of 2")
         second = self.client.post(self.listing, {"q": "Jamie", "page": 2})
         self.assertEqual(len(second.context["page"]), 1)
         self.assertContains(second, f'href="{self.detail}"')
@@ -443,7 +462,7 @@ class CaseTests(TestCase):
         self.assertEqual(list(result.context["page"]), [self.case])
         self.assertContains(result, 'name="clear" value="patient" formnovalidate')
         self.assertContains(result, "Date of loss</strong> · Feb 1, 2026")
-        self.assertContains(result, "Balance</strong> · $4,171.86")
+        self.assertContains(result, "Remaining balance</strong> · $4,171.86")
         self.assertNotContains(result, "?patient=")
         for field, miss in (("patient", "Harbor"), ("provider", "Beacon"), ("insurer", "Alternate"),
                             ("loss_from", "2026-02-02"), ("loss_to", "2026-01-31"),
@@ -566,7 +585,7 @@ class CaseTests(TestCase):
                 self.assertNotContains(result, f'href="{self.detail}"')
 
     def test_filter_order_and_ties_survive_pagination(self):
-        for _ in range(25):
+        for _ in range(100):
             CaseForm({**self.data, "patient_first_name": "Avery"}).save()
         CaseForm({**self.data, "patient_last_name": "Excluded"}).save()
         data = {
