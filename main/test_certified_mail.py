@@ -326,6 +326,16 @@ class MailTests(DemandFixtures, TestCase):
         self.assertIsNone(self.case.psd_generated_date)
         self.assertFalse(self.case.demand_letters.exists())
 
+    def test_old_manual_tracking_date_correction_keeps_the_previous_date(self):
+        Case.objects.filter(pk=self.case.pk).update(
+            psd_sent_date=date(2026, 1, 6), previous_tracking_number="Manual label",
+        )
+        detail = self.edit_case(psd_sent_date="2026-01-07")
+        self.assertContains(detail, "PSD sent date corrected")
+        self.assertContains(detail, "Jan 6, 2026 → Jan 7, 2026")
+        self.assertIn("Manual label", self.case.history.first().comment)
+        self.assertEqual(self.case.deliveries.get().sent_date, date(2026, 1, 7))
+
     def test_manual_sent_date_needs_a_saved_letter_and_rechecks_after_deletion(self):
         self.assign_label()
         Case.objects.update(psd_generated_date="2026-01-05")

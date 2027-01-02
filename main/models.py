@@ -16,6 +16,7 @@ from django.db.models.lookups import GreaterThan
 from django.db.models.signals import post_delete, pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from .letter_filenames import demand_letter_filename, loss_stamp
 
@@ -524,6 +525,18 @@ class Case(models.Model):
                 self.deliveries.update_or_create(
                     mailing=None, defaults={"sent_date": self.psd_sent_date, "tracking_number": self.previous_tracking_number},
                 )
+                if current.psd_sent_date:
+                    # A legacy manual tracking number has no CertifiedMail envelope.
+                    from .lifecycle import with_stages
+
+                    previous = with_stages(Case.objects.all()).get(pk=self.pk)
+                    self.history.create(
+                        action=CaseHistory.Action.SENT, occurred_at=timezone.now(), actor=actor_name(actor),
+                        previous_stage=previous.stage_label,
+                        comment=CaseHistory.date_correction_comment(
+                            current.psd_sent_date, self.psd_sent_date, current.previous_tracking_number,
+                        ),
+                    )
             return
         if current.insurance_company_id != self.insurance_company_id:
             raise CaseConflict("The insurer cannot change while a tracking number is assigned.")
@@ -678,6 +691,8 @@ def keep_closed_case(sender, instance, **kwargs):
 
 
 class CaseHistory(models.Model):
+    DATE_CORRECTION_PREFIX = "Sent date corrected · "
+
     class Action(models.TextChoices):
         CREATED = "created", "Created"
         CLOSED = "closed", "Closed"
@@ -712,6 +727,18 @@ class CaseHistory(models.Model):
                 name="valid_case_history",
             ),
         ]
+
+    @classmethod
+    def date_correction_comment(cls, previous, corrected, tracking):
+        dates = f"{date_format(previous, 'M j, Y')} → {date_format(corrected, 'M j, Y')}"
+        return cls.DATE_CORRECTION_PREFIX + dates + (f"\nTracking number {tracking}" if tracking else "")
+
+    @property
+    def date_correction(self):
+        # Older system-generated corrections contain only the corrected date and tracking.
+        if self.action == self.Action.SENT and self.comment.startswith(self.DATE_CORRECTION_PREFIX):
+            return self.comment.removeprefix(self.DATE_CORRECTION_PREFIX)
+        return ""
 
     def __str__(self):
         return f"{self.case} — {self.get_action_display()}"

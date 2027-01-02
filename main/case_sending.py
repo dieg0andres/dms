@@ -54,6 +54,9 @@ def record_sending(envelope, sent, actor, *, correction=False):
     now = timezone.now()
     if not correction and envelope.sent_on:
         raise CaseConflict("This tracking number has already been mailed.")
+    # A former member may now show a later resend as its current PSD date.
+    if correction:
+        comment = CaseHistory.date_correction_comment(envelope.sent_date, sent, str(envelope))
     CertifiedMail.objects.filter(pk=envelope.pk).update(sent_on=sent)
     members = envelope.date_members if correction else envelope.members
     for member in members:
@@ -66,6 +69,8 @@ def record_sending(envelope, sent, actor, *, correction=False):
             if not member.deliveries.filter(pk__gt=record.pk).exists():
                 changes["psd_sent_date"] = sent
         else:
+            text = "Replacement PSD sent" if member.preparing_resend else "PSD sent"
+            comment = f"{text} · {sent:%b %d, %Y} · {envelope}"
             changes["psd_sent_date"] = sent
             if member.preparing_resend:
                 changes.update(recommendation="", recommended_at=None, preparing_resend=False)
@@ -74,9 +79,8 @@ def record_sending(envelope, sent, actor, *, correction=False):
                 letter_id=member.saved_letter_id if member.saved_tracking == str(envelope) else None,
             )
         Case.update_active(member.pk, **changes)
-        text = "Sent date corrected" if correction else "Replacement PSD sent" if member.preparing_resend else "PSD sent"
         member.history.create(
             action=CaseHistory.Action.SENT, occurred_at=now, actor=actor_name(actor),
-            previous_stage=member.stage_label, comment=f"{text} · {sent:%b %d, %Y} · {envelope}",
+            previous_stage=member.stage_label, comment=comment,
         )
     return len(members)

@@ -190,6 +190,11 @@ are planned for a later phase.
    from its envelope. Canceled copies are kept as **Not sent**. Other cases
    in the pending envelope keep their label and letters.
 
+When you correct a sent date, **Case history** shows the previous and corrected
+dates and the tracking number when available. For a shared envelope, every
+affected case records the same correction. Later resends keep their own dates.
+Earlier corrections that recorded only the new date still show that date.
+
 Migration 0026 adds recommendations and extends case history. Migration 0027
 records existing mailings from known sent dates and tracking information.
 It links a historical letter only when a single matching copy can be identified.

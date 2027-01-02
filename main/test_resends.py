@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -172,6 +172,49 @@ class ResendTests(CaseSelectionFixtures, TestCase):
         self.manual(self.case, changed, confirm_shared="yes")
         self.assertEqual(self.fresh(other).psd_sent_date, self.today)
         self.assertEqual(self.fresh(other).deliveries.last().sent_date, changed)
+
+    def test_shared_date_correction_uses_the_original_envelope_even_after_a_resend(self):
+        other = self.another(shared=True)
+        self.old = date(2026, 11, 23)
+        self.first_send()
+        replacement = self.prepare(other)
+        review = review_sending([other.pk])
+        mark_sent([other.pk], review["revision"], False)
+        self.assertContains(self.manual(self.case, "2026-11-24"), "Confirm the sent date")
+        for case in (self.case, other):
+            self.assertNotContains(self.client.get(reverse("case_detail", args=[case.pk])), "PSD sent date corrected")
+
+        self.manual(self.case, "2026-11-24", confirm_shared="yes")
+        for case in (self.case, other):
+            detail = self.client.get(reverse("case_detail", args=[case.pk]))
+            self.assertContains(detail, "PSD sent date corrected", count=1)
+            self.assertContains(detail, "Nov 23, 2026 → Nov 24, 2026", count=1)
+            event = case.history.first()
+            self.assertIn(str(self.original), event.comment)
+            self.assertNotIn(replacement.tracking_number, event.comment)
+        self.assertEqual(self.fresh(other).psd_sent_date, self.today)
+        self.assertEqual(other.deliveries.first().letter_id, replacement.pk)
+
+    def test_each_date_correction_retains_its_own_dates_and_skips_unchanged_saves(self):
+        self.old = date(2026, 12, 31)
+        self.first_send()
+        self.manual(self.case, "2027-01-02")
+        self.manual(self.case, "2027-01-02")
+        detail = self.manual(self.case, "2027-01-01")
+        self.assertContains(detail, "PSD sent date corrected", count=2)
+        self.assertContains(detail, "Dec 31, 2026 → Jan 2, 2027", count=1)
+        self.assertContains(detail, "Jan 2, 2027 → Jan 1, 2027", count=1)
+        self.assertEqual(self.case.deliveries.count(), 1)
+
+    def test_older_correction_displays_only_the_date_that_was_recorded(self):
+        original_comment = f"Sent date corrected · Dec 31, 2026 · {self.original}"
+        entry = self.case.history.create(action="sent", occurred_at=timezone.now(), comment=original_comment)
+        detail = self.client.get(self.detail)
+        self.assertContains(detail, "PSD sent date corrected")
+        self.assertContains(detail, f"Dec 31, 2026 · {self.original}")
+        self.assertNotContains(detail, "→")
+        entry.refresh_from_db()
+        self.assertEqual(entry.comment, original_comment)
 
     def test_bulk_disposition_one_per_vacated_envelope_rechecks_membership(self):
         other = self.another(shared=True)

@@ -186,7 +186,7 @@
                 {% for event in history %}
                     <li>
                         <div class="event-heading">
-                            <strong>{{ event.get_action_display }}</strong>
+                            <strong>{% if event.date_correction %}PSD sent date corrected{% else %}{{ event.get_action_display }}{% endif %}</strong>
                             <span>{{ event.occurred_at|timezone:"America/New_York"|date:"M j, Y · g:i a" }} ET{% if event.actor %} · {{ event.actor }}{% endif %}</span>
                         </div>
                         {% if event.previous_stage %}<div class="hint">Previous stage · {{ event.previous_stage }}</div>{% endif %}
@@ -194,7 +194,7 @@
                             <div class="case-comments">{% if not event.reason_id %}Other · {% endif %}{{ event.reason_text }}</div>
                             <div class="hint">Balance at closure · ${{ event.balance|floatformat:"2g" }}</div>
                         {% endif %}
-                        {% if event.comment %}<p class="case-comments">{{ event.comment }}</p>{% endif %}
+                        {% if event.comment %}<p class="case-comments">{{ event.date_correction|default:event.comment }}</p>{% endif %}
                     </li>
                 {% endfor %}
             </ol>
