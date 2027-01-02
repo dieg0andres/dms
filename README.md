@@ -59,6 +59,8 @@ recommendation date stays intact when a case is already at the requested stage.
 
 Printing and marking sent require an unsent mailing, an assigned tracking
 number and a saved letter. Every case in a shared envelope must qualify.
+DMS shows mailing eligibility warnings only when you choose **Print PSDs**
+or **Mark PSD as sent**. Your selection stays checked so you can adjust it.
 
 Choose **Print PSDs** to open one Chrome print preview with the latest
 saved letter for each checked case. Letters follow the list order, keeping

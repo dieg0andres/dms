@@ -12,23 +12,37 @@
     function update() {
         const checked = rows.filter(row => row.checked);
         const n = checked.length;
-        const blocked = checked.filter(row => row.dataset.mailBlocker);
         all.checked = n > 0 && n === rows.length;
         all.indeterminate = n > 0 && n < rows.length;
-        review.disabled = print.disabled = !n || blocked.length > 0;
-        recommendations.disabled = n === 0;
-        hint.hidden = n < 2 || blocked.length > 0;
+        review.disabled = print.disabled = recommendations.disabled = n === 0;
+        hint.hidden = n < 2 || checked.some(row => row.dataset.mailBlocker);
         count.textContent = n ? `${n} selected` : "";
+        for (const row of rows) row.removeAttribute("title");
         status.classList.remove("error");
-        status.textContent = blocked.length === 1 ? "PSD mailing unavailable. " + blocked[0].dataset.mailBlocker
-            : blocked.length ? `${blocked.length} selected cases are ineligible for PSD mailing.` : "";
+        status.textContent = "";
     }
+
+    function mailingBlocked() {
+        const blocked = rows.filter(row => row.checked && row.dataset.mailBlocker);
+        if (!blocked.length) return false;
+        for (const row of blocked) row.title = row.dataset.mailBlocker;
+        status.classList.add("error");
+        status.textContent = blocked.length === 1
+            ? "PSD mailing unavailable. " + blocked[0].dataset.mailBlocker
+            : `${blocked.length} selected cases are ineligible for PSD mailing.`;
+        return true;
+    }
+
+    all.form.addEventListener("submit", event => {
+        if (event.submitter === review && mailingBlocked()) event.preventDefault();
+    });
 
     async function recommend(action, revision) {
         const data = new FormData(all.form);
         data.set("recommendation", action);
         if (revision) data.set("confirm", revision);
         let failure = "Could not verify the recommendations. Reload and review the selected cases.";
+        status.classList.remove("error");
         status.textContent = revision ? "Saving recommendations…" : "Checking eligibility…";
         all.form.inert = preview.inert = true;
         try {
@@ -78,6 +92,7 @@
 
     print.hidden = false;
     print.addEventListener("click", async () => {
+        if (mailingBlocked()) return;
         // Capture the checked rows before locking the selection. Never navigate
         // away from the list, including when Chrome's print dialog is canceled.
         const data = new FormData(all.form);

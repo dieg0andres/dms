@@ -116,7 +116,7 @@
             {% if can_edit %}
                 <td class="case-check">
                     {% with blocker=case.sent_blocker %}
-                    <label{% if blocker %} title="{% if not case.is_closed %}PSD mailing unavailable. {% endif %}{{ blocker }}"{% endif %}>
+                    <label{% if case.is_closed %} title="{{ blocker }}"{% endif %}>
                         <input type="checkbox" name="selected" value="{{ case.pk }}"
                                aria-label="Select {{ case.patient_name }}"
                                {% if case.is_closed %}disabled{% elif blocker %}data-mail-blocker="{{ blocker }}"{% endif %}

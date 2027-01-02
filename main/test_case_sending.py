@@ -80,6 +80,8 @@ class CaseSendingTests(CaseSelectionFixtures, TestCase):
         self.assertContains(result, "Mark PSD as sent")
         self.assertContains(result, 'name="selected"', count=5)
         self.assertContains(result, "data-mail-blocker=", count=3)
+        self.assertNotContains(result, 'title="PSD mailing unavailable.')
+        self.assertContains(result, 'title="This case is closed."')
         self.assertContains(result, "disabled", count=1)
         for blocked in (missing, unlinked, closed, sent):
             params = {"status": "all", "selected": [self.case.pk, blocked.pk]}
